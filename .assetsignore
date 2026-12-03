@@ -1,0 +1,12 @@
+# Files Cloudflare must not publish as part of the game (the Worker code, config, notes, local tools)
+.git
+.github
+.claude
+.wrangler
+node_modules
+worker
+wrangler.toml
+package.json
+.assetsignore
+.gitignore
+*.md

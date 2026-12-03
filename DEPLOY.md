@@ -2,13 +2,14 @@
 
 Live at **https://low-sun-five.berdal.dev**.
 
-The game is a static site on **Cloudflare Pages**, connected to the GitHub repo **BerdalYe/low-sun-five**. The leaderboards (world top 100, Near Miss top 100, one per daily challenge) run in one Pages Function, `functions/api/scores.js`, which stores scores in the **D1** database `low-sun-scores`.
+The game runs as a **Cloudflare Worker with static assets**, connected to the GitHub repo **BerdalYe/low-sun-five**. Cloudflare serves the game's files as they are; the Worker (`worker/index.js`) only answers `/api/scores`, the leaderboards (world top 100, Near Miss top 100, one per daily challenge), stored in the **D1** database `low-sun-scores` (`worker/scores.js`).
 
-`wrangler.toml` tells Cloudflare the project name, that the site is this folder (no build step), and which D1 database to bind as `DB`.
+- `wrangler.toml`: the Worker's name, its code, the files to serve (this folder), and the D1 binding `DB`.
+- `.assetsignore`: what must **not** be published (`.git`, the Worker code, config, these notes, local tools).
 
 ## Deploy an update
 
-Push to `main`. Cloudflare builds and publishes it in a minute or two:
+Push to `main`. Cloudflare rebuilds and publishes it in a minute or two (it runs `npx wrangler deploy`):
 
 ```powershell
 git add -A
@@ -16,17 +17,16 @@ git commit -m "What changed"
 git push
 ```
 
-Pushes to other branches get their own preview address, so you can test before merging.
+## One-time setup (already done; here for reference)
 
-## One-time setup (already done once; here for reference)
+1. Cloudflare dashboard → **Workers & Pages → Create** → import the GitHub repo **BerdalYe/low-sun-five**. Name **low-sun-five**, deploy command `npx wrangler deploy` (the default), no build command.
+2. The Worker → **Settings → Domains & Routes → Add → Custom domain** → `low-sun-five.berdal.dev`. This needs `berdal.dev` to be a domain in your Cloudflare account; Cloudflare then creates the DNS record itself.
 
-1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → allow access to **BerdalYe/low-sun-five**.
-2. Project name **low-sun-five**, production branch **main**, framework preset **None**, build command **empty**. Save and Deploy.
-3. In the project → **Custom domains → Set up a custom domain** → `low-sun-five.berdal.dev`. If `berdal.dev` is on Cloudflare, the DNS record is created for you. Otherwise add a `CNAME` record `low-sun-five` → `low-sun-five.pages.dev` at your DNS provider.
+To run it locally with a throwaway database: `npx wrangler dev`.
 
 ## Check it works
 
-Open `https://low-sun-five.berdal.dev/api/scores`. It should show `{"top":[]}` at first, then real scores. If it says `leaderboard storage is not configured`, the `DB` binding is missing: check `wrangler.toml`, or the project's Settings → Bindings.
+Open `https://low-sun-five.berdal.dev/api/scores`. It should show `{"top":[]}` at first, then real scores. If it says `leaderboard storage is not configured`, the `DB` binding is missing: check `wrangler.toml`, then the Worker's Settings → Bindings in the dashboard.
 
 ## Clear the leaderboards later
 

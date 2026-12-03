@@ -1,7 +1,12 @@
-# Cloudflare Pages: the site is this folder; functions/api/scores.js runs the leaderboards with the D1 database below.
+# Cloudflare Worker with static assets: the game's files are served from this folder (minus .assetsignore),
+# and worker/index.js answers /api/scores (the leaderboards) using the D1 database below.
 name = "low-sun-five"
-pages_build_output_dir = "."
+main = "worker/index.js"
 compatibility_date = "2026-11-01"
+
+[assets]
+directory = "."
+binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
