@@ -1,0 +1,9 @@
+# Cloudflare Pages: the site is this folder; functions/api/scores.js runs the leaderboards with the D1 database below.
+name = "low-sun"
+pages_build_output_dir = "."
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "low-sun-scores"
+database_id = "cadd661b-3826-44b0-8ace-8108a0954057"
