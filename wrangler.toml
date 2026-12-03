@@ -1,5 +1,5 @@
 # Cloudflare Pages: the site is this folder; functions/api/scores.js runs the leaderboards with the D1 database below.
-name = "low-sun"
+name = "low-sun-five"
 pages_build_output_dir = "."
 compatibility_date = "2026-11-01"
 

@@ -1,20 +1,32 @@
 # Deploying Low Sun
 
-The game is a static site on **Cloudflare Pages**. The leaderboards (world top 100, Near Miss top 100, one per daily challenge) run in one Pages Function, `functions/api/scores.js`, which stores scores in a **D1** database. All boards start empty.
+Live at **https://low-sun-five.berdal.dev**.
 
-`wrangler.toml` tells Cloudflare the project name, that the site is this folder, and which D1 database to bind as `DB`.
+The game is a static site on **Cloudflare Pages**, connected to the GitHub repo **BerdalYe/low-sun**. The leaderboards (world top 100, Near Miss top 100, one per daily challenge) run in one Pages Function, `functions/api/scores.js`, which stores scores in the **D1** database `low-sun-scores`.
+
+`wrangler.toml` tells Cloudflare the project name, that the site is this folder (no build step), and which D1 database to bind as `DB`.
 
 ## Deploy an update
 
+Push to `main`. Cloudflare builds and publishes it in a minute or two:
+
 ```powershell
-npx wrangler pages deploy . --project-name low-sun
+git add -A
+git commit -m "What changed"
+git push
 ```
 
-You need Node.js. Log in once with `npx wrangler login`. Dragging the folder into the Cloudflare dashboard does **not** run the `functions/` folder, so use this command.
+Pushes to other branches get their own preview address, so you can test before merging.
+
+## One-time setup (already done once; here for reference)
+
+1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → allow access to **BerdalYe/low-sun**.
+2. Project name **low-sun-five**, production branch **main**, framework preset **None**, build command **empty**. Save and Deploy.
+3. In the project → **Custom domains → Set up a custom domain** → `low-sun-five.berdal.dev`. If `berdal.dev` is on Cloudflare, the DNS record is created for you. Otherwise add a `CNAME` record `low-sun-five` → `low-sun-five.pages.dev` at your DNS provider.
 
 ## Check it works
 
-Open `https://<your-site>.pages.dev/api/scores`. It should show `{"top":[]}` at first, then real scores. If it says `leaderboard storage is not configured`, the `DB` binding is missing: check `wrangler.toml`, or Cloudflare dashboard → Workers & Pages → low-sun → Settings → Bindings.
+Open `https://low-sun-five.berdal.dev/api/scores`. It should show `{"top":[]}` at first, then real scores. If it says `leaderboard storage is not configured`, the `DB` binding is missing: check `wrangler.toml`, or the project's Settings → Bindings.
 
 ## Clear the leaderboards later
 
@@ -22,7 +34,7 @@ Open `https://<your-site>.pages.dev/api/scores`. It should show `{"top":[]}` at 
 npx wrangler d1 execute low-sun-scores --remote --command "DELETE FROM scores"
 ```
 
-Add `WHERE board = 'nearmiss'` (or `'crash'`, or `'daily-2026-12-03'`) to clear just one board.
+Add `WHERE board = 'nearmiss'` (or `'crash'`, or `'daily-2026-12-03'`) to clear just one board. You need Node.js and `npx wrangler login` once.
 
 ## What the API accepts
 
