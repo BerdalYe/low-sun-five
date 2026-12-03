@@ -1,0 +1,242 @@
+{
+ "version": 29931902,
+ "boucles": [
+  "moteur_ralenti",
+  "moteur_bas",
+  "moteur_moyen",
+  "moteur_haut",
+  "vent_route",
+  "crissement",
+  "raclement",
+  "ambiance",
+  "vapeur",
+  "feu"
+ ],
+ "coups": [
+  "choc_fort_1",
+  "choc_fort_2",
+  "choc_fort_3",
+  "choc_moyen_1",
+  "choc_moyen_2",
+  "choc_leger_1",
+  "choc_leger_2",
+  "verre_1",
+  "verre_2",
+  "tonneau_1",
+  "tonneau_2",
+  "debris",
+  "frein",
+  "passage_1",
+  "passage_2",
+  "ralenti_entree",
+  "ralenti_sortie",
+  "klaxon_1",
+  "klaxon_2",
+  "explosion_1",
+  "explosion_2",
+  "petarade",
+  "carillon"
+ ],
+ "voix": {
+  "debut": [
+   {
+    "f": "voix/debut_1.mp3",
+    "t": "Name's Murphy. I live in your dashboard. And judging by your record, I won't live long."
+   },
+   {
+    "f": "voix/debut_2.mp3",
+    "t": "Oh good, it's you again. Murphy here. Try not to kill us in the first thirty seconds this time."
+   },
+   {
+    "f": "voix/debut_3.mp3",
+    "t": "I'm Murphy. I come with the car. Unfortunately, so do you."
+   }
+  ],
+  "vitesse": [
+   {
+    "f": "voix/vitesse_1.mp3",
+    "t": "Two hundred. Sure. Why not. Physics is just a suggestion, right?"
+   },
+   {
+    "f": "voix/vitesse_2.mp3",
+    "t": "Faster! Go on! The hospital closes at midnight!"
+   },
+   {
+    "f": "voix/vitesse_3.mp3",
+    "t": "At this speed, your reaction time is basically a rumor."
+   },
+   {
+    "f": "voix/vitesse_4.mp3",
+    "t": "You know the palm trees don't move, genius?"
+   }
+  ],
+  "choc_leger": [
+   {
+    "f": "voix/choc_leger_1.mp3",
+    "t": "Oh, smooth. Really smooth. Did you get your license in a cereal box?"
+   },
+   {
+    "f": "voix/choc_leger_2.mp3",
+    "t": "That's called a car. They're everywhere. Try to avoid them."
+   },
+   {
+    "f": "voix/choc_leger_3.mp3",
+    "t": "Another scratch. At this point the paint is mostly decorative."
+   },
+   {
+    "f": "voix/choc_leger_4.mp3",
+    "t": "The road is fifteen meters wide! FIFTEEN!"
+   }
+  ],
+  "choc_fort": [
+   {
+    "f": "voix/choc_fort_1.mp3",
+    "t": "Bravo. Truly. A masterpiece of bad decisions."
+   },
+   {
+    "f": "voix/choc_fort_2.mp3",
+    "t": "Oh, that's perfect. No, really, don't brake. Braking is for cowards."
+   },
+   {
+    "f": "voix/choc_fort_3.mp3",
+    "t": "Congratulations. You've turned a classic car into modern art."
+   },
+   {
+    "f": "voix/choc_fort_4.mp3",
+    "t": "I'd call your insurance, but they blocked this number."
+   },
+   {
+    "f": "voix/choc_fort_5.mp3",
+    "t": "Wow. You hit ALL of it. Nothing left out. So thorough."
+   },
+   {
+    "f": "voix/choc_fort_6.mp3",
+    "t": "On a scale of one to ten... that was a lawsuit."
+   }
+  ],
+  "tonneau": [
+   {
+    "f": "voix/tonneau_1.mp3",
+    "t": "WHOA! ...Oh sure, the roof. Great place for the roof. On the ground."
+   },
+   {
+    "f": "voix/tonneau_2.mp3",
+    "t": "Wheels go DOWN, you absolute walnut."
+   },
+   {
+    "f": "voix/tonneau_3.mp3",
+    "t": "Fantastic. I can see the sky. Through the floor."
+   },
+   {
+    "f": "voix/tonneau_4.mp3",
+    "t": "Ten out of ten. Would never ride with you again."
+   }
+  ],
+  "carambolage": [
+   {
+    "f": "voix/carambolage_1.mp3",
+    "t": "Three cars! Are you collecting them, or just ruining everyone's evening?"
+   },
+   {
+    "f": "voix/carambolage_2.mp3",
+    "t": "A pile-up. How original. The neighbors are thrilled."
+   },
+   {
+    "f": "voix/carambolage_3.mp3",
+    "t": "Somebody call a traffic helicopter. And a therapist."
+   },
+   {
+    "f": "voix/carambolage_4.mp3",
+    "t": "Congratulations. You ARE the traffic jam."
+   }
+  ],
+  "remise": [
+   {
+    "f": "voix/remise_1.mp3",
+    "t": "New car. Same genius behind the wheel. Let's go."
+   },
+   {
+    "f": "voix/remise_2.mp3",
+    "t": "Fresh car, fresh start, same catastrophic judgment."
+   },
+   {
+    "f": "voix/remise_3.mp3",
+    "t": "They keep giving you cars. I honestly don't know why."
+   }
+  ],
+  "record": [
+   {
+    "f": "voix/record_1.mp3",
+    "t": "New record. Your mother must be so proud."
+   },
+   {
+    "f": "voix/record_2.mp3",
+    "t": "A new high score in property damage. Frame it."
+   }
+  ],
+  "frole": [
+   {
+    "f": "voix/frole_1.mp3",
+    "t": "Missed him. Shame. You were doing so well."
+   },
+   {
+    "f": "voix/frole_2.mp3",
+    "t": "That close. THAT close. But sure, keep going."
+   },
+   {
+    "f": "voix/frole_3.mp3",
+    "t": "Oh look, you can steer. Who knew?"
+   }
+  ],
+  "calme": [
+   {
+    "f": "voix/calme_1.mp3",
+    "t": "Wow. Driving in a straight line. Look at you. A prodigy."
+   },
+   {
+    "f": "voix/calme_2.mp3",
+    "t": "No crash for ten whole seconds. Should I alert the press?"
+   },
+   {
+    "f": "voix/calme_3.mp3",
+    "t": "I've seen shopping carts with better handling than you."
+   },
+   {
+    "f": "voix/calme_4.mp3",
+    "t": "You know what I love about this road? Nothing. Not with you on it."
+   },
+   {
+    "f": "voix/calme_5.mp3",
+    "t": "The sea's on the right. In case you'd like to park in it. Again."
+   },
+   {
+    "f": "voix/calme_6.mp3",
+    "t": "Lovely sunset. Try not to hit it."
+   },
+   {
+    "f": "voix/calme_7.mp3",
+    "t": "Hands at ten and two. Brain at... wherever you left it."
+   },
+   {
+    "f": "voix/calme_8.mp3",
+    "t": "I used to be in a nice, quiet sedan. Then they sold me to you."
+   }
+  ],
+  "frein": [
+   {
+    "f": "voix/frein_1.mp3",
+    "t": "The brake pedal! You FOUND it! Incredible."
+   },
+   {
+    "f": "voix/frein_2.mp3",
+    "t": "Stopping? Now? When there's still so much left to destroy?"
+   }
+  ]
+ },
+ "f0": {
+  "moteur_ralenti": 112.8,
+  "moteur_bas": 112.4,
+  "moteur_moyen": 84.0,
+  "moteur_haut": 243.2
+ }
+}

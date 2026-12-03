@@ -1,0 +1,6 @@
+{
+  "name": "low-sun",
+  "private": true,
+  "type": "module",
+  "description": "Low Sun: open-road driving and crash game. Static site on Cloudflare Pages plus one Pages Function (functions/api/scores.js) for the leaderboards."
+}

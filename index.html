@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<title>Low Sun — open-road driving and crash game</title>
+<meta name="description" content="A sunset coast road, a classic coupé, traffic to weave through and everything to smash. Chain crashes for points and climb the world top 100. Plays in the browser, on a phone or a computer.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Low Sun">
+<meta property="og:title" content="Low Sun — open-road driving and crash game">
+<meta property="og:description" content="A sunset coast road, a classic coupé, and everything to smash. Chain crashes for points. Plays in the browser.">
+<meta property="og:url" content="https://low-sun-five.vercel.app/">
+<meta property="og:image" content="https://low-sun-five.vercel.app/apercu.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Low Sun — open-road driving and crash game">
+<meta name="twitter:description" content="A sunset coast road, a classic coupé, and everything to smash. Chain crashes for points. Plays in the browser.">
+<meta name="twitter:image" content="https://low-sun-five.vercel.app/apercu.jpg">
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Focal; src: url("Focal-Upright-VF_wght.ttf"); font-weight: 100 900; font-display: swap; }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; outline: none;
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#hint { position: fixed; left: 16px; right: 16px; bottom: max(18px, env(safe-area-inset-bottom)); text-align: center;
+  font: 500 15px/1.3 Focal, system-ui, sans-serif; color: #fff; letter-spacing: .02em; text-shadow: 0 1px 14px rgba(0,0,0,.6);
+  opacity: 0; transition: opacity .9s; pointer-events: none; }
+#hint.on { opacity: .92; }
+#fps { display: none; position: fixed; right: 14px; bottom: max(14px, env(safe-area-inset-bottom)); font: 500 12px/1 Focal, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 6px #000; pointer-events: none; }
+#err { display: none; position: fixed; inset: 0; padding: 24px; background: #111; color: #f2f0e8; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow: auto; }
+/* >>> CRASH bouton du mode crash */
+#crashbtn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: 38px; height: 38px; padding: 7px;
+  border: 0; border-radius: 50%; background: rgba(0,0,0,.28); color: #fff; opacity: .5; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#crashbtn.on { opacity: 1; color: #ffff00; background: rgba(0,0,0,.45); }
+#crashbtn svg { display: block; width: 100%; height: 100%; }
+/* <<< CRASH */
+/* >>> POINTS compteur du mode crash */
+#score { display: none; position: fixed; left: 50%; transform: translateX(-50%); top: max(12px, env(safe-area-inset-top)); pointer-events: auto; text-align: center; padding: 0 14px;
+  font-family: Focal, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 12px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; }
+#score.on { display: block; }
+#sc-total { font-weight: 600; font-size: clamp(22px, 3.6vw, 40px); line-height: 1; letter-spacing: .01em; }
+#sc-label { font-weight: 500; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; margin-top: 4px; }
+#sc-serie { margin-top: 10px; opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .25s; }
+#sc-serie.on { opacity: 1; transform: none; }
+#sc-serie.fin { transition: opacity 1.2s .9s, transform 1.2s .9s; opacity: 0; transform: translateY(-18px); }
+#sc-pts { font-weight: 600; font-size: clamp(18px, 2.8vw, 30px); color: #ffff00; }
+#sc-mult { font-weight: 600; font-size: clamp(18px, 2.8vw, 30px); margin-left: 10px; }
+#sc-info { font-weight: 500; font-size: 12px; letter-spacing: .06em; opacity: .85; margin-top: 3px; }
+#sc-pop { margin-top: 8px; font-weight: 600; font-size: clamp(13px, 1.7vw, 17px); letter-spacing: .04em; opacity: 0; }
+#sc-pop.on { animation: scpop 2.1s ease-out forwards; }
+@keyframes scpop { 0% { opacity: 0; transform: scale(.86); } 10% { opacity: 1; transform: scale(1.06); } 20% { transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+#fin { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -46%) scale(.96); min-width: min(78vw, 360px); padding: 18px 26px 16px; border-radius: 14px;
+  background: rgba(0,0,0,.58); color: #fff; text-align: center; pointer-events: none; opacity: 0; transition: opacity .35s, transform .35s;
+  font-family: Focal, system-ui, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 1px 10px rgba(0,0,0,.5); }
+#fin.on { opacity: 1; transform: translate(-50%, -50%); }
+#fin .t { font-weight: 500; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; opacity: .75; }
+#fin .s { font-weight: 600; font-size: clamp(38px, 8vw, 68px); line-height: 1.05; color: #ffff00; margin: 4px 0 2px; }
+#fin .r { font-weight: 600; font-size: 15px; letter-spacing: .04em; margin-bottom: 10px; }
+#fin .l div { display: flex; justify-content: space-between; gap: 28px; font-size: 14px; padding: 3px 0; border-top: 1px solid rgba(255,255,255,.14); }
+#fin .l span { opacity: .8; } #fin .l b { font-weight: 600; }
+#top { display: none; position: fixed; inset: 0; padding: max(18px, env(safe-area-inset-top)) 18px 18px; background: rgba(0,0,0,.78); color: #fff; overflow: auto;
+  font-family: Focal, system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-overflow-scrolling: touch; }
+#top.on { display: block; }
+#top .t { text-align: center; font-weight: 600; font-size: 20px; letter-spacing: .06em; margin-bottom: 10px; }
+#top .c { text-align: center; font-size: 12px; opacity: .6; margin-top: 12px; letter-spacing: .08em; }
+#top ol { max-width: 520px; margin: 0 auto; padding-left: 2.6em; columns: 1; }
+#top li { padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.12); font-size: 15px; }
+#top li.v { list-style: none; text-align: center; opacity: .8; }
+#top li.moi { background: rgba(255,255,0,.10); }
+#top li i { font-style: normal; font-weight: 600; display: inline-block; min-width: 8.5em; }
+#top .n { max-width: 520px; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; letter-spacing: .06em; }
+#top .n span { opacity: .7; text-transform: uppercase; font-size: 11px; letter-spacing: .14em; }
+#top .n input { width: 11em; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #fff;
+  font: 600 16px/1 Focal, system-ui, sans-serif; letter-spacing: .04em; text-align: center; outline: none; }
+#top .n input:focus { border-color: #ffff00; }
+#top li b { display: inline-block; min-width: 8.2em; font-weight: 600; color: #ffff00; }
+#top li span { opacity: .65; font-size: 12px; }
+#score { cursor: pointer; }
+/* <<< POINTS */
+/* >>> SONS sous-titres de l'IA de bord */
+#sub { position: fixed; left: 50%; bottom: max(64px, calc(env(safe-area-inset-bottom) + 52px)); transform: translateX(-50%); max-width: min(86vw, 760px);
+  padding: 7px 14px 8px; border-radius: 8px; background: rgba(0,0,0,.46); color: #fff; text-align: center; pointer-events: none;
+  font: 500 calc(clamp(14px, 2.1vw, 19px) * var(--sub, 1))/1.3 Focal, system-ui, sans-serif; letter-spacing: .01em; opacity: 0; transition: opacity .25s; }
+#sub.on { opacity: 1; }
+/* >>> RÉGLAGES taille du HUD et HUD contrasté */
+#score, #fin, #radio, #hint, #demo { zoom: var(--hud, 1); }
+html.contrast #score { background: rgba(0,0,0,.62); border-radius: 12px; padding: 8px 16px 10px; }
+html.contrast #sub { background: rgba(0,0,0,.85); }
+html.contrast #radio, html.contrast #hint { background: rgba(0,0,0,.7); border-radius: 8px; padding: 6px 10px; text-shadow: none; }
+html.contrast #hint { left: 50%; right: auto; transform: translateX(-50%); }
+html.contrast #fin { background: rgba(0,0,0,.86); }
+html.contrast .hudbtn, html.contrast #crashbtn, html.contrast #radiobtn, html.contrast .hudchip { background: rgba(0,0,0,.72); opacity: 1; }
+/* <<< RÉGLAGES */
+#sub b { font-weight: 600; color: #ffff00; margin-right: 8px; letter-spacing: .08em; font-size: .78em; text-transform: uppercase; }
+#radio { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); pointer-events: none;
+  font: 500 13px/1.25 Focal, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.6); letter-spacing: .02em; opacity: 0; transition: opacity .6s; }
+#radio.on { opacity: .95; }
+#radio b { display: block; font-weight: 600; font-size: 15px; }
+#radio span { opacity: .7; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+#radio em { display: block; max-width: min(70vw, 360px); margin-top: 4px; font-style: italic; font-size: 12.5px; opacity: .85; }
+#radiobtn { position: fixed; top: max(10px, env(safe-area-inset-top)); right: calc(max(12px, env(safe-area-inset-right)) + 48px); width: 38px; height: 38px; padding: 8px;
+  border: 0; border-radius: 50%; background: rgba(0,0,0,.28); color: #fff; opacity: .6; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#radiobtn svg { display: block; width: 100%; height: 100%; }
+/* <<< SONS */
+/* >>> MANETTE dans le stand fal, la barre du stand occupe le coin haut droit */
+html.framed #crashbtn, html.framed #radiobtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
+/* <<< MANETTE */
+/* >>> DÉMO */
+#demo { position: fixed; left: 50%; bottom: max(54px, calc(env(safe-area-inset-bottom) + 40px)); transform: translateX(-50%); padding: 7px 14px; border-radius: 999px;
+  background: rgba(0,0,0,.42); color: #fff; font: 500 14px/1 Focal, system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap;
+  opacity: 0; transition: opacity .5s; pointer-events: none; }
+#demo b { font-weight: 700; letter-spacing: .14em; color: #ffff00; }
+#demo.on { opacity: .9; }
+/* <<< DÉMO */
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="hint"></div>
+<div id="fps"></div>
+<div id="err"></div>
+<!-- >>> CRASH -->
+<button id="crashbtn" aria-label="Crash mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.5l2.1 5.2 4.9-2.6-1.6 5.3 5.1 1.6-4.8 2.4 2.6 4.9-5.3-1.5-1.5 5.7-2.6-5-4.6 3 .9-5.5L2 14.6l4.7-2.9-3-4.5 5.4.6z"/></svg></button>
+<!-- <<< CRASH -->
+<!-- >>> POINTS -->
+<div id="score"><div id="sc-total">0</div><div id="sc-label">points</div>
+  <div id="sc-serie"><span id="sc-pts"></span><span id="sc-mult"></span><div id="sc-info"></div></div>
+  <div id="sc-pop"></div></div>
+<div id="fin"></div>
+<div id="top"></div>
+<!-- <<< POINTS -->
+<!-- >>> SONS -->
+<div id="sub"></div>
+<div id="radio"></div>
+<button id="radiobtn" aria-label="Next radio track"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
+<!-- <<< SONS -->
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

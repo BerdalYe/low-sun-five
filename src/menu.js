@@ -1,0 +1,353 @@
+// Low Sun : le menu de pause (Échap). Trois onglets : Play (modes, défi du jour, mode photo), Replays (la galerie), Settings.
+// Le menu ne connaît pas le jeu : l'hôte lui donne ses actions (host.*) et la galerie se dessine elle-même dans son onglet.
+
+import { RUBRIQUES } from './settings.js';
+
+const OPTS = {
+  preset: [['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['extreme', 'Extreme']],
+  scale: [[0, 'Auto'], [0.5, '50%'], [0.72, '72%'], [0.85, '85%'], [1, '100%'], [1.25, '125%'], [1.5, '150%']],
+  maxRes: [[1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']],
+  refl: [[0, 'Off'], [1, 'Low'], [2, 'Med'], [3, 'High'], [4, 'Ultra'], [5, 'Max']],
+  cars: [[4, '4'], [8, '8'], [14, '14'], [18, '18'], [26, '26'], [40, '40']],
+  subSize: [[0.85, 'S'], [1, 'M'], [1.25, 'L'], [1.5, 'XL']],
+  hud: [[0.85, 'S'], [1, 'M'], [1.2, 'L'], [1.4, 'XL']],
+  station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
+};
+const NOTES = {
+  lowest: 'Lowest: as light as it gets, at 720p. For very old devices or saving battery.',
+  extreme: 'Extreme: renders above screen resolution (150%) with max reflections and 40 detailed cars. For high-end GPUs only.',
+  low: 'Low: the fastest. For older phones and laptops.', medium: 'Medium: balanced. Good on most phones.',
+  high: 'High: the full picture at a steady frame rate.', ultra: 'Ultra: full resolution, sharper reflections, more detailed traffic. Needs a strong GPU.',
+  custom: 'Custom: your own mix of performance settings.',
+};
+const MODES = [
+  ['cruise', 'Cruise', 'Just drive the coast. Radio on, no score, traffic keeps its distance.'],
+  ['crash', 'Crash', 'Smash into traffic, chain wrecks, barrel-roll for bonus points.'],
+  ['nearmiss', 'Near Miss', 'Thread through traffic at speed. Closer is better. Touch nothing.'],
+];
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export class Menu {
+  constructor({ cfg, host, visible = true }) {
+    this.cfg = cfg; this.host = host;
+    this.open = false; this.tab = 'play'; this.sub = 'graphics';
+    this.onOpen = () => {};
+    if (visible) this.build();
+    cfg.onChange(() => this.sync());
+  }
+
+  toggle(on = !this.open, tab) {
+    if (!this.root) return;
+    if (tab) this.montrer(tab);
+    if (on === this.open) return;
+    this.open = on;
+    this.root.classList.toggle('on', on);
+    this.btn.classList.toggle('on', on);
+    if (on) { this.rafraichir(); setTimeout(() => this.root.querySelector('.mn-card')?.focus({ preventScroll: true }), 0); }      // focus sur la carte (pas de cadre sur un bouton) ; Tab mène aux onglets
+    else document.getElementById('c')?.focus({ preventScroll: true });
+    this.onOpen(on);
+  }
+  montrer(tab) {
+    this.tab = tab;
+    for (const b of this.root.querySelectorAll('.mn-tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+    for (const p of this.root.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== tab;
+    this.root.classList.toggle('mn-dock', tab === 'settings');
+    this.rafraichir();
+  }
+  rafraichir() {
+    if (!this.root || !this.open) return;
+    if (this.tab === 'play') this.dessinerPlay();
+    if (this.tab === 'replays' && this.host.galerie) this.host.galerie(this.root.querySelector('[data-pane="replays"] .mn-gal'));
+    this.sync();
+  }
+
+  // ---------- construction ----------
+  build() {
+    const css = document.createElement('style'); css.textContent = STYLE; document.head.appendChild(css);
+    const btn = this.btn = document.createElement('button');
+    btn.id = 'menubtn'; btn.className = 'hudbtn'; btn.setAttribute('aria-label', 'Menu and settings');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.toggle(); });
+    document.body.appendChild(btn);
+
+    const root = this.root = document.createElement('div');
+    root.id = 'menu'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Menu');
+    root.innerHTML = `
+      <div class="mn-card" tabindex="-1">
+        <header>
+          <div class="mn-top"><div><div class="mn-k">Paused</div><h2>Low Sun</h2></div><button class="mn-x" data-act="close" aria-label="Close">Esc</button></div>
+          <nav class="mn-tabs" role="tablist"><button data-tab="play">Play</button><button data-tab="replays">Replays</button><button data-tab="settings">Settings</button></nav>
+        </header>
+        <div data-pane="play"><div class="mn-play"></div></div>
+        <div data-pane="replays" hidden>
+          <section>${row('Auto-record crashes', tog('record'), 'Your crashes are saved here as short videos')}</section>
+          <section class="mn-gal"></section>
+        </div>
+        <div data-pane="settings" hidden>
+          <nav class="gx-seg mn-sub"><button data-sub="graphics">Graphics</button><button data-sub="audio">Audio</button><button data-sub="controls">Controls</button><button data-sub="access">Comfort</button></nav>
+          <div data-sec="graphics">
+            <section><div class="gx-seg gx-presets" data-k="preset">${OPTS.preset.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div><p class="gx-note" data-note></p></section>
+            <section><h3>Performance</h3>
+              ${row('Render scale', seg('scale'), 'Auto lowers it when the frame rate drops. Above 100% renders sharper than your screen')}
+              ${row('Max resolution', seg('maxRes'))}
+              ${row('Reflections', seg('refl'), 'Live environment on the paintwork')}
+              ${row('Detailed cars', seg('cars'), 'Nearby cars drawn in full detail')}
+              ${row('Car shadows', tog('shadows'))}
+              ${row('3D pedestrians', tog('peds'))}
+              ${row('Anti-aliasing', tog('aa'))}
+              ${row('Crash-cam depth of field', tog('dof'))}
+            </section>
+            <section><h3>Look</h3>
+              ${row('Bloom', rng('bloom', 0, 2, 0.05))}
+              ${row('Sun rays', rng('rays', 0, 2, 0.05))}
+              ${row('Motion blur', rng('blur', 0, 2, 0.05))}
+              ${row('Sharpening', rng('sharpen', 0, 2, 0.05))}
+              ${row('Film grain', rng('grain', 0, 2, 0.05))}
+              ${row('Chromatic aberration', tog('chroma'))}
+              ${row('Vignette', tog('vignette'))}
+              ${row('Field of view', rng('fov', 0.85, 1.25, 0.01))}
+              ${row('Show FPS', tog('fps'))}
+            </section>
+          </div>
+          <div data-sec="audio" hidden>
+            <section><h3>Volume</h3>
+              ${row('Master', rng('vol', 0, 1, 0.05))}
+              ${row('Music', rng('music', 0, 1, 0.05), 'The car radio')}
+              ${row('Radio station', seg('station'), 'Funk, disco or chill · T to switch')}
+              ${row('Effects', rng('sfx', 0, 1, 0.05), 'Engine, road, crashes')}
+              ${row('Murphy', rng('voice', 0, 1, 0.05), 'Your co-driver')}
+            </section>
+            <section><h3>Voice</h3>
+              ${row('Murphy commentary', tog('voiceOn'))}
+              ${row('Subtitles', tog('subs'))}
+              ${row('Subtitle size', seg('subSize'))}
+            </section>
+          </div>
+          <div data-sec="controls" hidden>
+            <section><h3>Steering</h3>
+              ${row('Steering sensitivity', rng('steer', 0.5, 1.5, 0.05), 'Keyboard, swipe and gamepad')}
+              ${row('Tilt sensitivity', rng('tilt', 0.5, 1.5, 0.05), 'Phones')}
+              ${row('Vibration', tog('haptics'), 'Phone buzz and controller rumble on impacts')}
+            </section>
+            <section><h3>Keys</h3><dl class="mn-keys">
+              <dt>Arrows / WASD</dt><dd>Drive</dd><dt>Space</dt><dd>Brake (hold when stopped to reverse)</dd><dt>C</dt><dd>Crash mode</dd><dt>N</dt><dd>Near Miss mode</dd>
+              <dt>P</dt><dd>Photo mode</dd><dt>R</dt><dd>Next radio track</dd><dt>T</dt><dd>Next radio station</dd><dt>M</dt><dd>Mute</dd><dt>L</dt><dd>Top 100</dd><dt>Esc</dt><dd>This menu</dd>
+            </dl></section>
+          </div>
+          <div data-sec="access" hidden>
+            <section><h3>Motion</h3>
+              ${row('Reduce motion', tog('reduceMotion'), 'No camera shake, speed blur or crash camera')}
+              ${row('Camera shake', rng('shake', 0, 1.5, 0.05))}
+              ${row('Crash slow motion', tog('slowmo'))}
+              ${row('Cinematic crash camera', tog('crashCam'), 'Cuts to dramatic angles during big crashes')}
+            </section>
+            <section><h3>Display</h3>
+              ${row('HUD size', seg('hud'))}
+              ${row('High-contrast HUD', tog('contrast'), 'Dark backing behind scores and text')}
+            </section>
+          </div>
+        </div>
+        <footer><button data-act="reset" class="mn-reset">Reset</button><button class="gx-go" data-act="close">Resume</button></footer>
+      </div>`;
+    document.body.appendChild(root);
+
+    root.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === root) this.toggle(false); });
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.tab) return this.montrer(b.dataset.tab);
+      if (b.dataset.sub) { this.sub = b.dataset.sub; return this.sync(); }
+      if (b.dataset.act === 'close') return this.toggle(false);
+      if (b.dataset.act === 'reset') return this.cfg.reset(RUBRIQUES[this.sub]);
+      if (b.dataset.play) return this.action(b.dataset.play, b.dataset.v);
+      const g = b.closest('[data-k]'); if (!g) return;
+      const k = g.dataset.k;
+      if (g.classList.contains('gx-tog')) return this.cfg.set(k, !this.cfg.s[k]);
+      const v = b.dataset.v;
+      this.cfg.set(k, k === 'preset' ? v : parseFloat(v));
+    });
+    root.addEventListener('input', (e) => { const r = e.target; if (r.type === 'range') this.cfg.set(r.dataset.k, parseFloat(r.value)); });
+    root.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+
+    // clavier : Échap ou G ouvrent et ferment ; menu ouvert, aucune touche ne va au jeu
+    addEventListener('keydown', (e) => {
+      if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+      if (e.key === 'Escape' && this.host.escape && this.host.escape()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if ((e.key === 'Escape' || ((e.key === 'g' || e.key === 'G') && !this.host.bloque?.())) && !e.repeat) {
+        if (e.key === 'Escape' && !this.open && document.getElementById('top')?.classList.contains('on')) return;
+        e.preventDefault(); e.stopImmediatePropagation(); this.toggle(); return;
+      }
+      if (this.open) e.stopImmediatePropagation();
+    }, true);
+    this.montrer('play');
+  }
+
+  action(a, v) {
+    const h = this.host;
+    if (a === 'mode') { h.setMode(v); this.toggle(false); }
+    else if (a === 'daily') { this.toggle(false); h.startDaily(); }
+    else if (a === 'quitdaily') { h.quitDaily(); this.dessinerPlay(); }
+    else if (a === 'photo') { this.toggle(false); h.photo(); }
+    else if (a === 'top') { this.toggle(false); h.top(); }
+    else if (a === 'party') { this.toggle(false); h.party(); }
+    else if (a === 'lecon') { this.toggle(false); h.lecon(); }
+    else if (a === 'share') h.shareDaily();
+    else if (a === 'dailytop') { this.toggle(false); h.dailyTop(); }
+  }
+
+  dessinerPlay() {
+    const el = this.root.querySelector('.mn-play'), h = this.host, m = h.mode(), d = h.dailyInfo();
+    el.innerHTML = `
+      <section class="mn-daily">
+        <div class="mn-dh"><span class="mn-k">Daily challenge #${d.num}</span><span class="mn-streak">${d.streak > 1 ? `🔥 ${d.streak}-day streak` : d.streak === 1 ? '🔥 1 day' : ''}</span></div>
+        <div class="mn-dt">${esc(d.titre)}</div>
+        <p class="mn-dd">${esc(d.desc)}</p>
+        <div class="mn-dr">
+          <div><span>Your best today</span><b>${d.best ? d.bestTxt : '—'}</b></div>
+          <div><span>Attempts</span><b>${d.tries}</b></div>
+          <div><span>Next challenge</span><b>${esc(d.dans)}</b></div>
+        </div>
+        <div class="mn-row2">
+          ${d.actif ? '<button class="mn-btn" data-play="quitdaily">Quit challenge</button>' : `<button class="mn-btn mn-go" data-play="daily">${d.tries ? 'Try again' : 'Play today’s challenge'}</button>`}
+          <button class="mn-btn" data-play="dailytop">Today’s top</button>
+          ${d.best ? '<button class="mn-btn" data-play="share">Share</button>' : ''}
+        </div>
+      </section>
+      <section><h3>Free play</h3>
+        <div class="mn-modes">${MODES.map(([k, t, s]) => `<button class="mn-mode${m === k ? ' on' : ''}" data-play="mode" data-v="${k}"><b>${t}</b><span>${s}</span>${m === k ? '<i>Playing</i>' : ''}</button>`).join('')}</div>
+      </section>
+      <section><h3>With friends</h3>
+        <button class="mn-mode" data-play="party"><b>Party mode</b><span>2 to 4 players pass the device. Same road, same traffic, highest score wins.</span></button>
+      </section>
+      <section class="mn-row2">
+        <button class="mn-btn" data-play="lecon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/></svg>Driving lesson</button>
+        <button class="mn-btn" data-play="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo mode</button>
+        <button class="mn-btn" data-play="top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/></svg>Top 100</button>
+      </section>`;
+  }
+
+  sync() {
+    if (!this.root) return;
+    const s = this.cfg.s;
+    for (const b of this.root.querySelectorAll('.mn-sub button')) b.classList.toggle('on', b.dataset.sub === this.sub);
+    for (const p of this.root.querySelectorAll('[data-sec]')) p.hidden = p.dataset.sec !== this.sub;
+    this.root.querySelector('.mn-reset').hidden = this.tab !== 'settings';
+    for (const g of this.root.querySelectorAll('[data-k]')) {
+      const k = g.dataset.k;
+      if (g.classList.contains('gx-seg')) for (const b of g.children) { const on = String(s[k]) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+      else if (g.classList.contains('gx-tog')) { g.classList.toggle('on', !!s[k]); g.setAttribute('aria-checked', !!s[k]); }
+      else if (g.type === 'range') {
+        g.value = s[k];
+        g.style.setProperty('--p', (s[k] - g.min) / (g.max - g.min) * 100 + '%');
+        const out = g.parentNode.querySelector('output');
+        if (out) out.textContent = k === 'fov' ? `${Math.round(s[k] * 100)}%` : s[k] === 0 ? 'Off' : `${Math.round(s[k] * 100)}%`;
+      }
+    }
+    const note = this.root.querySelector('[data-note]');
+    if (note) note.textContent = NOTES[s.preset] || '';
+    // « moins de mouvement » grise les réglages qu'il remplace
+    for (const k of ['shake', 'crashCam', 'blur']) { const r = this.root.querySelector(`[data-k="${k}"]`)?.closest('.gx-row'); if (r) r.classList.toggle('mn-off', s.reduceMotion); }
+  }
+}
+
+const seg = (k) => `<div class="gx-seg" data-k="${k}">${OPTS[k].map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div>`;
+const tog = (k) => `<button class="gx-tog" data-k="${k}" role="switch"><i></i></button>`;
+const rng = (k, a, b, st) => `<div class="gx-rng"><input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}"><output></output></div>`;
+const row = (label, ctl, sub) => `<div class="gx-row"><div class="gx-l">${label}${sub ? `<small>${sub}</small>` : ''}</div>${ctl}</div>`;
+
+const STYLE = `
+.hudbtn { position: fixed; top: max(10px, env(safe-area-inset-top)); width: 38px; height: 38px; padding: 8px; border: 0; border-radius: 50%; background: rgba(0,0,0,.28); color: #fff; opacity: .6;
+  touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hudbtn svg { display: block; width: 100%; height: 100%; }
+.hudbtn.on { opacity: 1; color: #ffff00; background: rgba(0,0,0,.45); }
+#menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 96px); }
+html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
+#menu { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+  background: rgba(0,0,0,.42); opacity: 0; visibility: hidden; transition: opacity .22s, visibility 0s .22s, background .3s;
+  font-family: Focal, system-ui, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; }
+#menu.on { opacity: 1; visibility: visible; transition: opacity .22s, background .3s; }
+#menu .mn-card { width: min(100%, 480px); max-height: 100%; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 16px;
+  background: rgba(12,10,8,.76); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.10) inset, 0 24px 60px rgba(0,0,0,.45); transform: translateY(10px) scale(.985); transition: transform .28s cubic-bezier(.2,.8,.2,1); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
+#menu.on .mn-card { transform: none; }
+#menu .mn-card:focus { outline: none; }
+#menu header { position: sticky; top: 0; z-index: 2; padding: 18px 20px 10px; background: rgba(16,13,10,.97); box-shadow: 0 1px 0 rgba(255,255,255,.08); }
+#menu .mn-top { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+#menu .mn-k { font-size: 11px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; color: #ffff00; opacity: .9; }
+#menu h2 { margin: 2px 0 0; font-size: 26px; font-weight: 600; letter-spacing: .01em; line-height: 1; }
+#menu h3 { margin: 0 0 6px; font-size: 11px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; opacity: .55; }
+#menu section { padding: 14px 20px; }
+#menu section + section { border-top: 1px solid rgba(255,255,255,.08); }
+#menu button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#menu button:focus-visible, #menu input:focus-visible { outline: 2px solid #ffff00; outline-offset: 2px; }
+#menu [hidden] { display: none !important; }
+#menu .mn-x { border: 0; border-radius: 8px; padding: 6px 9px; background: rgba(255,255,255,.08); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+#menu .mn-x:hover { opacity: 1; background: rgba(255,255,255,.14); }
+#menu .mn-tabs { display: flex; gap: 22px; }
+#menu .mn-tabs button { position: relative; border: 0; background: none; padding: 6px 0 8px; font-size: 15px; font-weight: 600; letter-spacing: .02em; opacity: .5; }
+#menu .mn-tabs button:hover { opacity: .85; }
+#menu .mn-tabs button.on { opacity: 1; }
+#menu .mn-tabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: #ffff00; }
+#menu .mn-sub { display: flex; margin: 14px 20px 0; }
+#menu .mn-sub button { flex: 1; padding: 9px 4px; font-size: 13px; }
+#menu .gx-note { margin: 10px 2px 0; min-height: 1.3em; font-size: 13px; line-height: 1.35; opacity: .7; }
+#menu .gx-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 3px 0; transition: opacity .2s; }
+#menu .gx-row.mn-off { opacity: .35; pointer-events: none; }
+#menu .gx-l { font-size: 14.5px; font-weight: 500; line-height: 1.2; }
+#menu .gx-l small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; opacity: .5; }
+#menu .gx-seg { display: inline-flex; flex-shrink: 0; padding: 3px; gap: 2px; border-radius: 10px; background: rgba(255,255,255,.07); box-shadow: 0 0 0 1px rgba(255,255,255,.06) inset; }
+#menu .gx-seg button { border: 0; border-radius: 7px; min-width: 38px; padding: 7px 8px; background: transparent; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; opacity: .62; transition: background .15s, color .15s, opacity .15s; font-variant-numeric: tabular-nums; }
+#menu .gx-seg button:hover { opacity: 1; }
+#menu .gx-seg button.on { background: #ffff00; color: #111; opacity: 1; }
+#menu .gx-presets { display: flex; width: 100%; box-sizing: border-box; padding: 4px; border-radius: 12px; }
+#menu .gx-presets button { flex: 1; min-width: 0; padding: 11px 2px; font-size: 13px; letter-spacing: .02em; }
+#menu .gx-tog { position: relative; flex-shrink: 0; width: 46px; height: 28px; border: 0; border-radius: 14px; padding: 0; background: rgba(255,255,255,.16); transition: background .18s; }
+#menu .gx-tog i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .2s cubic-bezier(.3,.7,.3,1.2); }
+#menu .gx-tog.on { background: #ffff00; }
+#menu .gx-tog.on i { transform: translateX(18px); background: #111; }
+#menu .gx-rng { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+#menu .gx-rng output { width: 3.2em; text-align: right; font-size: 12.5px; font-weight: 600; opacity: .8; font-variant-numeric: tabular-nums; }
+#menu input[type=range], #photo input[type=range] { -webkit-appearance: none; appearance: none; width: 150px; height: 28px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+#menu input[type=range]::-webkit-slider-runnable-track, #photo input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ffff00 var(--p, 50%), rgba(255,255,255,.18) var(--p, 50%)); }
+#menu input[type=range]::-moz-range-track, #photo input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ffff00 var(--p, 50%), rgba(255,255,255,.18) var(--p, 50%)); }
+#menu input[type=range]::-webkit-slider-thumb, #photo input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+#menu input[type=range]::-moz-range-thumb, #photo input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+#menu footer { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 10px; padding: 12px 20px 18px; background: rgba(16,13,10,.97); box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
+#menu footer button { flex: 1; border: 0; border-radius: 10px; padding: 12px; background: rgba(255,255,255,.09); font-size: 14px; font-weight: 600; letter-spacing: .04em; }
+#menu footer button:hover { background: rgba(255,255,255,.15); }
+#menu .gx-go, #menu .mn-go { background: #ffff00 !important; color: #111; }
+#menu footer .gx-go { flex: 2; }
+#menu .mn-daily { background: linear-gradient(135deg, rgba(255,190,90,.16), rgba(255,255,0,.04) 60%, transparent); }
+#menu .mn-dh { display: flex; justify-content: space-between; align-items: baseline; }
+#menu .mn-streak { font-size: 13px; font-weight: 600; }
+#menu .mn-dt { margin-top: 6px; font-size: 22px; font-weight: 600; line-height: 1.1; }
+#menu .mn-dd { margin: 6px 0 12px; font-size: 13.5px; line-height: 1.4; opacity: .75; }
+#menu .mn-dr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+#menu .mn-dr div { padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+#menu .mn-dr span { display: block; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; opacity: .55; }
+#menu .mn-dr b { display: block; margin-top: 3px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#menu .mn-row2 { display: flex; flex-wrap: wrap; gap: 10px; }
+#menu .mn-row2 .mn-btn { min-width: 40%; }
+#menu .mn-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 10px; padding: 12px 10px; background: rgba(255,255,255,.09); font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+#menu .mn-btn:hover { background: rgba(255,255,255,.15); }
+#menu .mn-btn svg { width: 18px; height: 18px; }
+#menu .mn-modes { display: grid; gap: 8px; }
+#menu .mn-mode { position: relative; display: block; text-align: left; border: 0; border-radius: 12px; padding: 12px 14px; background: rgba(255,255,255,.06); box-shadow: 0 0 0 1px rgba(255,255,255,.06) inset; transition: background .15s; }
+#menu .mn-mode:hover { background: rgba(255,255,255,.11); }
+#menu .mn-mode b { display: block; font-size: 16px; font-weight: 600; }
+#menu .mn-mode span { display: block; margin-top: 3px; padding-right: 70px; font-size: 12.5px; line-height: 1.35; opacity: .65; }
+#menu .mn-mode i { position: absolute; top: 12px; right: 14px; font-style: normal; font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #ffff00; }
+#menu .mn-mode.on { box-shadow: 0 0 0 1.5px #ffff00 inset; }
+#menu .mn-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 4px 0 0; font-size: 13.5px; }
+#menu .mn-keys dt { font-weight: 600; color: #ffff00; }
+#menu .mn-keys dd { margin: 0; opacity: .75; }
+@media (min-width: 900px) {
+  #menu.mn-dock { justify-content: flex-start; padding-left: max(24px, env(safe-area-inset-left)); background: linear-gradient(90deg, rgba(0,0,0,.38), rgba(0,0,0,0) 540px); }
+}
+@media (max-width: 440px) {
+  #menu .gx-row { flex-wrap: wrap; gap: 6px 14px; padding: 6px 0; }
+  #menu .gx-row > .gx-seg { margin-left: auto; }
+  #menu input[type=range] { width: 120px; }
+  #menu .gx-seg button { min-width: 34px; padding: 7px 6px; }
+  #menu .mn-dr b { font-size: 13.5px; }
+}
+`;
