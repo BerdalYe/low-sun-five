@@ -151,7 +151,7 @@ export class Daily {
   // réponse du classement mondial du jour (null hors ligne : rien à afficher)
   rangMonde(r) {
     const el = this.res && this.res.querySelector('.dr-w'); if (!el || !r) return;
-    el.textContent = r.rang ? `World #${r.rang} today` : 'Not in today’s world top 100 yet';
+    el.textContent = r.rang ? `New best · World #${r.rang} today` : r.moi ? `Your best today: World #${r.moi}` : 'Not in today’s world top 100 yet';
   }
   boardDuJour() { const j = this.jour; return { board: 'daily-' + j.cle, titre: `Daily #${j.num} · today’s world top 100`, unite: j.mode === 'nearmiss' ? 'near misses' : 'cars', local: [], vide: 'No runs yet today. Be the first.' }; }
   masquerResultat() { if (this.res) this.res.classList.remove('on'); this.resultat = false; }

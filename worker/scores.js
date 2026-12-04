@@ -1,6 +1,8 @@
-// Low Sun : classement mondial pour Cloudflare Pages (Pages Function + base D1). Même contrat que api/scores.js (version Vercel) :
-//   GET  /api/scores?board=crash            → { top: [{ n, s, c, t }, …] }   (100 meilleurs, du premier au centième)
-//   POST /api/scores  { n, s, c, board }    → { top, rang }                (rang : 1 à 100, ou null hors du top)
+// Low Sun : classement mondial (Worker Cloudflare + base D1). Une ligne par joueur : son meilleur score.
+//   GET  /api/scores?board=crash&pid=…           → { top: [{ n, s, c, t, moi? }, …] }   (100 meilleurs ; moi : la ligne de ce joueur)
+//   POST /api/scores  { n, s, c, board, pid }    → { top, rang, moi }   (rang : place de cette partie si c'est son record, sinon null ;
+//                                                                         moi : place actuelle du joueur, ou null hors du top)
+// Un joueur, c'est l'identifiant aléatoire gardé par le jeu sur l'appareil (pid) ; sans lui, son pseudo. L'identifiant n'est jamais renvoyé.
 // Classements : crash (par défaut, celui de toujours), nearmiss, daily-AAAA-MM-JJ (défi du jour, effacé après quatre jours).
 // Liaison : une base D1 nommée DB (wrangler.toml, ou Settings → Bindings du projet Pages). Les tables se créent seules ; les classements partent de zéro.
 
@@ -19,25 +21,37 @@ function classement(b) {
   return null;
 }
 
-// tables (une fois par instance)
+// le joueur : « p:<identifiant de l'appareil> », ou « n:<pseudo en minuscules> » pour un ancien jeu sans identifiant
+const quiDe = (pid, n) => (/^[A-Za-z0-9_-]{12,40}$/.test(pid || '') ? 'p:' + pid : 'n:' + String(n).toLowerCase());
+
+// tables (une fois par instance) ; mise à niveau d'une ancienne base : colonne « qui », puis une seule ligne par joueur (la meilleure)
 let pret = null;
 function preparer(db) {
   return pret || (pret = (async () => {
     await db.batch([
-      db.prepare('CREATE TABLE IF NOT EXISTS scores (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL, n TEXT NOT NULL, s INTEGER NOT NULL, c INTEGER NOT NULL, t INTEGER NOT NULL)'),
+      db.prepare('CREATE TABLE IF NOT EXISTS scores (id INTEGER PRIMARY KEY AUTOINCREMENT, board TEXT NOT NULL, n TEXT NOT NULL, s INTEGER NOT NULL, c INTEGER NOT NULL, t INTEGER NOT NULL, qui TEXT)'),
       db.prepare('CREATE INDEX IF NOT EXISTS scores_board ON scores (board, s DESC, t ASC)'),
       db.prepare('CREATE TABLE IF NOT EXISTS rl (ip TEXT PRIMARY KEY, t INTEGER NOT NULL)'),
+    ]);
+    try { await db.prepare('ALTER TABLE scores ADD COLUMN qui TEXT').run(); } catch { /* déjà là */ }
+    await db.batch([
+      db.prepare("UPDATE scores SET qui = 'n:' || lower(n) WHERE qui IS NULL"),
+      db.prepare('DELETE FROM scores WHERE id NOT IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY board, qui ORDER BY s DESC, t ASC) AS r FROM scores) WHERE r = 1)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS scores_qui ON scores (board, qui)'),
     ]);
   })().catch((e) => { pret = null; throw e; }));
 }
 
-const lireTop = async (db, b) => (await db.prepare('SELECT n, s, c, t FROM scores WHERE board = ? ORDER BY s DESC, t ASC LIMIT ?').bind(b, TOP).all()).results || [];
+const lireTop = async (db, b, qui) => ((await db.prepare('SELECT n, s, c, t, (qui = ?2) AS moi FROM scores WHERE board = ?1 ORDER BY s DESC, t ASC LIMIT ?3').bind(b, qui || '', TOP).all()).results || [])
+  .map(({ moi, ...x }) => (moi ? { ...x, moi: 1 } : x));
+const place = async (db, b, s, t) => (await db.prepare('SELECT COUNT(*) AS k FROM scores WHERE board = ?1 AND (s > ?2 OR (s = ?2 AND t < ?3))').bind(b, s, t).first()).k + 1;
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return json({ error: 'leaderboard storage is not configured' }, 503);
-  const b = classement(new URL(request.url).searchParams.get('board'));
+  const q = new URL(request.url).searchParams, b = classement(q.get('board'));
   if (!b) return json({ error: 'unknown board' }, 400);
-  try { await preparer(env.DB); return json({ top: await lireTop(env.DB, b) }); } catch (e) { console.error(e); return json({ error: 'storage error' }, 502); }
+  const pid = q.get('pid'), qui = /^[A-Za-z0-9_-]{12,40}$/.test(pid || '') ? 'p:' + pid : '';
+  try { await preparer(env.DB); return json({ top: await lireTop(env.DB, b, qui) }); } catch (e) { console.error(e); return json({ error: 'storage error' }, 502); }
 }
 
 export async function onRequestPost({ request, env }) {
@@ -58,17 +72,28 @@ export async function onRequestPost({ request, env }) {
     // pas plus d'une partie toutes les deux secondes par adresse (la ligne n'est mise à jour que si deux secondes ont passé)
     const ok = await db.prepare('INSERT INTO rl (ip, t) VALUES (?, ?) ON CONFLICT (ip) DO UPDATE SET t = excluded.t WHERE excluded.t - rl.t >= 2000 RETURNING t').bind(ip, now).first();
     if (!ok) return json({ error: 'too many requests' }, 429);
-    const [ins] = await db.batch([
-      db.prepare('INSERT INTO scores (board, n, s, c, t) VALUES (?, ?, ?, ?, ?) RETURNING id').bind(b, n, s, c, now),
-      // on ne garde que les 100 meilleurs de ce classement
-      db.prepare('DELETE FROM scores WHERE board = ?1 AND id NOT IN (SELECT id FROM scores WHERE board = ?1 ORDER BY s DESC, t ASC LIMIT ?2)').bind(b, TOP),
-    ]);
-    const id = ins.results && ins.results[0] && ins.results[0].id;
-    const reste = await db.prepare('SELECT COUNT(*) AS k FROM scores WHERE id = ?').bind(id).first();
-    let rang = null;
-    if (reste && reste.k) rang = ((await db.prepare('SELECT COUNT(*) AS k FROM scores WHERE board = ?1 AND (s > ?2 OR (s = ?2 AND t < ?3))').bind(b, s, now).first()).k) + 1;
+    const qui = quiDe(body.pid, n);
+    // un joueur qui vient de recevoir son identifiant reprend la ligne de son ancien pseudo
+    if (qui.startsWith('p:')) await db.prepare('UPDATE scores SET qui = ?1 WHERE board = ?2 AND qui = ?3 AND NOT EXISTS (SELECT 1 FROM scores WHERE board = ?2 AND qui = ?1)').bind(qui, b, 'n:' + n.toLowerCase()).run();
+    const avant = await db.prepare('SELECT id, s, t FROM scores WHERE board = ? AND qui = ? ORDER BY s DESC LIMIT 1').bind(b, qui).first();
+    let rang = null, moi = null;
+    if (avant && avant.s >= s) {
+      // pas de record : sa ligne reste, avec son pseudo du moment
+      await db.prepare('UPDATE scores SET n = ? WHERE id = ?').bind(n, avant.id).run();
+      moi = await place(db, b, avant.s, avant.t);
+    } else {
+      // record : sa nouvelle ligne remplace l'ancienne ; on ne garde que les 100 meilleurs de ce classement
+      await db.batch([
+        db.prepare('DELETE FROM scores WHERE board = ? AND qui = ?').bind(b, qui),
+        db.prepare('INSERT INTO scores (board, n, s, c, t, qui) VALUES (?, ?, ?, ?, ?, ?)').bind(b, n, s, c, now, qui),
+        db.prepare('DELETE FROM scores WHERE board = ?1 AND id NOT IN (SELECT id FROM scores WHERE board = ?1 ORDER BY s DESC, t ASC LIMIT ?2)').bind(b, TOP),
+      ]);
+      const reste = await db.prepare('SELECT COUNT(*) AS k FROM scores WHERE board = ? AND qui = ?').bind(b, qui).first();
+      if (reste && reste.k) moi = rang = await place(db, b, s, now);
+    }
+    if (moi && moi > TOP) moi = null;
     // ménage de temps en temps : vieux défis du jour, vieilles adresses
     if (Math.random() < 0.05) await db.batch([db.prepare("DELETE FROM scores WHERE board LIKE 'daily-%' AND t < ?").bind(now - 4 * JOUR), db.prepare('DELETE FROM rl WHERE t < ?').bind(now - 60000)]);
-    return json({ top: await lireTop(db, b), rang });
+    return json({ top: await lireTop(db, b, qui), rang, moi });
   } catch (e) { console.error(e); return json({ error: 'storage error' }, 502); }
 }

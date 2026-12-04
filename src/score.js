@@ -27,6 +27,13 @@ export class Score {
     this.nom = '';
     try { this.nom = (localStorage.getItem('lowsun.nom') || '').slice(0, 12); } catch { /* rien */ }
     if (this.nom.length < 2) { this.nom = 'DRIVER' + (100 + Math.floor(Math.random() * 900)); try { localStorage.setItem('lowsun.nom', this.nom); } catch { /* rien */ } }
+    // identifiant aléatoire de l'appareil : une seule ligne par joueur au classement mondial, même s'il change de pseudo (jamais affiché)
+    try { this.pid = localStorage.getItem('lowsun.pid') || ''; } catch { this.pid = ''; }
+    if (!/^[A-Za-z0-9_-]{12,40}$/.test(this.pid)) {
+      const a = new Uint8Array(12); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => { a[i] = Math.random() * 256; });
+      this.pid = Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem('lowsun.pid', this.pid); } catch { /* rien */ }
+    }
     this.mondes = {};      // classements mondiaux déjà lus, par nom (crash, nearmiss, daily-…)
     this.enLigne = !/^(localhost|127\.|192\.168\.)/.test(location.hostname) && location.protocol === 'https:';      // pas de classement mondial en local
     this.onEvent = null;                         // (nom) : 'choc_leger', 'choc_fort', 'tonneau', 'carambolage', 'record'
@@ -218,7 +225,7 @@ export class Score {
       for (const [k, v] of lignes) { const d = document.createElement('div'); d.innerHTML = '<span></span><b></b>'; d.firstChild.textContent = k; d.lastChild.textContent = v; l.appendChild(d); }
       f.classList.add('on'); clearTimeout(this.tFin); this.tFin = setTimeout(() => f.classList.remove('on'), 5200);
       const ligneRang = f.querySelector('.r'), local = ligneRang.textContent;
-      this.envoyer(pts, this.mode === 'nearmiss' ? P.nm : P.autos, this.mode === 'nearmiss' ? 'nearmiss' : 'crash').then((j) => { if (j && j.rang) ligneRang.textContent = `World #${j.rang} · ${this.nom}`; else if (j) ligneRang.textContent = local + ' · not in the world top 100 yet'; });
+      this.envoyer(pts, this.mode === 'nearmiss' ? P.nm : P.autos, this.mode === 'nearmiss' ? 'nearmiss' : 'crash').then((j) => { if (j && j.rang) ligneRang.textContent = `New best · World #${j.rang} · ${this.nom}`; else if (j && j.moi) ligneRang.textContent = `Your best: World #${j.moi}`; else if (j) ligneRang.textContent = local + ' · not in the world top 100 yet'; });
     }
     this.derniere = null; this.fin = 0;
     if (this.el) this.el.serie.classList.remove('on', 'fin');
@@ -232,7 +239,7 @@ export class Score {
   async envoyer(pts, c, board = 'crash') {
     if (!this.enLigne) return null;
     try {
-      const r = await fetch('api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: this.nom, s: pts, c, board }) });
+      const r = await fetch('api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: this.nom, s: pts, c, board, pid: this.pid }) });
       if (!r.ok) return null;
       const j = await r.json();
       if (j && j.top) this.mondes[board] = j.top;
@@ -241,7 +248,7 @@ export class Score {
   }
   async lireMonde(board = 'crash') {
     if (!this.enLigne) return null;
-    try { const r = await fetch('api/scores?board=' + encodeURIComponent(board)); if (!r.ok) return null; const j = await r.json(); return (this.mondes[board] = j.top || []); } catch { return null; }
+    try { const r = await fetch('api/scores?board=' + encodeURIComponent(board) + '&pid=' + encodeURIComponent(this.pid)); if (!r.ok) return null; const j = await r.json(); return (this.mondes[board] = j.top || []); } catch { return null; }
   }
   get monde() { return this.mondes.crash || null; }
 
@@ -272,7 +279,7 @@ export class Score {
           const li = document.createElement('li'), d = new Date(x.t);
           li.innerHTML = '<b></b><i></i><span></span>'; li.firstChild.textContent = fmt(x.s);
           li.children[1].textContent = mondial ? x.n : '';
-          if (mondial && x.n === this.nom) li.className = 'moi';
+          if (mondial && (x.moi !== undefined ? x.moi : x.n === this.nom)) li.className = 'moi';      // sa propre ligne seulement
           const k = mondial ? x.c : (x.nm !== undefined ? x.nm : x.a);
           li.lastChild.textContent = `${k || 0} ${o.unite} · ${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`;
           ol.appendChild(li);
