@@ -519,8 +519,11 @@ const ORBIT = Q.has('orbit') ? num('orbit', 0) * Math.PI / 180 : null;
 function updateCamera(dt) {
   const p = world.p, a = world.road.at(p.s, tA);
   const ox = world.origin.x, oz = world.origin.z;
-  cam.heading += ((a.th + p.yaw * 0.30) - cam.heading) * (1 - Math.exp(-dt * 3.5));
-  /* >>> CASSE hors chaussée, la caméra tourne avec la voiture */ cam.heading += casse.capCamera() * (1 - Math.exp(-dt * 3.5)); /* <<< CASSE */
+  // DEUX SENS : la caméra regarde dans le sens de marche (vers la fin du boulevard, ou vers le début après un demi-tour)
+  const baseCam = Math.abs(p.yaw) > Math.PI / 2 ? (p.yaw > 0 ? Math.PI : -Math.PI) : 0, relCam = p.yaw - baseCam;
+  const ecart = a.th + baseCam + relCam * 0.30 - cam.heading;
+  cam.heading += Math.atan2(Math.sin(ecart), Math.cos(ecart)) * (1 - Math.exp(-dt * 3.5));
+  /* >>> CASSE hors chaussée, la caméra tourne avec la voiture */ cam.heading += casse.capCamera(relCam) * (1 - Math.exp(-dt * 3.5)); /* <<< CASSE */
   cam.d += (p.d - cam.d) * (1 - Math.exp(-dt * 6.5));
   const k = Math.abs(p.v) / 72;
   cam.kick = (cam.kick || 0) + (Math.max(0, p.acc) / 17 - (cam.kick || 0)) * (1 - Math.exp(-dt * 3));
@@ -777,7 +780,7 @@ function gatherCars() {
     if (gp) { const bg = world.road.at(gp.s, tB); drawList.push({ s: gp.s, d: gp.d, heading: bg.th + gp.yaw, yawRel: gp.yaw, roll: 0, pitch: 0, wheel: gp.s / 0.335, brake: 0, steer: 0, v: 20, hero: 0, paint: [0.30, 0.62, 0.78], paint2: [0.30, 0.62, 0.78], stripes: 0, th: bg.th, shape: [0, 0, 0.37] }); } }
   const autres = [];
   // DÉTAIL : un tirage par voiture (tir), pour que deux berlines de la même couleur n'aient ni la même plaque ni la même sellerie
-  const vu = (s) => s > p.s - 75 && s < p.s + 1480;
+  const sv = world.sensVue || 1, vu = (s) => (s - p.s) * sv > -75 && (s - p.s) * sv < 1480;      // DEUX SENS
   for (const c of world.traffic) if (vu(c.s)) autres.push({ s: c.s, d: c.d, dir: c.dir, wheel: c.wheel, v: c.cur, paint: c.paint, shape: c.shape, police: c.police, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
   for (const c of world.parkedNear(parked)) autres.push({ s: c.s, d: c.d, dir: -1, wheel: 0, v: 0, paint: c.paint, shape: c.shape });      // garées : pas de tirage, pour qu'elles ne changent pas de plaque en devenant des épaves
   // >>> CARREFOUR voitures qui traversent
@@ -789,7 +792,7 @@ function gatherCars() {
   // >>> CRASH épaves : leur orientation, et les voitures garées qui ont été déplacées
   crash.collect(autres);
   // <<< CRASH
-  autres.sort((x, y) => Math.abs(x.s - p.s - 25) - Math.abs(y.s - p.s - 25));
+  autres.sort((x, y) => Math.abs(x.s - p.s - 25 * sv) - Math.abs(y.s - p.s - 25 * sv));
   nCarBox = 0; nCarBoxAll = 0;
   const ox = world.origin.x, oz = world.origin.z;
   for (let i = 0; i < autres.length; i++) {
@@ -938,7 +941,7 @@ function render() {
     low = u;
   }
   // composition et étalonnage
-  const a = world.road.at(p.s + 420, tA);
+  const a = world.road.at(p.s + 420 * (world.sensVue || 1), tA);
   const vpt = project(a.x + Math.cos(a.th) * p.d - ox, 1.0, a.z - Math.sin(a.th) * p.d - oz);
   const sun = project(cam.pos[0] + world.sun[0] * 1000, cam.pos[1] + world.sun[1] * 1000, cam.pos[2] + world.sun[2] * 1000);
   const aspect = canvas.width / canvas.height;
@@ -1013,6 +1016,7 @@ function tick(dt) {
   if (crash.stats.remises !== remisesVues) { remisesVues = crash.stats.remises; sound.say('remise', true); }
   // <<< SONS
   if (hintTimer > 0) { hintTimer -= dt; if (hintTimer <= 0) hint.classList.remove('on'); }
+  majCompteur();      // BOÎTE
   render();
 }
 
@@ -1248,6 +1252,24 @@ tuto.onEtape = (e, ligne) => { if (e.crash && mode !== 'crash') setMode('crash')
 party.run = (cfg, fin) => startRun(cfg, (pts, P) => fin(pts, P));
 party.finSoiree = () => { daily.quitter(); score.daily = null; setMode(modeLibre); };
 // <<< DÉFIS
+
+// >>> BOÎTE compteur en bas à droite : vitesse, rapport (R en marche arrière), régime
+const compteur = HUD ? document.createElement('div') : null;
+if (compteur) { compteur.id = 'speedo'; compteur.innerHTML = '<div class="sp-v"><span>0</span><small class="sp-u">KM/H</small></div><div class="sp-g"><b>1</b><i><s></s></i></div>'; document.body.appendChild(compteur); }
+const cpt = compteur ? { v: compteur.querySelector('.sp-v span'), g: compteur.querySelector('.sp-g b'), r: compteur.querySelector('.sp-g s'), vu: '' } : null;
+function majCompteur() {
+  if (!compteur) return;
+  const on = cfg.s.speedo && !demo.on && !crash.playerDyn;
+  if (compteur.classList.contains('on') !== on) compteur.classList.toggle('on', on);
+  if (!on) return;
+  const p = world.p, kmh = String(Math.round(Math.abs(p.v) * 3.6)), g = p.gear === 0 ? 'R' : String(p.gear || 1);
+  if (cpt.v.textContent !== kmh) cpt.v.textContent = kmh;
+  if (cpt.g.textContent !== g) cpt.g.textContent = g;
+  const k = Math.max(0, Math.min(1, ((p.rpm || 900) - 900) / 6100));
+  cpt.r.style.width = (k * 100).toFixed(0) + '%'; cpt.r.classList.toggle('rouge', k > 0.9);
+  compteur.classList.toggle('shift', p.shiftT > 0);
+}
+// <<< BOÎTE
 
 // >>> MENU de pause : modes, défi du jour, galerie, réglages
 const menu = new Menu({ cfg, visible: HUD, host: {

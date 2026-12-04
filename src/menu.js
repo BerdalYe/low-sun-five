@@ -142,6 +142,7 @@ export class Menu {
               ${row('Cinematic crash camera', tog('crashCam'), 'Cuts to dramatic angles during big crashes')}
             </section>
             <section><h3>Display</h3>
+              ${row('Speedometer', tog('speedo'), 'Speed, gear and revs, bottom right')}
               ${row('HUD size', seg('hud'))}
               ${row('High-contrast HUD', tog('contrast'), 'Dark backing behind scores and text')}
             </section>

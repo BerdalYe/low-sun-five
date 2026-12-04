@@ -21,6 +21,7 @@ const P_BOUM = 0.30, P_FEU = 0.52;              // sort d'un accident, tiré à 
 const ORANGE = [1.0, 0.30, 0.03], ROUGE = [0.80, 0.035, 0.02], CHROME = [0.55, 0.56, 0.58], NOIR = [0.035, 0.035, 0.04], APPRET = [0.40, 0.40, 0.38];
 // <<< EFFETS
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const enrouler = (y) => Math.atan2(Math.sin(y), Math.cos(y));      // DEUX SENS : un cap ramené entre -π et π
 const laneD = (lane) => (lane === 0 ? 1.95 : lane === 1 ? 5.45 : -1.95);
 
 // État des dégâts d'une voiture, dans son propre repère (x à droite, y en haut, z vers l'avant, origine au sol sous le centre).
@@ -579,7 +580,7 @@ export class Crash {
       // petit obstacle, ou choc lent : on garde la main, la voiture encaisse et ralentit
       const dv = leger ? (1.2 * vn * masse / (X.m + masse)) : vn * 0.9;
       p.v = Math.max(0, p.v - dv);
-      if (!leger) { p.s -= ns * (pen + 0.02); p.d -= nd * (pen + 0.02); p.yaw = clamp(p.yaw - nd * 0.04, -0.3, 0.3); }
+      if (!leger) { p.s -= ns * (pen + 0.02); p.d -= nd * (pen + 0.02); p.yaw = enrouler(p.yaw - nd * 0.04); }
       this.dent(X, clamp(ly, -0.95, 0.95), 0.55, clamp(lx, -2.3, 2.3), clamp(vn * (leger ? 0.004 : 0.012), 0.01, 0.08), 0.12, 0.12);
       if (Math.abs(lx) > 1.6 && vn > 9 && lx > 0 && X.dm.bumpF === 0) { X.dm.bumpF = 0.6; X.dm.hangF = ly >= 0 ? 1 : -1; X.dm.tF = 1 + this.rnd() * 2; }
       gerbe(4 + Math.min(10, vn * 0.4), 3 + vn * 0.1);
@@ -863,7 +864,7 @@ export class Crash {
     p.s -= h.nx * (h.depth + 0.01); p.d -= h.ny * (h.depth + 0.01);
     const s = Math.max(0, sev);
     p.v = Math.max(0, p.v - s * 0.5 * Math.abs(h.nx) - 0.6 * this.dtCur * p.v * 0.2);
-    p.yaw = clamp(p.yaw - h.ny * Math.min(0.05, 0.012 + s * 0.01), -0.3, 0.3);
+    p.yaw = enrouler(p.yaw - h.ny * Math.min(0.05, 0.012 + s * 0.01));
     if (c && c.dir > 0 && Math.abs(h.ny) > 0.7 && s > 0.9 && p.v > 12) {
       // accrochage appuyé à grande vitesse : l'autre voiture décroche et part en tête-à-queue
       const X = this.bodyOf(c), off = clamp(h.px - c.s, -2, 2);
@@ -2172,7 +2173,7 @@ export class Crash {
     this.calm = droit ? this.calm + dt : 0;
     if (droit && this.calm > 0.35 && this.tDyn > 0.5 && this.slowHold <= 0) {
       this.playerDyn = false; this.redresse = false; pb.free = false; this.stats.reprises++;
-      p.s = pb.s; p.d = clamp(pb.d, -6.5, 6.5); p.yaw = clamp(pb.yaw, -0.3, 0.3); p.v = Math.max(0, vf); p.brake = 0;
+      p.s = pb.s; p.d = clamp(pb.d, -6.5, 6.5); p.yaw = enrouler(pb.yaw);      // BRAQUAGE, DEUX SENS : on repart dans le sens où la voiture s'est arrêtée ; la direction la redresse p.v = Math.max(0, vf); p.brake = 0;
       return;
     }
     const arret = pb.sleep || (Math.hypot(pb.vs, pb.vd) < 0.8 && wm < 0.4 && !pb.air);

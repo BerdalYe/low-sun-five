@@ -23,6 +23,11 @@ export function mulberry32(a) {
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+// >>> BOÎTE cinq rapports. vTop : vitesse (m/s) au régime maxi de chaque rapport ; A : poussée maxi (m/s²) dans chaque rapport ;
+// on monte à 6 600 tr/min, on redescend sous 2 300 ; pendant un passage, le moteur ne pousse plus (0,22 s en montant).
+export const BOITE = { vTop: [15, 27, 40, 54, 74], A: [8.8, 6.6, 5.0, 3.8, 2.8], monte: 6600, descend: 2300, limite: 7000, tMonte: 0.22, tDescend: 0.12 };
+export function regime(v, g) { return 900 + 6100 * v / BOITE.vTop[g - 1]; }
+// <<< BOÎTE
 function hashN(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 function snoise1(x) { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return (hashN(i) * (1 - u) + hashN(i + 1) * u) * 2 - 1; }
 const lin = (hex) => [0, 2, 4].map(i => Math.pow(parseInt(hex.slice(i + 1, i + 3), 16) / 255, 2.2));
@@ -607,7 +612,7 @@ export class World {
         for (const o of R) if (o !== r && o.P && Math.abs(o.s - r.s) < 2.4 && Math.abs(o.d - r.d) < 2.4 && Math.abs(o.y - r.y) < 2.4 && (voisins || (voisins = [])).push(o) >= 5) break;
         this.pasMannequin(r, dt, auto, voisins);
       }
-      if (r.t > 45 || r.s < this.p.s - 160 || r.invalide) R.splice(i, 1);
+      if (r.t > 45 || Math.abs(r.s - this.p.s) > 400 || r.invalide) R.splice(i, 1);
     }
   }
   // <<< MANNEQUIN
@@ -629,7 +634,7 @@ export class World {
   }
 
   needsBuild(time) {
-    if (Math.abs(this.p.s - this.builtS) > 64) return 'tout';
+    if (Math.abs(this.p.s - this.builtS) > 64 || (this.sensVue || 1) !== (this.builtSens || 1)) return 'tout';      // DEUX SENS : on rebâtit en faisant demi-tour
     return time - this.builtT > 2.0 ? 'passants' : '';
   }
 
@@ -642,7 +647,8 @@ export class World {
 
   build(time) {
     const road = this.road, sP = this.p.s;
-    const sStart = Math.floor((sP - 96) / this.STEP) * this.STEP;
+    const sv = this.sensVue || 1;      // DEUX SENS : le monde s'étend devant, dans le sens où l'on regarde
+    const sStart = Math.floor((sv > 0 ? sP - 96 : sP + 96 - (this.ROWS - 1) * this.STEP) / this.STEP) * this.STEP;
     const sEnd = sStart + (this.ROWS - 1) * this.STEP;
     road.ensure(sEnd + 60);
     const o = road.at(sP, this._b);
@@ -704,7 +710,7 @@ export class World {
     /* >>> CASSE */ this.objet(); /* <<< CASSE */
     this.nCardsFixe = this.nCards;
     this.genPeople(time);
-    this.builtS = sP; this.builtT = time;
+    this.builtS = sP; this.builtT = time; this.builtSens = sv;
   }
 
   addBox(s, d, y, sx, sy, sz, style, col, seed, p0 = 0, p1 = 0) {
@@ -730,7 +736,7 @@ export class World {
   // Un passant du décor, avec sa clé : ignoré s'il a été percuté ; noté dans la liste des proches s'il est près du joueur.
   addPieton(k, s, d, y, h, seed, vel) {
     if (this.pietonsPartis.has(k)) return;
-    const proche = Math.abs(s - this.p.s - 30) < 110, n0 = this.nPeople;
+    const proche = Math.abs(s - this.p.s - 30 * (this.sensVue || 1)) < 110, n0 = this.nPeople;
     this.addPerson(s, d, y, h, seed, vel);
     if (proche && this.nPeople > n0) {
       // les clients assis (petite taille, immobiles) gardent leur silhouette : les personnages en volume n'ont pas de pose assise
@@ -1171,7 +1177,8 @@ export class World {
   parkedNear(out) {
     const p = this.p;
     out.length = 0;
-    for (let k = Math.floor((p.s - 40) / 6.6); k <= Math.floor((p.s + 1460) / 6.6); k++) {
+    const sv = this.sensVue || 1, a0 = sv > 0 ? p.s - 40 : p.s - 1460, a1 = sv > 0 ? p.s + 1460 : p.s + 40;      // DEUX SENS
+    for (let k = Math.floor(a0 / 6.6); k <= Math.floor(a1 / 6.6); k++) {
       if (hashN(k * 3.17 + 11) > 0.55) continue;
       const s = k * 6.6 + 3.3;
       // >>> CRASH voiture garée arrachée de sa place
@@ -1186,23 +1193,48 @@ export class World {
   // --- voiture du joueur ---
   step(dt, input) {
     const p = this.p, a = this.road.at(p.s, this._a);
+    // >>> DEUX SENS on peut rouler dans les deux sens du boulevard : « sens » dit lequel (cap à plus de 90° de la route : vers le début).
+    // Le volant, l'assistance de file et le changement de file travaillent dans le repère de ce sens (cap « rel » autour de 0 ou de π).
+    const base = Math.abs(p.yaw) > Math.PI / 2 ? (p.yaw > 0 ? Math.PI : -Math.PI) : 0, sens = base ? -1 : 1;
+    p.sens = sens;
+    // le monde se charge dans le sens où l'on regarde, avec un peu d'hystérésis pour ne pas tout rebâtir à chaque hésitation
+    const cy0 = Math.cos(p.yaw);
+    if ((this.sensVue || 1) > 0 && cy0 < -0.2) this.sensVue = -1; else if ((this.sensVue || 1) < 0 && cy0 > 0.2) this.sensVue = 1;
+    // <<< DEUX SENS
     // >>> CRASH voiture en perdition : c'est le module crash qui la déplace
     if (this.crash && this.crash.playerDyn) { this.stepTraffic(dt); this.stepCross(dt); this.stepRagdolls(dt); return; }
     // <<< CRASH
-    const cruise = this.cruise || 21, vmax = 72, VREC = 9;
+    const cruise = this.cruise || 21, VREC = 9;
     let acc;
     // >>> RECUL à l'arrêt, frein tenu un instant : marche arrière (jusqu'à 32 km/h) ; en marche arrière, l'accélérateur freine
     if (input.rev && input.brake > 0 && p.v <= 0.3) this.tArret = (this.tArret || 0) + dt; else this.tArret = 0;
     const recule = p.v < -0.05 || this.tArret > 0.35;
+    // >>> BOÎTE cinq rapports, couple selon le régime, coupure pendant le passage du rapport, résistance de l'air
+    const B = BOITE, av = Math.abs(p.v), drag = 0.15 + 0.00038 * av * av;
+    if (p.shiftT > 0) p.shiftT = Math.max(0, p.shiftT - dt);
+    let g = p.gear || 1;
+    if (recule) g = 0;
+    else {
+      if (g < 1) g = 1;
+      if (!p.shiftT) {
+        if (g < B.vTop.length && regime(av, g) > B.monte) { g++; p.shiftT = B.tMonte; p.passage = (p.passage || 0) + 1; }
+        else if (g > 1 && regime(av, g) < B.descend) { g--; p.shiftT = B.tDescend; p.passage = (p.passage || 0) + 1; }
+      }
+    }
+    p.gear = g;
+    p.rpm = g === 0 ? 900 + 4800 * Math.min(1, av / VREC) : Math.max(900, Math.min(B.limite, regime(av, g)));
+    const couple = g === 0 ? 1 : Math.max(0.52, 1 - ((p.rpm - 4800) / 4700) ** 2), coupe = p.shiftT > 0 ? 0 : 1;
+    const pousse = g === 0 ? 0 : B.A[g - 1] * couple * coupe * (p.rpm >= B.limite - 20 && g === B.vTop.length ? 0 : 1);
+    // <<< BOÎTE
     if (recule) {
-      if (input.gas > 0) acc = 30 * input.gas;
-      else if (input.brake > 0) acc = -6.5 * input.brake * (1 - Math.pow(Math.min(1, -p.v / VREC), 2));
+      if (input.gas > 0) acc = 18 * input.gas;
+      else if (input.brake > 0) acc = -5.5 * input.brake * (1 - Math.pow(Math.min(1, -p.v / VREC), 2));
       else acc = clamp(-p.v * 1.2, 0, 2.5);
     }
     // <<< RECUL
-    else if (input.brake > 0) acc = -30 * input.brake;
-    else if (input.gas > 0) acc = 17 * (1 - Math.pow(Math.max(0, p.v) / vmax, 2.2)) * input.gas;
-    else acc = clamp((cruise - p.v) * 0.55, -3.5, 3.0);
+    else if (input.brake > 0) acc = -14 * input.brake - drag;
+    else if (input.gas > 0) acc = pousse * input.gas - drag;
+    else acc = Math.min(clamp((cruise - p.v) * 0.55, -3.5, 3.0), pousse * 0.7 - drag) - (cruise > p.v ? 0 : 0);      // régulateur, limité par le moteur
     const v0 = p.v;
     p.v = recule ? Math.min(0, Math.max(-VREC, p.v + acc * dt)) : Math.max(0, p.v + acc * dt);
     if (recule && p.v > -0.05 && input.brake <= 0) p.v = 0;      // fin de la marche arrière : vraiment à l'arrêt
@@ -1210,21 +1242,25 @@ export class World {
     // >>> CRASH
     const vLibre = p.v;
     // <<< CRASH
-    // circulation : on suit la voiture de devant au lieu de la percuter, et on ne se rabat pas sur une voiture
-    let bloqueG = 1.05, bloqueD = 6.5, suit = false, sLimite = 1e12, vLimite = 0;
+    // circulation : on suit la voiture de devant au lieu de la percuter, et on ne se rabat pas sur une voiture.
+    // DEUX SENS : tout se lit dans le repère du sens de marche (s et d multipliés par sens) ; vers le début, on roule côté ville.
+    const dR = p.d * sens, sR = p.s * sens;
+    let bloqueG = 1.05, bloqueD = sens > 0 ? 6.5 : 4.6, suit = false, sLimite = 1e12, vLimite = 0;
     for (const c of this.traffic) {
-      if (c.dir < 0) continue;
-      const ds = c.s - p.s, dd = c.d - p.d;
+      if (c.dir !== sens) continue;
+      const ds = c.s * sens - sR, dd = c.d * sens - dR;
       if (Math.abs(dd) < 1.92 && ds > 0 && ds < 70) {
         const gap = ds - 4.95;
         const vmaxF = Math.max(0, c.cur + Math.max(gap, 0) * 0.85 - (gap < 0.3 ? 3 : 0));
         if (p.v > vmaxF) { p.v = Math.max(vmaxF, p.v - 34 * dt); suit = true; }
-        if (c.s - 4.96 < sLimite) { sLimite = c.s - 4.96; vLimite = c.cur; }
+        if (c.s * sens - 4.96 < sLimite) { sLimite = c.s * sens - 4.96; vLimite = c.cur; }
       }
       const marge = 5.4 + Math.max(0, p.v - c.cur) * 0.42;
-      if (ds > -5.4 && ds < marge && Math.abs(dd) > 1.2) { if (dd > 0) bloqueD = Math.min(bloqueD, c.d - 2.02); else bloqueG = Math.max(bloqueG, c.d + 2.02); }
+      if (ds > -5.4 && ds < marge && Math.abs(dd) > 1.2) { if (dd > 0) bloqueD = Math.min(bloqueD, c.d * sens - 2.02); else bloqueG = Math.max(bloqueG, c.d * sens + 2.02); }
     }
-    if (bloqueG > bloqueD) { bloqueG = Math.min(bloqueG, p.d); bloqueD = Math.max(bloqueD, p.d); }
+    if (bloqueG > bloqueD) { bloqueG = Math.min(bloqueG, dR); bloqueD = Math.max(bloqueD, dR); }
+    // DEUX SENS : au pas (moins de 22 km/h), ou en plein demi-tour (de biais à plus de 45°), on a toute la largeur de la chaussée, moins les places de parking
+    { const relD = Math.atan2(Math.sin(p.yaw - base), Math.cos(p.yaw - base)); if (Math.abs(p.v) < 6 || (Math.abs(relD) > 0.8 && Math.abs(p.v) < 9)) { bloqueG = sens > 0 ? -4.6 : -6.5; bloqueD = sens > 0 ? 6.5 : 4.6; } }
     // >>> CRASH en mode crash, plus d'assistance : on peut percuter, et franchir la ligne jaune
     if (this.crash && this.crash.on) { p.v = vLibre; bloqueG = -6.5; bloqueD = 6.5; suit = false; sLimite = 1e12; }
     // <<< CRASH
@@ -1232,6 +1268,8 @@ export class World {
     const libre = this.casse && this.casse.libre;
     if (libre) { bloqueG = -1e6; bloqueD = 1e6; }
     // <<< CASSE
+    // bornes dans le repère du sens (loR, hiR) et sur la route (lo, hi)
+    const loR = bloqueG, hiR = bloqueD, lo = sens > 0 ? loR : -hiR, hi = sens > 0 ? hiR : -loR;
     p.acc += (acc - p.acc) * (1 - Math.exp(-dt * 6));
     const ralentit = p.v > 0 && (p.v - v0) / dt < -3.0;
     p.brake += (((input.brake > 0 && !recule) || (recule && input.gas > 0) || ralentit ? 1 : 0) - p.brake) * (1 - Math.exp(-dt * 14));
@@ -1240,28 +1278,45 @@ export class World {
     const vif = this.crash && this.crash.on;
     const latMax = vif ? Math.min(9.0, 1.6 + p.v * 0.22) : Math.min(5.2, 1.2 + p.v * 0.16);
     // <<< AGILITÉ
+    let rel = p.yaw - base;
     const yawMax = Math.asin(Math.min(0.30, latMax / Math.max(Math.abs(p.v), 3)));
     let yawT = p.steer * yawMax * clamp(p.v / 3, -1, 1);      // RECUL : en marche arrière, le volant tourne l'autre sens
     // >>> CASSE volant tenu hors de la chaussée (ou à un carrefour) : la voiture braque bien plus, pour aller vers la mer ou s'engager sur une jetée
-    if (libre) yawT = this.casse.lacet(yawT, yawMax, dt);
+    if (libre) yawT = this.casse.lacet(yawT, yawMax, dt, rel);
     // <<< CASSE
-    const lo = bloqueG, hi = bloqueD, marge = 1.4;
-    if (yawT > 0) yawT *= clamp((hi - p.d) / marge, 0, 1);
-    if (yawT < 0) yawT *= clamp((p.d - lo) / marge, 0, 1);
+    const marge = 1.4;
+    if (yawT > 0) yawT *= clamp((hiR - dR) / marge, 0, 1);
+    if (yawT < 0) yawT *= clamp((dR - loR) / marge, 0, 1);
     const yaw0 = p.yaw;
-    p.yaw += (yawT - p.yaw) * (1 - Math.exp(-dt * (vif ? 5.6 : 3.4)));
-    const yr = (p.yaw - yaw0) / dt;
+    const relHaut = rel + (yawT - rel) * (1 - Math.exp(-dt * (vif ? 5.6 : 3.4)));
+    // >>> BRAQUAGE à basse vitesse, la voiture tourne comme une vraie : elle pivote selon la vitesse et l'angle des roues
+    // (empattement 2,6 m, roues jusqu'à 32°) et garde son cap quand on lâche le volant ; elle peut faire demi-tour (DEUX SENS).
+    // De 15 à 32 km/h, on passe en douceur au modèle de toujours (changement de file, la voiture se redresse seule).
+    const wB = smooth(4, 9, Math.abs(p.v));
+    if (wB >= 1) rel = relHaut;
+    else {
+      const dsRoute = p.v * Math.cos(p.yaw) / Math.max(0.5, 1 - a.k * p.d);
+      let relBas = rel + (p.v * Math.tan(0.56 * p.steer) / 2.6 - a.k * dsRoute * sens) * dt;      // en marche arrière, la rotation s'inverse d'elle-même
+      if (relBas > 0) relBas *= clamp((hiR - dR) / marge, 0, 1);                                 // contre une limite (file, assistance) : on se remet droit
+      if (relBas < 0) relBas *= clamp((dR - loR) / marge, 0, 1);
+      rel = relBas + (relHaut - relBas) * wB;
+    }
+    // <<< BRAQUAGE
+    p.yaw = Math.atan2(Math.sin(base + rel), Math.cos(base + rel));
+    const yr = Math.atan2(Math.sin(p.yaw - yaw0), Math.cos(p.yaw - yaw0)) / dt;
     p.d = clamp(p.d + p.v * Math.sin(p.yaw) * dt, Math.min(lo, p.d), Math.max(hi, p.d));
     // >>> CARREFOUR dans la grande courbe, la voiture tire vers l'extérieur : il faut la tenir
     { const kx = Math.sign(a.k) * Math.max(0, Math.abs(a.k) - 0.0031); p.derive = clamp(-p.v * p.v * kx * 0.40, -4.2, 4.2); p.d = clamp(p.d + p.derive * dt, Math.min(lo, p.d), Math.max(hi, p.d)); }
     // <<< CARREFOUR
     p.s += p.v * Math.cos(p.yaw) * dt / Math.max(0.5, 1 - a.k * p.d);
-    if (p.s > sLimite && p.s - sLimite < 3.0) { p.s = Math.max(sLimite, p.s - p.v * dt); p.v = Math.min(p.v, vLimite); }
+    if (p.s * sens > sLimite && p.s * sens - sLimite < 3.0) { p.s = sens * Math.max(sLimite, p.s * sens - p.v * dt); p.v = Math.min(p.v, vLimite); }
+    if (p.s < 30) { p.s = 30; if (Math.cos(p.yaw) * p.v < 0) p.v = 0; }      // DEUX SENS : le tout début du boulevard
     p.scrape = 0;
-    const alat = p.v * yr + p.v * p.v * a.k;
+    const alat = p.v * yr + p.v * p.v * a.k * sens;
     p.alat += (alat - p.alat) * (1 - Math.exp(-dt * 7));
     p.roll += (clamp(p.alat * 0.0055, -0.05, 0.05) - p.roll) * (1 - Math.exp(-dt * 6));
-    p.pitch += (clamp(-p.acc * 0.0026, -0.042, 0.05) - p.pitch) * (1 - Math.exp(-dt * 6));
+    // BOÎTE : la caisse plonge au freinage, se cabre à l'accélération, et bascule un instant vers l'avant à chaque passage de rapport
+    p.pitch += (clamp(-p.acc * 0.0042, -0.05, 0.06) - p.pitch) * (1 - Math.exp(-dt * 6));
     p.wheel += p.v / 0.335 * dt;
     this.stepTraffic(dt);
     this.stepCross(dt);
@@ -1283,7 +1338,7 @@ export class World {
   stepCross(dt) {
     const p = this.p, X = this.cross, rng = this.xrng;
     this.tFeu += dt;
-    const j0 = Math.max(1, Math.floor((p.s - 160) / JCT) + 1), j1 = Math.floor((p.s + 900) / JCT);
+    const sv = this.sensVue || 1, j0 = Math.max(1, Math.floor((p.s - (sv > 0 ? 160 : 900)) / JCT) + 1), j1 = Math.floor((p.s + (sv > 0 ? 900 : 160)) / JCT);      // DEUX SENS
     const epaves = this.crash ? this.crash.bodies : null;
     for (let i = X.length - 1; i >= 0; i--) {
       const c = X[i];
@@ -1338,21 +1393,23 @@ export class World {
   // Elles naissent au fond, hors de vue, gardent leurs distances, et ne sortent qu'une fois loin derrière.
   stepTraffic(dt) {
     const p = this.p, T = this.traffic, rng = this.trng, FAR = 1440;
-    let maxSame = p.s + 25, maxOn = p.s + 10;
-    for (const c of T) { if (c.dir > 0) { if (c.s > maxSame) maxSame = c.s; } else if (c.s > maxOn) maxOn = c.s; }
+    // DEUX SENS : la circulation naît devant, dans le sens où l'on regarde (sv) ; dir +1 roule vers la fin du boulevard, dir -1 vers le début
+    const sv = this.sensVue || 1;
+    let bordSame = p.s + 25 * sv, bordOn = p.s + 10 * sv;
+    for (const c of T) { if (c.dir > 0) { if ((c.s - bordSame) * sv > 0) bordSame = c.s; } else if ((c.s - bordOn) * sv > 0) bordOn = c.s; }
     // >>> TRAFIC en mode crash (retour de Lovis) : circulation deux fois plus dense et nettement plus rapide, pour de gros carambolages
     const dense = this.crash && this.crash.on;
     // <<< TRAFIC
-    for (let g = 0; g < 90 && maxSame < p.s + FAR; g++) {
-      maxSame += dense ? 22 + rng() * 44 : 42 + rng() * 85;
+    for (let g = 0; g < 90 && (bordSame - p.s) * sv < FAR && bordSame > 60; g++) {
+      bordSame += sv * (dense ? 22 + rng() * 44 : 42 + rng() * 85);
       const lane = rng() < 0.5 ? 0 : 1;
       const v = dense ? (lane === 0 ? 20 + rng() * 8 : 16 + rng() * 6) : (lane === 0 ? 15.5 + rng() * 3.5 : 12.5 + rng() * 3.5);
-      T.push({ s: maxSame, d: lane === 0 ? 1.95 : 5.45, lane, v, cur: v, dir: 1, paint: Math.floor(rng() * CAR_PAINTS.length), shape: Math.floor(rng() * 4), wheel: 0 });
+      T.push({ s: bordSame, d: lane === 0 ? 1.95 : 5.45, lane, v, cur: v, dir: 1, paint: Math.floor(rng() * CAR_PAINTS.length), shape: Math.floor(rng() * 4), wheel: 0 });
     }
-    for (let g = 0; g < 90 && maxOn < p.s + FAR; g++) {
-      maxOn += dense ? 22 + rng() * 42 : 38 + rng() * 75;
+    for (let g = 0; g < 90 && (bordOn - p.s) * sv < FAR && bordOn > 60; g++) {
+      bordOn += sv * (dense ? 22 + rng() * 42 : 38 + rng() * 75);
       const v = dense ? 18 + rng() * 9 : 13 + rng() * 6;
-      T.push({ s: maxOn, d: -1.95, lane: -1, v, cur: v, dir: -1, paint: Math.floor(rng() * CAR_PAINTS.length), shape: Math.floor(rng() * 4), wheel: 0 });
+      T.push({ s: bordOn, d: -1.95, lane: -1, v, cur: v, dir: -1, paint: Math.floor(rng() * CAR_PAINTS.length), shape: Math.floor(rng() * 4), wheel: 0 });
     }
     for (const c of T) {
       // >>> CRASH une épave ne conduit plus
@@ -1364,9 +1421,9 @@ export class World {
         const gap = (o.s - c.s) * c.dir;
         if (gap > 0 && gap < lead) { lead = gap; vLead = o.cur; }
       }
-      if (c.dir > 0 && !c.police) {      // POLICE : elle ne garde pas ses distances avec le joueur
-        const gap = p.s - c.s;
-        if (gap > 0 && gap < lead && Math.abs(p.d - c.d) < 1.92) { lead = gap; vLead = p.v; }
+      if (!c.police) {      // POLICE : elle ne garde pas ses distances avec le joueur ; DEUX SENS : on suit le joueur s'il roule devant, dans notre sens
+        const gap = (p.s - c.s) * c.dir, vS = p.v * Math.cos(p.yaw) * c.dir;
+        if (gap > 0 && gap < lead && Math.abs(p.d - c.d) < 1.92 && vS > -1) { lead = gap; vLead = Math.max(0, vS); }
       }
       // >>> CARREFOUR feu orange ou rouge : arrêt à la ligne (un feu orange trop proche se franchit)
       {
@@ -1393,12 +1450,13 @@ export class World {
       const sansChoc = !(this.crash && this.crash.on);
       // <<< CRASH
       if (sansChoc && lead < 5.25 && lead > 0) { c.s -= (5.25 - lead) * c.dir * Math.min(1, dt * 20); c.cur = Math.min(c.cur, vLead); }
-      if (sansChoc && c.dir > 0 && Math.abs(p.d - c.d) < 1.92 && c.s < p.s && p.s - c.s < 4.96) { c.s = p.s - 4.96; c.cur = Math.min(c.cur, p.v); }
+      if (sansChoc && Math.abs(p.d - c.d) < 1.92 && (p.s - c.s) * c.dir > 0 && (p.s - c.s) * c.dir < 4.96 && p.v * Math.cos(p.yaw) * c.dir > -1) { c.s = p.s - 4.96 * c.dir; c.cur = Math.min(c.cur, Math.max(0, p.v * Math.cos(p.yaw) * c.dir)); }
       c.wheel += c.cur / 0.335 * dt;
     }
     for (let i = T.length - 1; i >= 0; i--) {
       const c = T[i];
-      if (c.s < p.s - (c.dir > 0 ? 150 : 60) || c.s > p.s + FAR + 300) T.splice(i, 1);
+      const r = (c.s - p.s) * sv;      // DEUX SENS : derrière nous (dans le sens où l'on regarde), on oublie vite ; loin devant aussi
+      if (r < -(c.dir === sv ? 150 : 60) || r > FAR + 300) T.splice(i, 1);
     }
   }
 }

@@ -251,17 +251,17 @@ export class Casse {
   // ---------- conduite : appelé par world.step ----------
   // Volant tenu hors de la chaussée (ou à un carrefour, à allure modérée) : le braquage possible grandit, jusqu'à rouler en travers.
   // Une impulsion brève se comporte comme avant.
-  lacet(yawT, yawMax, dt) {
+  lacet(yawT, yawMax, dt, yaw = this.world.p.yaw) {      // DEUX SENS : yaw, le cap dans le repère du sens de marche
     const p = this.world.p, st = p.steer, sg = st > 0.55 ? 1 : st < -0.55 ? -1 : 0;
     const ou = Math.max(this.hors, jctDist(p.s) < 34 && p.v < 27 ? 1 : 0);
     if (sg && sg === this.tenuSg) this.tenu = Math.min(1, this.tenu + dt * 1.5 * ou);
     else this.tenu = Math.max(0, this.tenu - dt * 3.5);
     if (sg) this.tenuSg = sg;
     const mou = this.surf && !this.air ? 0.6 : 1;                 // sur le sable, la voiture répond plus mollement
-    if (this.tenu <= 0) return p.yaw + (yawT - p.yaw) * mou;
+    if (this.tenu <= 0) return yaw + (yawT - yaw) * mou;
     const lat = Math.min(5.2, 1.2 + p.v * 0.16) + this.tenu * (this.surf ? 10 : 12.5);
     const ym = Math.asin(Math.min(1, lat / Math.max(p.v, 3)));
-    return p.yaw + (st * Math.max(yawMax, ym) * clamp(p.v / 3, -1, 1) - p.yaw) * mou;
+    return yaw + (st * Math.max(yawMax, ym) * clamp(p.v / 3, -1, 1) - yaw) * mou;
   }
 
   // ---------- un pas de simulation (après world.step et crash.step) ----------
@@ -475,7 +475,7 @@ export class Casse {
         const ts = vS + vn * ns, td = vD + vn * nd;
         // le cap suit la glissade et reste tourné vers l'avant de la route ; en marche arrière, il ne bouge pas
         const sens = v0 >= 0 ? 1 : -1, cap = Math.atan2(td * sens, ts * sens) + nd * 0.02;
-        p.yaw = clamp(sens > 0 ? cap : p.yaw, -1.57, 1.57);
+        if (sens > 0) p.yaw = Math.atan2(Math.sin(cap), Math.cos(cap));      // DEUX SENS : le cap peut regarder dans un sens ou l'autre
         p.v = sens * Math.hypot(ts, td) * (1 - Math.min(0.25, 0.02 * vn)) * (doux ? 1 : Math.exp(-dt * 0.8));
         if (!doux && v0 > 3 && this.tFrotte > (vn > 1.2 ? 0.12 : 0.05)) {
           this.tFrotte = 0;
@@ -1268,7 +1268,7 @@ export class Casse {
     e.y = this.y; e.pitch += this.pitch; e.roll += this.roll; e.heading += this.derape; e.yawRel += this.derape;
   }
   // Supplément de cap pour la caméra : au-delà du braquage habituel, elle tourne avec la voiture.
-  capCamera() { const y = this.world.p.yaw, e = Math.abs(y) - 0.30; return this.crash.playerDyn || e <= 0 ? 0 : Math.sign(y) * e * 0.62; }
+  capCamera(y = this.world.p.yaw) { const e = Math.abs(y) - 0.30; return this.crash.playerDyn || e <= 0 ? 0 : Math.sign(y) * e * 0.62; }
   communs(pr) { pr.set('uCasse', this.crash.playerDyn ? 0 : this.y, this.crash.playerDyn ? 0 : this.ombre, 0, 0); pr.set('uTrous', this.trous); }
 
   // ---------- rendu : morceaux, palmiers couchés, particules ----------

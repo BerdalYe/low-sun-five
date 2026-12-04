@@ -302,16 +302,25 @@ export class Sound {
       if (rr !== this.radioRate) { this.radioRate = rr; try { this.radioEl.playbackRate = rr; } catch (e) { /* rien */ } }
     }
     // --- moteur : régime tiré de la vitesse et du rapport
-    const gears = [0, 17, 31, 47, 76];
-    let gi = 0;
-    while (gi < 3 && v > gears[gi + 1]) gi++;
-    const frac = clamp((v - gears[gi]) / (gears[gi + 1] - gears[gi]), 0, 1);
-    const cible = v < 0.8 ? 880 + gas * 900 : (gi === 0 ? 1100 : 2300) + frac * (gi === 0 ? 5200 : 4000) + gas * 250;
-    this.rpm += (cible - this.rpm) * (1 - Math.exp(-dt * (cible < this.rpm ? 7 : 11)));
-    const chargeCible = brake > 0 ? 0 : (gas > 0 ? 1 : (v > 2 ? 0.34 : 0.12));
+    // BOÎTE : régime et rapport viennent de la boîte de vitesses (world.js) ; à l'arrêt, l'accélérateur fait chanter le moteur à vide
+    const enPassage = p.shiftT > 0;
+    let cible;
+    if (p.rpm !== undefined) cible = v < 0.8 ? 880 + gas * 2600 : p.rpm + gas * 120;
+    else { const gears = [0, 17, 31, 47, 76]; let gi = 0; while (gi < 3 && v > gears[gi + 1]) gi++; const fr = clamp((v - gears[gi]) / (gears[gi + 1] - gears[gi]), 0, 1); cible = v < 0.8 ? 880 + gas * 900 : (gi === 0 ? 1100 : 2300) + fr * (gi === 0 ? 5200 : 4000) + gas * 250; }
+    // au passage d'un rapport, le régime tombe vite (embrayage), puis remonte avec la voiture
+    this.rpm += (cible - this.rpm) * (1 - Math.exp(-dt * (cible < this.rpm ? (enPassage ? 16 : 7) : 11)));
+    const frac = clamp((this.rpm - 900) / 6100, 0, 1);
+    const chargeCible = brake > 0 ? 0 : (gas > 0 && !enPassage ? 1 : (v > 2 ? 0.34 : 0.12));
     const avant = this.charge;
-    this.charge += (chargeCible - this.charge) * (1 - Math.exp(-dt * 9));
-    if (gi !== this.rapport) { this.rapport = gi; this.motG.gain.setValueAtTime(0.32, t); this.motG.gain.setTargetAtTime(0.62, t + 0.05, 0.09); }
+    this.charge += (chargeCible - this.charge) * (1 - Math.exp(-dt * (enPassage ? 22 : 9)));
+    if (p.passage !== this.passageVu) {
+      const monte = this.passageVu !== undefined && (p.gear || 0) > (this.rapport || 0);
+      this.passageVu = p.passage;
+      if (this.rapport !== undefined) { this.motG.gain.cancelScheduledValues(t); this.motG.gain.setValueAtTime(0.30, t); this.motG.gain.setTargetAtTime(0.62, t + 0.13, 0.09); }
+      // un claquement d'échappement de temps en temps sur une montée de rapport à fond
+      if (monte && gas > 0.5 && this.rpm > 5600 && t - this.tPet > 1.6 && Math.random() < 0.4) { this.tPet = t; this.play('petarade', { gain: 0.32, rate: 1.1 }); }
+    }
+    this.rapport = p.gear || 0;
     // pétarade quand on lâche les gaz à haut régime
     if (avant > 0.8 && chargeCible < 0.5 && this.rpm > 4200 && t - this.tPet > 4 && Math.random() < 0.6) { this.tPet = t; this.play('petarade', { gain: 0.5, dans: 0.12 }); }
     // hauteur voulue : elle monte avec le régime, d'environ 95 Hz au ralenti à 420 Hz en haut du compte-tours
@@ -343,7 +352,7 @@ export class Sound {
       const ds = c.s - p.s, d0 = c._ds;
       c._ds = ds;
       if (d0 === undefined || (d0 > 0) === (ds > 0) || Math.abs(ds) > 12 || c.body) continue;
-      const dd = c.d - p.d, dv = Math.abs(v - c.cur * c.dir);
+      const dd = c.d - p.d, dv = Math.abs(p.v * Math.cos(p.yaw) - c.cur * c.dir);      // DEUX SENS
       if (Math.abs(dd) > 6 || dv < 9) continue;
       this.play(this.un('passage', 2), { gain: clamp(dv / 70, 0.15, 0.8) * clamp(1.4 - Math.abs(dd) / 5, 0.3, 1), rate: clamp(0.8 + dv / 90, 0.8, 1.5), pan: clamp(dd / 3, -1, 1) });
       if (Math.abs(dd) < 2.35 && dv > 16) frole = true;

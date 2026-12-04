@@ -55,13 +55,15 @@ export class Heat {
     this.tSpawn -= dt;
     if (flics.length < Math.min(4, this.etoiles) && this.tSpawn <= 0 && !this.crash.playerDyn) {
       this.tSpawn = 4;
-      const d = pick([1.95, 5.45, -1.95]), s = p.s - 110 - Math.random() * 40;
-      T.push({ s, d, lane: d > 3.7 ? 1 : d > 0 ? 0 : -1, v: p.v + 10, cur: Math.max(15, p.v), dir: 1, paint: 0, shape: 0, wheel: 0, police: true });
+      const sv = w.sensVue || 1, d = pick([1.95, 5.45, -1.95]), s = p.s - sv * (110 + Math.random() * 40);      // DEUX SENS : derrière nous, dans notre sens
+      T.push({ s, d, lane: d > 3.7 ? 1 : d > 0 ? 0 : -1, v: p.v + 10, cur: Math.max(15, p.v), dir: sv, paint: 0, shape: 0, wheel: 0, police: true });
     }
     // conduite : rattraper le joueur, se mettre dans sa file, lui couper la route devant
     let proche = 1e9;
+    const sv = w.sensVue || 1;
     for (const c of flics) {
-      const ds = c.s - p.s;
+      c.dir = sv;      // DEUX SENS : la police roule dans notre sens
+      const ds = (c.s - p.s) * sv;
       proche = Math.min(proche, Math.hypot(ds, c.d - p.d));
       const cible = clamp(p.d, -5.6, 5.6);
       c.d += clamp(cible - c.d, -3.2 * dt, 3.2 * dt);
