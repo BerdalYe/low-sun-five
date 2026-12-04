@@ -128,7 +128,7 @@ export class Occupants {
     for (const c of w.cross) voir(c);
     cand.sort((x, y) => x[0] - y[0]);
     for (const [, c] of cand) {
-      if (A.length >= MAXASSIS) { c.occ3d = false; continue; }
+      if (A.length >= Math.min(MAXASSIS, this.max || MAXASSIS)) { c.occ3d = false; continue; }      // (limite selon les graphismes)
       const occ = c.occ || (c.occ = this.creer(c)), b = c.body;
       let f;
       if (b) {

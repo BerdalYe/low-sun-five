@@ -15,8 +15,8 @@ uniform vec3 uCam;
 uniform float uTime;
 uniform float uSpeed;
 uniform vec2 uOriginXZ;       // origine du rendu modulo 1024, pour des motifs stables
-uniform vec4 uCars[8];        // s, d, demi-longueur, demi-largeur
-uniform vec4 uCarsB[8];       // hauteur, lacet relatif, garde au sol, 0
+uniform vec4 uCars[24];       // s, d, demi-longueur, demi-largeur (0 : voiture du joueur, puis les vingt-trois plus proches d'elle)
+uniform vec4 uCarsB[24];      // hauteur, lacet relatif, garde au sol, 0
 uniform float uLdr;
 uniform float uSunDisk;
 
@@ -141,14 +141,34 @@ uniform highp sampler2DShadow uHeroSh;
 uniform mat4 uHeroShMat;
 uniform float uHeroShOn;
 // <<< MAILLAGE
+// OMBRES la voiture du joueur : carte d'ombre 2048, neuf prises (une pénombre fine près de la voiture, plus large loin d'elle)
+float heroPCF(vec3 q){
+  float z = q.z - 0.0016, t = (0.8 + 3.0 * clamp((q.z - 0.55) * 1.6, 0.0, 1.0)) / 2048.0, l = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) l += texture(uHeroSh, vec3(q.xy + vec2(float(i), float(j)) * t, z)) * ((i == 0 && j == 0) ? 2.0 : (i == 0 || j == 0) ? 1.0 : 0.6);
+  return l / 8.4;
+}
+uniform float uOmbreLoin;
+uniform float uNbOmbres;      // OMBRES : combien de voitures portent une ombre (selon les graphismes)     // OMBRES : jusqu'où les voitures portent une ombre (réglage « Shadow distance », m)
+// OMBRES la silhouette d'une voiture de la circulation (repère de la voiture, sol à y = 0) : caisse levée au-dessus du sol, quatre roues,
+// pavillon selon la carrosserie (forme : 0 coupé, 1 berline, 2 break ; sy : hauteur de pavillon en plus)
+float sdBoiteR(vec3 p, vec3 b, float r){ vec3 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r; }
+float sdAutoOmbre(vec3 p, float forme, float sy){
+  float caisse = sdBoiteR(p - vec3(0.0, 0.58, 0.0), vec3(0.90, 0.26, 2.28), 0.12);
+  float cz = forme < 0.5 ? -0.25 : (forme < 1.5 ? -0.15 : -0.45), cl = forme < 0.5 ? 1.00 : (forme < 1.5 ? 1.15 : 1.45);
+  float pav = sdBoiteR(p - vec3(0.0, 1.03 + sy * 0.5, cz), vec3(0.72, 0.21 + sy * 0.5, cl), 0.17);
+  float roues = sdBoiteR(vec3(abs(p.x) - 0.80, p.y - 0.33, abs(p.z) - 1.38), vec3(0.11, 0.32, 0.32), 0.12);
+  return min(min(caisse, pav), roues);
+}
 float carShadows(vec2 sd, float y, vec2 sunL, float tanEl){
   vec3 rd = normalize(vec3(sunL.x, tanEl, sunL.y));
   float sh = 0.0;
-  for (int i = 0; i < 8; i++) {
+  float Lo = min(1.45 / max(rd.y / max(length(rd.xz), 1e-3), 0.05), 16.0);      // longueur de l'ombre au sol
+  for (int i = 0; i < 24; i++) {
+    if (float(i) >= uNbOmbres) break;
     vec4 c = uCars[i];
     vec4 cb = uCarsB[i];
     vec3 ro = vec3(sd.y - c.y, y, sd.x - c.x);
-    if (abs(ro.z) > 60.0) continue;
+    if (length(ro.xz) > uOmbreLoin + 6.0) continue;      // OMBRES : réglable (60 m avant, fixe)
     float cy = cos(cb.y), sy = sin(cb.y);
     vec3 rl = vec3(ro.x * cy - ro.z * sy, ro.y, ro.x * sy + ro.z * cy);
     vec3 dl = vec3(rd.x * cy - rd.z * sy, rd.y, rd.x * sy + rd.z * cy);
@@ -157,22 +177,24 @@ float carShadows(vec2 sd, float y, vec2 sunL, float tanEl){
       vec4 sc = uHeroShMat * vec4(rl, 1.0);
       vec3 q = sc.xyz * 0.5 + 0.5;
       if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
-        float z = q.z - 0.0020;
-        float t = (1.2 + 5.5 * clamp((q.z - 0.55) * 1.6, 0.0, 1.0)) / 1024.0;     // pénombre plus large loin de la voiture
-        float l = texture(uHeroSh, vec3(q.xy, z)) * 2.0;
-        l += texture(uHeroSh, vec3(q.xy + vec2(t, t), z)) + texture(uHeroSh, vec3(q.xy + vec2(-t, t), z));
-        l += texture(uHeroSh, vec3(q.xy + vec2(t, -t), z)) + texture(uHeroSh, vec3(q.xy + vec2(-t, -t), z));
-        sh = max(sh, 1.0 - l / 6.0);
+        sh = max(sh, 1.0 - heroPCF(q));
       }
       continue;
     }
     // <<< MAILLAGE
-    vec3 bmin = vec3(-c.w, cb.z, -c.z), bmax = vec3(c.w, cb.x, c.z);
-    vec3 t0 = (bmin - rl) / dl, t1 = (bmax - rl) / dl;
-    vec3 tn = min(t0, t1), tf = max(t0, t1);
-    float tN = max(max(tn.x, tn.y), tn.z), tF = min(min(tf.x, tf.y), tf.z);
-    float pen = tF - max(tN, 0.0);
-    sh = max(sh, smoothstep(0.0, 0.5, pen));
+    // OMBRES ombre douce : on remonte le rayon vers le soleil jusqu'au-dessus du pavillon, au plus près de la silhouette arrondie ;
+    // la pénombre s'élargit avec la distance (plus de boîte à bords francs)
+    if (length(rl.xz) > Lo + 3.2 || rl.y > 1.4) continue;
+    // marche vers le soleil à pas adaptés (petits près de la tôle : les roues, fines, ne passent pas entre deux pas)
+    float tMax = (1.55 - rl.y) / max(dl.y, 0.02), res = 1.0, t = 0.02;
+    for (int k = 0; k < 28; k++) {
+      float h = sdAutoOmbre(rl + dl * t, cb.w, cb.x - 1.24);
+      res = min(res, h / (0.015 + 0.05 * t));
+      if (res < -0.3 || t > tMax) break;
+      t += clamp(h, 0.03, 0.45);
+    }
+    float fondu = 1.0 - smoothstep(uOmbreLoin * 0.8, uOmbreLoin, length(ro.xz));      // pas de coupure franche au bout de la distance
+    sh = max(sh, (1.0 - smoothstep(0.0, 1.0, res)) * fondu);
   }
   return sh;
 }
@@ -193,11 +215,7 @@ float heroShadow(vec2 sd, float y, vec2 sunL, float tanEl){
     vec4 sc = uHeroShMat * vec4(rl, 1.0);
     vec3 q = sc.xyz * 0.5 + 0.5;
     if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) {
-      float z = q.z - 0.0020;
-      float t = (1.2 + 5.5 * clamp((q.z - 0.55) * 1.6, 0.0, 1.0)) / 1024.0;
-      float l = texture(uHeroSh, vec3(q.xy, z)) * 2.0;
-      l += texture(uHeroSh, vec3(q.xy + vec2(t, t), z)) + texture(uHeroSh, vec3(q.xy + vec2(-t, -t), z));
-      sh = 1.0 - l / 4.0;
+      sh = 1.0 - heroPCF(q);
     }
   } else {
     vec3 bmin = vec3(-c.w, cb.z, -c.z), bmax = vec3(c.w, cb.x, c.z);
@@ -216,7 +234,8 @@ float heroShadow(vec2 sd, float y, vec2 sunL, float tanEl){
 // Assombrissement de contact sous les véhicules.
 float carContact(vec2 sd){
   float ao = 0.0;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 24; i++) {
+    if (float(i) >= uNbOmbres) break;
     vec4 c = uCars[i];
     vec4 cb = uCarsB[i];
     vec2 r = vec2(sd.y - c.y, sd.x - c.x);

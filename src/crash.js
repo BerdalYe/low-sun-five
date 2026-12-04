@@ -838,15 +838,16 @@ export class Crash {
 
   bodyOf(c) {
     const b = this.mkBody('trafic', c.shape);
-    b.s = c.s; b.d = c.d; b.vs = c.cur * c.dir; b.ref = c; b.paint = c.paint; b.wheel = c.wheel;
+    b.s = c.s; b.d = c.d; b.vs = c.cur * c.dir; b.ref = c; b.paint = c.paint; b.wheel = c.wheel; b.parJoueur = c.parJoueur;      // POINTS : la voiture accrochée par le joueur le reste en épave
     setUpright(b, c.dir > 0 ? 0 : Math.PI);
+    if (c.yaw) setUpright(b, (c.dir > 0 ? 0 : Math.PI) + c.yaw);      // CAP : l'épave part avec le cap qu'avait la voiture
     c.body = b; c.lane = 99; this.bodies.push(b);
     return b;
   }
   // >>> CARREFOUR
   bodyOfCross(c) {
     const b = this.mkBody('trafic', c.shape);
-    b.s = c.s; b.d = c.d; b.vs = 0; b.vd = c.cur * c.dir; b.paint = c.paint; b.wheel = c.wheel;
+    b.s = c.s; b.d = c.d; b.vs = 0; b.vd = c.cur * c.dir; b.paint = c.paint; b.wheel = c.wheel; b.parJoueur = c.parJoueur;
     setUpright(b, c.yaw);
     c.body = b; this.bodies.push(b);
     return b;
@@ -884,8 +885,8 @@ export class Crash {
         for (let i = 0; i < 26; i++) this.spark(a.x, 0.40 + this.rnd() * 0.45, a.z, v.vx * 0.8, v.vz * 0.8, 5 + s * 1.5); }
       c = null;
     }
-    if (c) { c.cur = Math.max(0, c.cur + s * 0.35 * h.nx * c.dir); c.d += h.ny * 0.03; }
-    if (B && !B.sleep) { B.vs += h.nx * s * 0.3; B.vd += h.ny * s * 0.3; }
+    if (c) { c.cur = Math.max(0, c.cur + s * 0.35 * h.nx * c.dir); c.d += h.ny * 0.03; c.parJoueur = performance.now(); }      // POINTS : un simple accrochage suffit, ce qu'elle percute ensuite compte
+    if (B && !B.sleep) { B.vs += h.nx * s * 0.3; B.vd += h.ny * s * 0.3; B.parJoueur = performance.now(); }
     if (this.tReal - this.softT > 0.035) {
       this.softT = this.tReal;
       const a = this.toWorld(h.px, h.py, this._b), v = this.velWorld(a.th, pb.vs, pb.vd, this._v);
@@ -2041,7 +2042,7 @@ export class Crash {
   // Dessin de toutes les particules et des lueurs, en cinq groupes : opaques (verre, écailles, gouttes), lueurs portées sur le décor, ondes au sol,
   // fumées et flammes (triées de la plus lointaine à la plus proche, recouvrement borné), étincelles et éclairs.
   drawFx(setCommon, ox, oz) {
-    const gl = this.gl, P = this.P, B = this.fxBuf, cam = this.camRef, nL = this.lum.length + this.nLumFeu;
+    const gl = this.gl, P = this.P, B = this.fxBuf, cam = this.camRef, nL = this.lum.length + this.nLumFeu + (this.lumPolice ? this.lumPolice.length : 0);
     if (!P.n && !nL) return;
     const idx = this._idx || (this._idx = new Uint16Array(MAXP)), key = this._key || (this._key = new Float32Array(MAXP)), cnt = this._cnt || (this._cnt = [0, 0, 0, 0, 0]);
     cnt[0] = cnt[1] = cnt[2] = cnt[3] = cnt[4] = 0;
@@ -2129,6 +2130,7 @@ export class Crash {
       };
       for (let i = this.lum.length - 1; i >= 0; i--) { const L = this.lum[i], q = 1 - L.t / L.dur, k = q * q; une(L.x, L.y, L.z, L.r, L.cr * k, L.cg * k, L.cb * k); }
       for (let i = 0; i < this.nLumFeu; i++) { const L = this.lumFeu[i]; une(L.x, L.y, L.z, L.r, L.cr, L.cg, L.cb); }
+      for (const L of this.lumPolice || []) une(L.x, L.y, L.z, L.r, L.cr, L.cg, L.cb);      // POLICE : éclats de la rampe
       x0 = Math.max(x0, -1); y0 = Math.max(y0, -1); x1 = Math.min(x1, 1); y1 = Math.min(y1, 1);
       if (n && x1 > x0 && y1 > y0) {
         const sx = Math.floor((x0 * 0.5 + 0.5) * soft.w), sy = Math.floor((y0 * 0.5 + 0.5) * soft.h);

@@ -9,6 +9,7 @@ const OPTS = {
   maxRes: [[1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']],
   refl: [[0, 'Off'], [1, 'Low'], [2, 'Med'], [3, 'High'], [4, 'Ultra'], [5, 'Max']],
   cars: [[4, '4'], [8, '8'], [14, '14'], [18, '18'], [26, '26'], [40, '40']],
+  shadowDist: [[40, '40 m'], [70, '70 m'], [110, '110 m'], [170, '170 m'], [250, '250 m'], [400, '400 m'], [600, '600 m']],
   subSize: [[0.85, 'S'], [1, 'M'], [1.25, 'L'], [1.5, 'XL']],
   hud: [[0.85, 'S'], [1, 'M'], [1.2, 'L'], [1.4, 'XL']],
   station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
@@ -93,6 +94,7 @@ export class Menu {
               ${row('Reflections', seg('refl'), 'Live environment on the paintwork')}
               ${row('Detailed cars', seg('cars'), 'Nearby cars drawn in full detail')}
               ${row('Car shadows', tog('shadows'))}
+              ${row('Shadow distance', seg('shadowDist'), 'How far away cars still cast shadows')}
               ${row('3D pedestrians', tog('peds'))}
               ${row('Anti-aliasing', tog('aa'))}
               ${row('Crash-cam depth of field', tog('dof'))}
@@ -260,7 +262,7 @@ const STYLE = `
   touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .hudbtn svg { display: block; width: 100%; height: 100%; }
 .hudbtn.on { opacity: 1; color: #ffff00; background: rgba(0,0,0,.45); }
-#menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 96px); }
+#menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 48px); }
 html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
   background: rgba(0,0,0,.42); opacity: 0; visibility: hidden; transition: opacity .22s, visibility 0s .22s, background .3s;

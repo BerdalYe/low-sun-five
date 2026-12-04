@@ -75,7 +75,7 @@ export class CarMesh {
     this.tris = 0;
     // carte d'ombre : la voiture seule, vue du soleil, dans son propre repère
     this.progOmbre = new Program(gl, CARMESH_VS, CARMESH_DEPTH_FS, 'voiture-ombre');
-    this.shN = 1024;
+    this.shN = 2048;      // OMBRES : carte d'ombre plus fine (1024 avant)
     this.shTex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.shTex);

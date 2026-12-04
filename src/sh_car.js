@@ -177,6 +177,7 @@ uniform vec3 uShape;
 uniform highp samplerCube uEnv;
 uniform float uEnvOn;
 // >>> CRASH dégâts de la voiture, dans son repère : enfoncements, zones de froissement, pièces qui pendent ou arrachées
+uniform float uPolice;    // POLICE : 1 = voiture de police (livrée noir et blanc, étoile sur les portières)
 uniform float uOcc3d;     // OCCUPANTS : 1 = les occupants sont des personnages en volume (pietons3d), dessinés avant la voiture
 uniform float uDmgOn;     // 0 : voiture intacte, rien de ce qui suit n'est lu
 uniform vec4 uDmgA;       // quatre enfoncements : position locale, profondeur
@@ -753,6 +754,21 @@ void main(){
     alb = mix(alb, uPaint2, st);
     float pin = max(1.0 - smoothstep(0.004, 0.009, abs(ax - 0.052)), 1.0 - smoothstep(0.004, 0.009, abs(ax - 0.385))) * up * uStripes;
     alb = mix(alb, uPaint2, pin * 0.9);
+    // >>> POLICE noir et blanc : portières et pavillon blancs, filet doré, étoile dorée sur les portières avant
+    if (uPolice > 0.5) {
+      float flanc = step(0.55, abs(n.x));
+      float porte = flanc * (1.0 - smoothstep(0.93, 0.97, abs(p.z + 0.02))) * smoothstep(0.33, 0.36, p.y) * (1.0 - smoothstep(0.86, 0.89, p.y));
+      float toit = smoothstep(1.06, 1.10, p.y) * up;
+      alb = mix(uPaint, uPaint2, max(porte, toit));
+      alb = mix(alb, vec3(0.62, 0.44, 0.10), flanc * (1.0 - smoothstep(0.008, 0.014, abs(p.y - 0.355))));
+      vec2 qe = vec2(p.z - 0.52, p.y - 0.62);
+      const vec2 k1 = vec2(0.809016994, -0.587785252), k2 = vec2(-0.809016994, -0.587785252);
+      qe.x = abs(qe.x); qe -= 2.0 * max(dot(k1, qe), 0.0) * k1; qe -= 2.0 * max(dot(k2, qe), 0.0) * k2; qe.x = abs(qe.x); qe.y -= 0.10;
+      vec2 ba = 0.42 * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+      float hS = clamp(dot(qe, ba) / dot(ba, ba), 0.0, 0.10), dS = length(qe - ba * hS) * sign(qe.y * ba.x - qe.x * ba.y);
+      alb = mix(alb, vec3(0.80, 0.58, 0.14), flanc * (1.0 - smoothstep(-0.004, 0.004, dS)));
+    }
+    // <<< POLICE
     float dust = smoothstep(0.66, 0.26, p.y) * (0.45 + 0.55 * vnoise(vec2(p.z * 5.0, p.y * 9.0))) * 0.40 + smoothstep(-2.05, -2.36, p.z) * 0.10;
     alb = mix(alb, vec3(0.19, 0.16, 0.125), dust * 0.55);
     // >>> DÉTAIL quatre portes pour les berlines et le break ; projections de la route derrière les roues ;

@@ -67,11 +67,12 @@ export class Heat {
       // le joueur a fait demi-tour : la voiture s'arrête, fait demi-tour à son tour (seulement loin de la caméra), puis repart
       if (c.dir !== sv) {
         c.v = 0; c.tDemi = (c.tDemi || 0) + dt;
-        if (c.cur < 1.5 && c.tDemi > 1.2 && Math.abs(c.s - p.s) > 45) { c.dir = sv; c.cur = 4; c.tDemi = 0; c.d = sv > 0 ? 1.95 : -1.95; }
+        if (c.cur < 1.5 && c.tDemi > 1.2 && Math.abs(c.s - p.s) > 45) { c.dir = sv; c.cur = 4; c.tDemi = 0; c.d = sv > 0 ? 1.95 : -1.95; c._dPrev = undefined; c._vdL = 0; c.vdP = 0; }
         else if (c.tDemi > 6) c.s = -1e9;      // coincée trop longtemps : retirée, une autre viendra
         continue;
       }
       const ds = (c.s - p.s) * sv, dd = c.d - p.d;
+      if (Math.hypot(ds, dd) < proche) this.devant = ds > 0;
       proche = Math.min(proche, Math.hypot(ds, dd));
       // changer de file : vers celle du joueur, mais pas à travers une autre voiture
       const libre = (dCible) => !T.some(o => o !== c && !o.body && Math.abs((o.s - c.s) * sv) < 9 && (o.d - c.d) * (dCible - c.d) > 0 && Math.abs(o.d - c.d) < Math.abs(dCible - c.d) + 1.9);
@@ -79,7 +80,10 @@ export class Heat {
       // juste derrière le joueur, dans sa file : on reste derrière (pas de choc par l'arrière), ou on se décale pour doubler
       const derriere = ds < 0 && ds > -14 && Math.abs(dd) < 2.4;
       if (derriere && ds > -9) cible = p.d + (p.d > 2 ? -3.5 : 3.5);
-      if (libre(cible)) c.d += clamp(cible - c.d, -2.2 * dt, 2.2 * dt);
+      // changement de file en douceur : une vitesse latérale qui s'établit et retombe (la voiture braque, puis se redresse), bornée à 2,6 m/s
+      const vdC = libre(cible) ? clamp((cible - c.d) * 1.3, -2.6, 2.6) : 0;
+      c.vdP = (c.vdP || 0) + clamp(vdC - (c.vdP || 0), -4 * dt, 4 * dt);
+      c.d += c.vdP * dt;
       c.lane = c.d > 3.7 ? 1 : c.d > 0 ? 0 : -1;
       // vitesse voulue : rattraper (au plus 25 km/h de plus que le joueur), suivre à côté, se placer devant et rouler un peu moins vite
       let vv = ds < -25 ? vS + 7 : ds < -6 ? vS + 3 : ds < 18 ? vS - 1.5 : vS - 4;
@@ -88,6 +92,7 @@ export class Heat {
       if (ds < -450 || ds > 500) c.s = -1e9;      // trop loin : retirée au prochain ménage de la circulation
     }
     // semés : personne à moins de 140 m pendant 8 s ; et la chaleur retombe doucement (pas sous l'étoile entière) quand la police est loin
+    this.proche = flics.length ? proche : 1e9;
     if (proche > 140 || !flics.length) { this.loin += dt; this.heat = Math.max(this.etoiles, this.heat - dt * 0.04); } else this.loin = 0;
     if (this.loin > 8) {
       const prime = 2500 * this.etoiles * this.etoiles;
@@ -104,7 +109,11 @@ export class Heat {
   }
 
   // gyrophares : deux boîtes lumineuses sur le toit, rouge et bleu en alternance (ajoutées aux boîtes des voitures, voir main.js)
-  feux() { const on = Math.floor(this.flash * 6) % 2; return on ? [[1.0, 0.06, 0.04], [0.05, 0.12, 0.35]] : [[0.35, 0.03, 0.02], [0.08, 0.25, 1.0]]; }
+  // POLICE rampe lumineuse : en alternance, le côté rouge puis le côté bleu, chacun en double éclat (0,8 s le cycle). Renvoie [rouge, bleu], de 0 à 1.
+  feux() {
+    const t = (this.flash % 0.8) / 0.8, eclat = (u) => (u < 0.10 || (u > 0.17 && u < 0.27)) ? 1 : 0;
+    return t < 0.5 ? [eclat(t * 2) , 0.0] : [0.0, eclat((t - 0.5) * 2)];
+  }
 
   // sirène à deux tons, discrète, plus forte quand une voiture de police est proche (synthèse : pas de fichier de sirène)
   sirene(dt) {
@@ -119,7 +128,7 @@ export class Heat {
     const p = this.world.p, t = ctx.currentTime;
     let d = 1e9;
     if (this.actif && this.etoiles) for (const c of this.world.traffic) if (c.police && !c.body) d = Math.min(d, Math.hypot(c.s - p.s, c.d - p.d));
-    const g = d < 400 ? 0.10 * clamp(1 - d / 400, 0, 1) ** 1.5 : 0;
+    const g = 0.12 * clamp(1 - d / 200, 0, 1) ** 2;      // (avant : audible à 400 m, alors qu'on ne voit pas la police au-delà de ~100 m derrière soi)
     this.gSir.gain.setTargetAtTime(g, t, 0.2);
     this.osc.frequency.setTargetAtTime(Math.floor(this.flash * 1.6) % 2 ? 960 : 720, t, 0.03);
   }
@@ -137,7 +146,9 @@ export class Heat {
   }
   majLoin() {
     const sp = this.el && this.el.querySelector('span'); if (!sp) return;
-    const txt = this.loin > 0.5 ? `Losing them… ${Math.ceil(8 - this.loin)}` : `Lose them for +${fmt(2500 * this.etoiles * this.etoiles)}`;
+    // où est la police : on l'entend, on doit savoir où elle est (elle arrive presque toujours par derrière, hors de l'image)
+    const ou = this.proche < 1e8 ? ` · police ${Math.round(this.proche / 5) * 5} m ${this.devant ? 'ahead' : 'behind'}` : ' · police on the way';
+    const txt = this.loin > 0.5 ? `Losing them… ${Math.ceil(8 - this.loin)}` : `Lose them for +${fmt(2500 * this.etoiles * this.etoiles)}${ou}`;
     if (sp.textContent !== txt) sp.textContent = txt;
   }
 }

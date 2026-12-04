@@ -227,15 +227,16 @@ export class Sound {
   say(cat, force = false) {
     const ctx = this.ctx;
     if (!this.pret || !this.voixOn || !ctx || ctx.state !== 'running') return false;
-    const L = this.voix[cat];
-    if (!L || !L.length) return false;
+    // MURPHY : seulement les répliques enregistrées (les répliques écrites sans voix ne sont plus affichées en sous-titre seul) ;
+    // une réplique qu'on enregistre plus tard (sons.json → voix) entre d'elle-même dans le tirage
+    const L = (this.voix[cat] || []).filter(l => l.b);
+    if (!L.length) return false;
     const t = ctx.currentTime;
     if (t < this.voixLibre || (!force && t < this.voixProchaine)) return false;
     if (!this.aParle && cat !== 'debut') return false;            // le mot d'accueil d'abord
     let sac = this.sacs[cat];
-    if (!sac || !sac.length) { sac = this.sacs[cat] = L.map((_, i) => i).sort(() => Math.random() - 0.5); }
+    if (!sac || !sac.length || sac.n !== L.length) { sac = this.sacs[cat] = L.map((_, i) => i).sort(() => Math.random() - 0.5); sac.n = L.length; }
     const l = L[sac.pop() % L.length];
-    if (!l.b) return this.texte(l.t, t);      // MURPHY : pas encore enregistrée, sous-titre seul
     this.play('carillon', { gain: 0.35, sortie: 'film' });
     const s = ctx.createBufferSource(); s.buffer = l.b; s.connect(this.voixIn); s.start(t + 0.42);
     const dur = l.b.duration;
@@ -272,7 +273,7 @@ export class Sound {
     const t = ctx.currentTime;
     if (t < this.voixFin + 0.4) return;
     const l = this.file.shift(), b = l.f && this.parFichier[l.f];
-    if (!b) { this.texte(l.t, t); return; }
+    if (!b) return;      // MURPHY : pas d'enregistrement, rien (plus de sous-titre seul)
     this.play('carillon', { gain: 0.35, sortie: 'film' });
     const s = ctx.createBufferSource(); s.buffer = b; s.connect(this.voixIn); s.start(t + 0.42);
     this.voixFin = t + 0.42 + b.duration; this.voixLibre = this.voixFin + 2.2; this.voixProchaine = this.voixLibre + 8; this.derniereVoix = this.voixLibre;

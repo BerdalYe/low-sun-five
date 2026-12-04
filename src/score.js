@@ -107,19 +107,20 @@ export class Score {
 
   impact(A, B, sev, proche) {
     const c = this.crash;
-    if (!c.on || sev < 1.2) return;
+    if (!c.on) return;
     const pb = c.pb, joueur = A === pb || B === pb;
+    // POINTS : une voiture touchée par le joueur (même un léger accrochage) est « lancée » pendant 25 s : tout ce qu'elle percute compte,
+    // et ce qu'elle percute est lancé à son tour (réaction en chaîne). Marqué avant le seuil : un petit coup qui la fait partir en toupie compte.
+    const now = performance.now(), frais = (X) => X && X !== pb && X.parJoueur && now - X.parJoueur < 25000;
+    if (joueur || frais(A) || frais(B)) { if (A && A !== pb) A.parJoueur = now; if (B && B !== pb) B.parJoueur = now; }
+    if (sev < 1.2) return;
     if (this.mode === 'nearmiss') { if (joueur) this.perdre(sev > 9 ? 'Crash' : 'Contact'); return; }
     // POINTS : seul compte ce que le joueur a mis en branle. Une voiture qu'il percute est « lancée » (parJoueur), et celles qu'elle
     // percute à son tour aussi (réaction en chaîne). Deux voitures qui s'accrochent sans lui, au carrefour ou plus loin : rien.
     void proche;
-    const lie = joueur || (A && A.parJoueur) || (B && B.parJoueur);
-    if (!lie) return;
-    if (A && A !== pb) A.parJoueur = true;
-    if (B && B !== pb) B.parJoueur = true;
-    // hors série, seul un choc du joueur ouvre le compteur ; ensuite la réaction en chaîne qu'il a lancée compte (carambolage)
+    if (!(A && A.parJoueur === now) && !(B && B.parJoueur === now) && !joueur) return;      // rien à voir avec le joueur
+    // une série s'ouvre sur un choc du joueur, ou sur un choc d'une voiture qu'il a lancée (même après que son propre choc a été encaissé)
     if (!this.serie) {
-      if (!joueur) return;
       this.serie = { pts: 0, autos: new Set(), chocs: 0, tours: 0, calme: 0, max: 0 };
       this.tonVus = c.stats.tonneaux || 0;
       this.nSeries++;
@@ -147,8 +148,7 @@ export class Score {
     if (!c.on || !(pts > 0)) return 0;
     // POINTS : cassé par une épave que le joueur n'a pas lancée, ça ne compte pas ; par une épave lancée, ça compte dans la série ouverte
     const par = this.auteur;
-    if (par && par !== c.pb && !par.parJoueur) return 0;
-    if (par && par !== c.pb && !this.serie) return 0;
+    if (par && par !== c.pb && !(par.parJoueur && performance.now() - par.parJoueur < 25000)) return 0;      // épave lancée par le joueur il y a moins de 25 s
     if (this.mode === 'nearmiss') { if (!par) this.perdre('Contact'); return 0; }      // FRÔLER : renverser le décor, c'est toucher
     if (!this.serie) { this.serie = { pts: 0, autos: new Set(), chocs: 0, tours: 0, calme: 0, max: 0, objets: 0 }; this.nSeries++; this.tonVus = c.stats.tonneaux || 0; }
     const S = this.serie, g = Math.round(pts * this.mult);
@@ -257,7 +257,13 @@ export class Score {
       return j;
     } catch { return null; }
   }
-  async lireMonde(board = 'crash') {
+  async lireMonde(board = 'crash', per = 'all') {
+    // PÉRIODES : meilleur du jour, du mois, de l'année (le classement de toujours : per = 'all')
+    if (per && per !== 'all') {
+      if (!this.enLigne) return null;
+      const cle = board + '@' + per;
+      try { const r = await fetch('api/scores?board=' + encodeURIComponent(board) + '&period=' + per + '&pid=' + encodeURIComponent(this.pid)); if (!r.ok) return null; const j = await r.json(); return (this.mondes[cle] = j.top || []); } catch { return null; }
+    }
     if (!this.enLigne) return null;
     try { const r = await fetch('api/scores?board=' + encodeURIComponent(board) + '&pid=' + encodeURIComponent(this.pid)); if (!r.ok) return null; const j = await r.json(); return (this.mondes[board] = j.top || []); } catch { return null; }
   }
@@ -273,9 +279,14 @@ export class Score {
       const nm = this.mode === 'nearmiss';
       o = o || (nm ? { board: 'nearmiss', titre: 'Near Miss · world top 100', unite: 'near misses', local: this.tops.nearmiss, titreLocal: 'Near Miss · top 100 on this device' }
                    : { board: 'crash', titre: 'World top 100', unite: 'cars', local: this.tops.crash, titreLocal: 'Top 100 runs on this device' });
+      // PÉRIODES : onglets toujours / année / mois / jour, pour les classements crash et Near Miss (pas pour un défi du jour)
+      const avecPer = this.enLigne && (o.board === 'crash' || o.board === 'nearmiss'), per = avecPer ? (this.periode || 'all') : 'all';
+      const NOMS_PER = { all: 'All time', year: 'This year', month: 'This month', day: 'Today' };
       const dessiner = (L, mondial) => {
-        b.innerHTML = '<div class="t"></div><div class="n"><span>Your name</span><input maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><ol></ol><div class="c">L or tap outside the list to close</div>';
-        b.querySelector('.t').textContent = mondial ? o.titre : (o.titreLocal || o.titre);
+        b.innerHTML = '<div class="t"></div>' + (avecPer ? '<nav class="per">' + Object.keys(NOMS_PER).map(k => `<button data-per="${k}"${k === per ? ' class="on"' : ''}>${NOMS_PER[k]}</button>`).join('') + '</nav>' : '') +
+          '<div class="n"><span>Your name</span><input maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div><ol></ol><div class="c">L or tap outside the list to close</div>';
+        b.querySelector('.t').textContent = mondial ? (per === 'all' ? o.titre : o.titre.replace('top 100', 'top 100 · ' + NOMS_PER[per].toLowerCase())) : (o.titreLocal || o.titre);
+        for (const bt of b.querySelectorAll('.per button')) bt.addEventListener('click', (e) => { e.stopPropagation(); this.periode = bt.dataset.per; this.classement(true, o); });
         const inp = b.querySelector('input');
         inp.value = this.nom;
         for (const ev of ['keydown', 'keyup', 'pointerdown', 'touchstart']) inp.addEventListener(ev, (e) => e.stopPropagation());
@@ -296,9 +307,9 @@ export class Score {
           ol.appendChild(li);
         });
       };
-      const cache = this.mondes[o.board];
-      if (cache) dessiner(cache, true); else dessiner(o.local || [], false);
-      this.lireMonde(o.board).then((L) => { if (L && b.classList.contains('on') && document.activeElement !== b.querySelector('input')) dessiner(L, true); });
+      const cle = per === 'all' ? o.board : o.board + '@' + per, cache = this.mondes[cle];
+      if (cache) dessiner(cache, true); else if (per === 'all') dessiner(o.local || [], false); else dessiner([], true);
+      this.lireMonde(o.board, per).then((L) => { if (L && b.classList.contains('on') && document.activeElement !== b.querySelector('input')) dessiner(L, true); });
     }
     b.classList.toggle('on', voir);
   }

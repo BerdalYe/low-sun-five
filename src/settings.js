@@ -4,14 +4,14 @@
 const CLE = 'lowsun.reglages.v2', ANCIENNE = 'lowsun.gfx.v1';
 
 // Ce que les préréglages graphiques règlent : ce qui coûte. Le « rendu » (halo, flou, grain…) est un goût, ils n'y touchent pas.
-export const PERF = ['scale', 'maxRes', 'refl', 'cars', 'shadows', 'peds', 'aa', 'dof'];
+export const PERF = ['scale', 'maxRes', 'refl', 'cars', 'shadows', 'shadowDist', 'peds', 'aa', 'dof'];
 export const PRESETS = {
-  lowest: { scale: 0.5,  maxRes: 1280, refl: 0, cars: 4,  shadows: false, peds: false, aa: false, dof: false },
-  low:    { scale: 0.6,  maxRes: 1920, refl: 0, cars: 8,  shadows: false, peds: false, aa: true, dof: false },
-  medium: { scale: 0,    maxRes: 1920, refl: 1, cars: 14, shadows: true,  peds: true,  aa: true, dof: true },
-  high:   { scale: 0,    maxRes: 1920, refl: 3, cars: 18, shadows: true,  peds: true,  aa: true, dof: true },
-  ultra:  { scale: 1,    maxRes: 2560, refl: 4, cars: 26, shadows: true,  peds: true,  aa: true, dof: true },
-  extreme: { scale: 1.5, maxRes: 3840, refl: 5, cars: 40, shadows: true,  peds: true,  aa: true, dof: true },      // rendu au-dessus de la résolution de l'écran
+  lowest: { scale: 0.5,  maxRes: 1280, refl: 0, cars: 4,  shadows: false, shadowDist: 40, peds: false, aa: false, dof: false },
+  low:    { scale: 0.6,  maxRes: 1920, refl: 0, cars: 8,  shadows: false, shadowDist: 40, peds: false, aa: true, dof: false },
+  medium: { scale: 0,    maxRes: 1920, refl: 1, cars: 14, shadows: true,  shadowDist: 70, peds: true,  aa: true, dof: true },
+  high:   { scale: 0,    maxRes: 1920, refl: 3, cars: 18, shadows: true,  shadowDist: 170, peds: true,  aa: true, dof: true },
+  ultra:  { scale: 1,    maxRes: 2560, refl: 4, cars: 26, shadows: true,  shadowDist: 400, peds: true,  aa: true, dof: true },
+  extreme: { scale: 1.5, maxRes: 3840, refl: 5, cars: 40, shadows: true,  shadowDist: 600, peds: true,  aa: true, dof: true },      // rendu au-dessus de la résolution de l'écran
 };
 // Reflets : taille du cube, faces redessinées par image (moitié = 3 sur 6), palmiers dans le reflet.
 export const REFL = [

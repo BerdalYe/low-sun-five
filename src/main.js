@@ -77,7 +77,10 @@ sound.onSub = (texte, duree) => {
   subBox.innerHTML = '<b>Murphy</b>'; subBox.appendChild(document.createTextNode(texte));
   subBox.classList.add('on'); clearTimeout(subTimer); subTimer = setTimeout(() => subBox.classList.remove('on'), duree * 1000);
 };
-score.onEvent = (e) => { if (e) sound.say(e, e !== 'choc_leger'); };
+score.onEvent = (e) => {
+  if (typeof tuto !== 'undefined' && tuto.on && tuto.g && (e === '' || e === 'choc_leger' || e === 'choc_fort')) tuto.g.choc = true;      // PREMIER TOUR : « percute une voiture » (le drapeau n'était jamais levé)
+  if (e) sound.say(e, e !== 'choc_leger');
+};
 // >>> POINTS fin de partie : on repart de zéro ailleurs sur la carte (le fondu au noir cache le saut) ; classement avec L ou en touchant le score
 score.onFin = () => {
   const k = 1 + Math.floor(Math.random() * 14), ou = [-640, -330, 130, 470][Math.floor(Math.random() * 4)];
@@ -89,7 +92,7 @@ score.onFin = () => {
 {
   const sb = document.getElementById('score'), tb = document.getElementById('top');
   if (sb) sb.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); score.classement(); });
-  if (tb) tb.addEventListener('pointerdown', (e) => { if (e.target.closest('ol, .n')) { e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); score.classement(false); });
+  if (tb) tb.addEventListener('pointerdown', (e) => { if (e.target.closest('ol, .n, .per')) { e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); score.classement(false); });
   addEventListener('keydown', (e) => { if ((e.key === 'l' || e.key === 'L') && !e.repeat) score.classement(); });
 }
 // <<< POINTS
@@ -252,6 +255,7 @@ function uploadWorld(quoi = 'tout') {
 // --- cibles de rendu et résolution ---
 const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
 const isTouch = matchMedia('(pointer: coarse)').matches;
+if (isTouch) document.documentElement.classList.add('touch-ui');
 // >>> GRAPHISMES préréglages, sauvegarde locale, panneau ; Auto (0) garde la résolution dynamique
 const cfg = new Settings({ isTouch, Q });
 let fixedScale = cfg.s.scale;
@@ -652,7 +656,8 @@ function carMatrix(heading, roll, pitch, out) {
 
 // --- rendu ---
 let time = 0;
-const carsA = new Float32Array(32), carsB = new Float32Array(32);
+const carsA = new Float32Array(96), carsB = new Float32Array(96), ombreTri = [];      // OMBRES : vingt-quatre voitures
+const lumP = { best: 0 };      // POLICE : la rampe la plus proche, pour la lumière portée      // OMBRES : douze voitures portent une ombre
 const carRot = new Float32Array(9);
 const drawList = [];
 const parked = [];
@@ -672,7 +677,7 @@ function setCommon(pr) {
   pr.use();
   pr.set('uViewProj', VIEW.vp); pr.set('uCam', VIEW.pos); pr.set('uSunDir', world.sun); pr.set('uTime', time);
   pr.set('uSpeed', Math.abs(p.v)); pr.set('uOriginXZ', ((world.origin.x % 1024) + 1024) % 1024, ((world.origin.z % 1024) + 1024) % 1024);
-  pr.set('uCars', carsA); pr.set('uCarsB', carsB); pr.set('uLdr', LDR ? 1 : 0);
+  pr.set('uCars', carsA); pr.set('uCarsB', carsB); pr.set('uLdr', LDR ? 1 : 0); pr.set('uOmbreLoin', cfg.s.shadowDist || 110); pr.set('uNbOmbres', Math.max(4, Math.min(24, cfg.s.cars || 18)));      // OMBRES
   pr.set('uNoise', 0); pr.set('uPalmTex', 1);
   pr.set('uCamR', VIEW.r); pr.set('uCamU', VIEW.u); pr.set('uCamF', VIEW.f); pr.set('uTanFov', VIEW.tanX, VIEW.tanY);
   pr.set('uBuildTime', world.builtT); pr.set('uHero', p.s, p.d, p.yaw, p.brake); pr.set('uSunDisk', VIEW.sunDisk);
@@ -808,8 +813,8 @@ function gatherCars() {
     if (gp) { const bg = world.road.at(gp.s, tB); drawList.push({ s: gp.s, d: gp.d, heading: bg.th + gp.yaw, yawRel: gp.yaw, roll: 0, pitch: 0, wheel: gp.s / 0.335, brake: 0, steer: 0, v: 20, hero: 0, paint: [0.30, 0.62, 0.78], paint2: [0.30, 0.62, 0.78], stripes: 0, th: bg.th, shape: [0, 0, 0.37] }); } }
   const autres = [];
   // DÉTAIL : un tirage par voiture (tir), pour que deux berlines de la même couleur n'aient ni la même plaque ni la même sellerie
-  const sv = world.sensVue || 1, vu = (s) => (s - p.s) * sv > -75 && (s - p.s) * sv < 1480;      // DEUX SENS
-  for (const c of world.traffic) if (vu(c.s)) autres.push({ s: c.s, d: c.d, dir: c.dir, wheel: c.wheel, v: c.cur, paint: c.paint, shape: c.shape, police: c.police, occ: c.occ3d, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
+  const sv = world.sensVue || 1, vu = (s) => (s - p.s) * sv > -280 && (s - p.s) * sv < 1480;      // DERRIÈRE : dessinées jusqu'à 280 m derrière (75 avant)      // DEUX SENS
+  for (const c of world.traffic) if (vu(c.s)) autres.push({ s: c.s, d: c.d, dir: c.dir, yaw: c.yaw || 0, wheel: c.wheel, v: c.cur, paint: c.paint, shape: c.shape, police: c.police, occ: c.occ3d, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
   for (const c of world.parkedNear(parked)) autres.push({ s: c.s, d: c.d, dir: -1, wheel: 0, v: 0, paint: c.paint, shape: c.shape });      // garées : pas de tirage, pour qu'elles ne changent pas de plaque en devenant des épaves
   // >>> CARREFOUR voitures qui traversent
   for (const c of world.cross) {
@@ -820,7 +825,10 @@ function gatherCars() {
   // >>> CRASH épaves : leur orientation, et les voitures garées qui ont été déplacées
   crash.collect(autres);
   // <<< CRASH
-  autres.sort((x, y) => Math.abs(x.s - p.s - 25 * sv) - Math.abs(y.s - p.s - 25 * sv));
+  // le détail va aux voitures là où regarde la caméra (25 m devant, ou derrière quand on regarde en arrière) ; la police d'abord, toujours
+  // en détail (rampe lumineuse comprise), même loin derrière : c'est elle qu'on cherche des yeux
+  const vise = p.s + (regardArriere() ? -25 : 25) * sv, cleTri = (c) => Math.abs(c.s - vise) - (c.police && Math.abs(c.s - p.s) < 300 ? 1e4 : 0);
+  autres.sort((x, y) => cleTri(x) - cleTri(y));
   nCarBox = 0; nCarBoxAll = 0;
   const ox = world.origin.x, oz = world.origin.z;
   for (let i = 0; i < autres.length; i++) {
@@ -834,7 +842,7 @@ function gatherCars() {
       arr[k + 12] = s2; arr[k + 13] = c.d; arr[k + 14] = 0; arr[k + 15] = 0;
     };
     if (i < cfg.s.cars) {
-      drawList.push({ s: c.s, d: c.d, heading: b.th + (c.dir < 0 ? Math.PI : 0) + (c.yaw || 0), yawRel: c.yaw || 0, roll: 0, pitch: 0, wheel: c.wheel, brake: 0, steer: 0, v: c.v, hero: 0, paint: col, paint2: c.police ? PAINT_POLICE2 : col, stripes: c.police ? 1 : 0, th: b.th, shape: [SHAPES[c.shape][0], SHAPES[c.shape][1], c.tir || 0], occ: c.occ });
+      drawList.push({ s: c.s, d: c.d, heading: b.th + (c.dir < 0 ? Math.PI : 0) + (c.yaw || 0), yawRel: c.yaw || 0, roll: 0, pitch: 0, wheel: c.wheel, brake: 0, steer: 0, v: c.v, hero: 0, paint: col, paint2: c.police ? PAINT_POLICE2 : col, stripes: c.police ? 0 : 0, police: c.police ? 1 : 0, th: b.th, shape: [SHAPES[c.shape][0], SHAPES[c.shape][1], c.tir || 0], occ: c.occ });
       // >>> CRASH
       crash.decorate(drawList[drawList.length - 1], c, b);
       // <<< CRASH
@@ -843,16 +851,24 @@ function gatherCars() {
       boite(carBoxes, nCarBox++, 0, 0.24, 4.6, 0.60, 1.84, 6, col[0], col[1], col[2]);
       boite(carBoxes, nCarBox++, CAB_OFF[c.shape] * c.dir, 0.84, CAB_LEN[c.shape], CAB_H[c.shape], 1.54, 11, col[0], col[1], col[2]);
     }
-    // POLICE : gyrophares rouge et bleu sur le toit
-    if (c.police && nCarBox < MAXCARBOX - 2) {
-      const fx = heat.feux();
-      for (let q = 0; q < 2; q++) {
-        const k = nCarBox++ * 16, dd = c.d + (q ? 0.3 : -0.3);
-        carBoxes[k] = b.x + cx * dd - ox; carBoxes[k + 1] = 0.84 + CAB_H[c.shape]; carBoxes[k + 2] = b.z - sn * dd - oz; carBoxes[k + 3] = b.th;
-        carBoxes[k + 4] = 0.26; carBoxes[k + 5] = 0.12; carBoxes[k + 6] = 0.52; carBoxes[k + 7] = 5;
-        carBoxes[k + 8] = fx[q][0]; carBoxes[k + 9] = fx[q][1]; carBoxes[k + 10] = fx[q][2]; carBoxes[k + 11] = 0.5;
-        carBoxes[k + 12] = c.s; carBoxes[k + 13] = dd; carBoxes[k + 14] = 0; carBoxes[k + 15] = 0;
-      }
+    // POLICE : une rampe sur le toit (socle sombre, verre rouge à gauche, bleu à droite) qui clignote en double éclat ; allumé, le verre
+    // brille assez pour le halo, éteint il reste un verre teinté. Les éclats éclairent aussi la route et les voitures (crash.lumPolice).
+    if (c.police && !c.body && nCarBox < MAXCARBOX - 4) {
+      const fx = heat.feux(), ds = CAB_OFF[c.shape] * c.dir, b2 = world.road.at(c.s + ds, tB), toit = 0.84 + CAB_H[c.shape];
+      const rampe = (dd, y, lx, hy, lz, style, r, g, bl) => {
+        const k = nCarBox++ * 16, d2 = c.d + dd;
+        carBoxes[k] = b2.x + Math.cos(b2.th) * d2 - ox; carBoxes[k + 1] = y; carBoxes[k + 2] = b2.z - Math.sin(b2.th) * d2 - oz; carBoxes[k + 3] = b2.th + (c.yaw || 0);
+        carBoxes[k + 4] = lx; carBoxes[k + 5] = hy; carBoxes[k + 6] = lz; carBoxes[k + 7] = style;
+        carBoxes[k + 8] = r; carBoxes[k + 9] = g; carBoxes[k + 10] = bl; carBoxes[k + 11] = 0.5;
+        carBoxes[k + 12] = c.s + ds; carBoxes[k + 13] = d2; carBoxes[k + 14] = 0; carBoxes[k + 15] = 0;
+      };
+      const g = c.dir > 0 ? -1 : 1;      // le côté gauche de la voiture, sur la route
+      rampe(0, toit, 0.30, 0.06, 1.30, 6, 0.015, 0.015, 0.018);
+      rampe(g * 0.34, toit + 0.06, 0.26, 0.10, 0.56, 5, 0.06 + 3.4 * fx[0], 0.004 + 0.12 * fx[0], 0.004 + 0.06 * fx[0]);
+      rampe(-g * 0.34, toit + 0.06, 0.26, 0.10, 0.56, 5, 0.004 + 0.10 * fx[1], 0.012 + 0.45 * fx[1], 0.07 + 3.8 * fx[1]);
+      // la lumière portée : la voiture de police la plus proche (deux lampes au plus)
+      const dist = Math.hypot(c.s - p.s, c.d - p.d);
+      if (dist < 90 && (!lumP.best || dist < lumP.best)) { lumP.best = dist; lumP.s = c.s + ds; lumP.d = c.d; lumP.y = toit + 0.3; lumP.g = g; lumP.fx = fx; }
     }
     if (Math.abs(c.s - p.s) < 420 && nCarBoxAll < MAXCARBOX - 3) {
       boite(carBoxesAll, nCarBoxAll++, 0, 0, 3.9, 0.26, 1.76, 6, 0.012, 0.012, 0.012);
@@ -860,10 +876,27 @@ function gatherCars() {
       boite(carBoxesAll, nCarBoxAll++, CAB_OFF[c.shape] * c.dir, 0.84, CAB_LEN[c.shape], CAB_H[c.shape], 1.54, 11, col[0], col[1], col[2]);
     }
   }
-  for (let i = 0; i < 8; i++) {
-    const c = drawList[i];
-    carsA[i * 4] = c ? c.s : 1e9; carsA[i * 4 + 1] = c ? c.d : 0; carsA[i * 4 + 2] = 2.30; carsA[i * 4 + 3] = 0.92;
-    carsB[i * 4] = 1.24; carsB[i * 4 + 1] = c ? c.yawRel : 0; carsB[i * 4 + 2] = 0.20; carsB[i * 4 + 3] = 0;
+  // POLICE : ses éclats rouge et bleu éclairent ce qui l'entoure (passe d'éclairage des incendies, voir crash.drawFx)
+  { const L = crash.lumPolice || (crash.lumPolice = []); L.length = 0;
+    if (lumP.best) for (let q = 0; q < 2; q++) if (lumP.fx[q] > 0) {
+      const a2 = world.road.at(lumP.s, tB), dd = lumP.d + (q ? -lumP.g : lumP.g) * 0.4;
+      L.push({ x: a2.x + Math.cos(a2.th) * dd, y: lumP.y, z: a2.z - Math.sin(a2.th) * dd, r: 9, cr: q ? 0.25 : 3.2, cg: q ? 0.55 : 0.18, cb: q ? 3.6 : 0.10 });
+    }
+    lumP.best = 0; }
+  // OMBRES la voiture du joueur, puis les vingt-trois voitures les plus proches d'elle (plus « les plus proches d'un point 25 m devant » :
+  // les voitures qu'on longe ou qu'on dépasse perdaient leur ombre)
+  // (toutes les voitures, garées comprises, et plus seulement celles dessinées en détail : au loin aussi, elles portent une ombre)
+  ombreTri.length = 0;
+  const loin2 = (cfg.s.shadowDist || 110) ** 2;
+  for (const c of autres) { const d2 = (c.s - p.s) ** 2 + (c.d - p.d) ** 2; if (d2 < loin2) ombreTri.push([d2, c]); }
+  ombreTri.sort((x, y) => x[0] - y[0]);
+  const nOmb = Math.max(4, Math.min(24, cfg.s.cars || 18));      // OMBRES : autant que de voitures détaillées (Medium 14, High 18, au plus 24)
+  for (let i = 0; i < 24; i++) {
+    const h = i === 0, c = h ? drawList[0] : (ombreTri[i - 1] ? ombreTri[i - 1][1] : null);
+    const f = c ? (h ? c.shape : SHAPES[c.shape] || SHAPES[0]) : SHAPES[0];
+    const cc = i < nOmb ? c : null;
+    carsA[i * 4] = cc ? c.s : 1e9; carsA[i * 4 + 1] = cc ? c.d : 0; carsA[i * 4 + 2] = 2.30; carsA[i * 4 + 3] = 0.92;
+    carsB[i * 4] = 1.24 + (f[1] || 0); carsB[i * 4 + 1] = c ? (h ? c.yawRel : c.yaw || 0) : 0; carsB[i * 4 + 2] = 0.20; carsB[i * 4 + 3] = f[0] || 0;      // OMBRES : hauteur et carrosserie
   }
 }
 
@@ -896,6 +929,7 @@ function render() {
   renderEnv(h0.x + Math.cos(h0.th) * p.d - ox, h0.z - Math.sin(h0.th) * p.d - oz);
 
   // >>> PIETONS
+  occupants.max = Math.max(6, Math.min(40, cfg.s.cars || 18));      // OCCUPANTS : autant que de voitures détaillées (Medium 14, High 18, Extreme 40)
   occupants.frame(time, cam.pos, cfg.s.peds && pietons.pret);      // OCCUPANTS : les gens dans les voitures, posés avant d'être dessinés
   if (cfg.s.peds) pietons.update(world, time, cam.pos);      // GRAPHISMES
   // <<< PIETONS
@@ -924,7 +958,8 @@ function render() {
     P.car.set('uCarRoad', c.s, c.d, c.th, c.wheel % (Math.PI * 2));
     P.car.set('uCarState', c.brake, c.steer, c.v, c.hero);
     P.car.set('uPaint', c.paint); P.car.set('uPaint2', c.paint2); P.car.set('uStripes', c.stripes); P.car.set('uShape', c.shape);
-    P.car.set('uOcc3d', c.occ && cfg.s.peds && pietons.pret ? 1 : 0);      // OCCUPANTS : les gens en volume remplacent ceux dessinés au rayon
+    P.car.set('uOcc3d', c.occ && cfg.s.peds && pietons.pret ? 1 : 0);
+    P.car.set('uPolice', c.police || 0);      // POLICE : livrée noir et blanc, étoile dorée      // OCCUPANTS : les gens en volume remplacent ceux dessinés au rayon
     // >>> CRASH position des épaves et dégâts
     crash.carUniforms(P.car, c);
     // <<< CRASH
@@ -1102,7 +1137,7 @@ canvas.addEventListener('webglcontextrestored', () => location.reload());
 
 hint.textContent = isTouch
   ? (window.isSecureContext && !tilt.off ? 'Tilt your phone to steer · one finger to accelerate · two to brake' : 'One finger to accelerate · swipe to steer · two fingers to brake')
-  : 'Arrows drive · Space brake · C crash · N near miss · P photo · Esc menu';
+  : 'Arrows drive · ↓ brake · Space handbrake · B look back · P photo · Esc menu & modes';
 if (Q.get('hud') !== '0' && !CAP && !DEMO_OK) hint.classList.add('on');
 if (fpsBox) fpsBox.style.display = cfg.s.fps ? 'block' : 'none';
 
@@ -1305,14 +1340,23 @@ function majRemise() {
   tCoince = crash.on && !crash.playerDyn && Math.abs(p.v) < 1.2 && (casse.coince > 0.3 || casse.enlise > 0.5 || (casse.tBloc < 0.3)) ? tCoince + 1 / 60 : Math.max(0, tCoince - 1 / 30);
   if (!remiseBtn) return;
   const on = peutRemettre();
-  if (remiseBtn.classList.contains('on') !== on) remiseBtn.classList.toggle('on', on);
+  if (remiseBtn.classList.contains('on') !== on) { remiseBtn.classList.toggle('on', on); document.documentElement.classList.toggle('remise', on); }
 }
 // <<< REMISE
 
 // >>> BOÎTE compteur en bas à droite : vitesse, rapport (R en marche arrière), régime
 const compteur = HUD ? document.createElement('div') : null;
-if (compteur) { compteur.id = 'speedo'; compteur.innerHTML = '<div class="sp-v"><span>0</span><small class="sp-u">KM/H</small></div><div class="sp-g"><b>1</b><i><s></s></i></div>'; document.body.appendChild(compteur); }
-const cpt = compteur ? { v: compteur.querySelector('.sp-v span'), g: compteur.querySelector('.sp-g b'), r: compteur.querySelector('.sp-g s'), vu: '' } : null;
+// un cadran : l'arc du compte-tours (zone rouge au bout, graduations tous les 1000 tr/min), la vitesse au centre, le rapport en bas
+const ARC = 'M24.6 95.4 A50 50 0 1 1 95.4 95.4';
+if (compteur) {
+  compteur.id = 'speedo';
+  let gr = '';
+  for (let i = 0; i <= 7; i++) { const a = (135 + i * 270 / 7) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); gr += `<line x1="${(60 + c * 41).toFixed(1)}" y1="${(60 + s * 41).toFixed(1)}" x2="${(60 + c * 45).toFixed(1)}" y2="${(60 + s * 45).toFixed(1)}"${i >= 6 ? ' class="r"' : ''}/>`; }
+  compteur.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="sp-fond" cx="60" cy="60" r="57"/><path class="sp-piste" d="${ARC}" pathLength="100"/><path class="sp-zone" d="${ARC}" pathLength="100"/><path class="sp-tr" d="${ARC}" pathLength="100"/><g class="sp-gr">${gr}</g></svg>` +
+    '<div class="sp-mil"><span class="sp-v">0</span><small>km/h</small></div><b class="sp-g">1</b>';
+  document.body.appendChild(compteur);
+}
+const cpt = compteur ? { v: compteur.querySelector('.sp-v'), g: compteur.querySelector('.sp-g'), r: compteur.querySelector('.sp-tr'), vu: '' } : null;
 function majCompteur() {
   if (!compteur) return;
   const on = cfg.s.speedo && !demo.on && !crash.playerDyn;
@@ -1322,7 +1366,7 @@ function majCompteur() {
   if (cpt.v.textContent !== kmh) cpt.v.textContent = kmh;
   if (cpt.g.textContent !== g) cpt.g.textContent = g;
   const k = Math.max(0, Math.min(1, ((p.rpm || 900) - 900) / 6100));
-  cpt.r.style.width = (k * 100).toFixed(0) + '%'; cpt.r.classList.toggle('rouge', k > 0.9);
+  cpt.r.style.strokeDasharray = `${(k * 100).toFixed(1)} 100`; compteur.classList.toggle('rouge', k > 0.9);
   compteur.classList.toggle('shift', p.shiftT > 0);
 }
 // <<< BOÎTE

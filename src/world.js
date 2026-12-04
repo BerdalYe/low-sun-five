@@ -663,7 +663,7 @@ export class World {
   build(time) {
     const road = this.road, sP = this.p.s;
     const sv = this.sensVue || 1;      // DEUX SENS : le monde s'étend devant, dans le sens où l'on regarde
-    const sStart = Math.floor((sv > 0 ? sP - 96 : sP + 96 - (this.ROWS - 1) * this.STEP) / this.STEP) * this.STEP;
+    const sStart = Math.floor((sv > 0 ? sP - 260 : sP + 260 - (this.ROWS - 1) * this.STEP) / this.STEP) * this.STEP;      // DERRIÈRE : 260 m bâtis derrière soi (96 avant) : on voit la police arriver
     const sEnd = sStart + (this.ROWS - 1) * this.STEP;
     road.ensure(sEnd + 60);
     const o = road.at(sP, this._b);
@@ -1192,7 +1192,7 @@ export class World {
   parkedNear(out) {
     const p = this.p;
     out.length = 0;
-    const sv = this.sensVue || 1, a0 = sv > 0 ? p.s - 40 : p.s - 1460, a1 = sv > 0 ? p.s + 1460 : p.s + 40;      // DEUX SENS
+    const sv = this.sensVue || 1, a0 = sv > 0 ? p.s - 260 : p.s - 1400, a1 = sv > 0 ? p.s + 1400 : p.s + 260;      // DEUX SENS ; DERRIÈRE
     for (let k = Math.floor(a0 / 6.6); k <= Math.floor(a1 / 6.6); k++) {
       if (hashN(k * 3.17 + 11) > 0.55) continue;
       const s = k * 6.6 + 3.3;
@@ -1235,21 +1235,29 @@ export class World {
     const B = BOITE, av = Math.abs(p.v), drag = 0.15 + 0.00038 * av * av;
     if (p.shiftT > 0) p.shiftT = Math.max(0, p.shiftT - dt);
     let g = p.gear || 1;
+    // RÉGIME la pédale vue par la boîte : elle monte tout de suite, mais redescend en une seconde environ. Lever le pied ne fait donc plus
+    // passer le rapport supérieur à l'instant (le régime tombait de 5000 à 3000 tr/min d'une image à l'autre) : la boîte attend un peu.
+    const charge0 = input.brake > 0 ? 0 : (input.gas || 0);
+    p.chargeL = p.chargeL === undefined ? charge0 : p.chargeL + (charge0 - p.chargeL) * (1 - Math.exp(-dt * (charge0 > p.chargeL ? 10 : 1.4)));
     if (recule) g = 0;
     else {
       if (g < 1) g = 1;
       if (!p.shiftT) {
         // BOÎTE automatique selon la pédale : en croisière on passe tôt (moteur calme), à fond on monte haut dans les tours,
         // et un grand coup d'accélérateur à bas régime fait rétrograder (kickdown)
-        const charge = input.brake > 0 ? 0 : input.gas, monte = charge > 0.6 ? B.monte : charge > 0.05 ? 4600 : 3100, descend = charge > 0.6 ? B.descend : 1500;
+        const charge = charge0, cL = p.chargeL, monte = cL > 0.6 ? B.monte : cL > 0.05 ? 4600 : 3100, descend = cL > 0.6 ? B.descend : 1500;
         if (g < B.vTop.length && regime(av, g) > monte && regime(av, g + 1) > 1300) { g++; p.shiftT = B.tMonte; p.passage = (p.passage || 0) + 1; }
         else if (g > 1 && (regime(av, g) < descend || (charge > 0.8 && regime(av, g) < 3400 && regime(av, g - 1) < 6000))) { g--; p.shiftT = B.tDescend; p.passage = (p.passage || 0) + 1; }
       }
     }
     p.gear = g;
-    p.rpm = g === 0 ? 900 + 4800 * Math.min(1, av / VREC) : Math.max(900, Math.min(B.limite, regime(av, g)));
-    const couple = g === 0 ? 1 : Math.max(0.52, 1 - ((p.rpm - 4800) / 4700) ** 2), coupe = p.shiftT > 0 ? 0 : 1;
-    const pousse = g === 0 ? 0 : B.A[g - 1] * couple * coupe * (p.rpm >= B.limite - 20 && g === B.vTop.length ? 0 : 1);
+    const rpmT = g === 0 ? 900 + 4800 * Math.min(1, av / VREC) : Math.max(900, Math.min(B.limite, regime(av, g)));
+    // RÉGIME le moteur a de l'inertie : le régime affiché et entendu rejoint celui des roues en douceur (vite en montée, un peu moins
+    // en descente, et sur un passage de rapport il plonge en un dixième de seconde au lieu de sauter)
+    if (p.rpm === undefined || !Number.isFinite(p.rpm)) p.rpm = rpmT;
+    p.rpm += (rpmT - p.rpm) * (1 - Math.exp(-dt * (p.shiftT > 0 ? 16 : rpmT > p.rpm ? 20 : 11)));
+    const couple = g === 0 ? 1 : Math.max(0.52, 1 - ((rpmT - 4800) / 4700) ** 2), coupe = p.shiftT > 0 ? 0 : 1;
+    const pousse = g === 0 ? 0 : B.A[g - 1] * couple * coupe * (rpmT >= B.limite - 20 && g === B.vTop.length ? 0 : 1);
     // <<< BOÎTE
     if (recule) {
       if (input.gas > 0) acc = 18 * input.gas;
@@ -1260,6 +1268,8 @@ export class World {
     else if (input.brake > 0) acc = -14 * input.brake - drag;
     else if (input.gas > 0) acc = pousse * input.gas - drag;
     else if (input.hand > 0) acc = -drag;      // frein à main sans gaz : le régulateur ne relance pas la voiture (le freinage est dans CONDUITE)
+    // SANS AIDE en mode Crash et Near Miss, pas de régulateur : pied levé, la voiture roule sur son élan et ralentit (frein moteur, air)
+    else if (this.crash && this.crash.on) acc = p.v > 0.05 ? -(0.55 + drag + 0.012 * p.v) : 0;
     else {
       acc = Math.min(clamp((cruise - p.v) * 0.55, -3.5, 3.0), pousse * 0.7 - drag);      // régulateur, limité par le moteur
       // DEMI-TOUR : volant tenu au pas ou voiture bien de biais : le régulateur vise une allure de manœuvre (~14 km/h), pas la vitesse de croisière
@@ -1318,28 +1328,32 @@ export class World {
     if (!Number.isFinite(derive)) derive = 0;
     let rel = p.yaw - base;
     // rotation voulue : celle des roues (en marche arrière elle s'inverse d'elle-même), puis l'arrière qui se recale sur la trajectoire
-    let rCible = p.v * Math.tan(dMax * p.steer) / L;
+    // DÉRIVE en glissade, les roues avant tiennent encore et peuvent braquer bien plus (contre-braquage) ; une propulsion qu'on garde
+    // à l'accélérateur en pleine glissade ne retrouve pas son adhérence arrière (survirage de puissance) : on tient la dérive au gaz et au volant
+    const gaz = input.brake > 0 ? 0 : (input.gas || 0), slide = smooth(0.08, 0.30, Math.abs(derive)) * Math.min(1, avB / 5);
+    let rCible = p.v * Math.tan((dMax + (0.50 - dMax) * slide) * p.steer) / L;
     if (glisse) {
-      // frein à main : l'arrière ne tient plus, la voiture pivote d'autant plus vite qu'on braque (jusqu'à ~140°/s), et garde son élan
-      rCible = rCible * 0.6 + p.steer * 2.5 * smooth(1.5, 7, avB);
-    } else rCible -= derive * (2.2 + 0.08 * avB) * Math.min(1, avB / 4);
+      // frein à main : les roues arrière bloquées ne tiennent plus de côté ; la voiture pivote selon le braquage, et une glissade déjà
+      // commencée s'entretient d'elle-même (plus de rotation imposée : elle s'emballe ou se rattrape selon le volant)
+      rCible = rCible * 0.7 + p.steer * 1.25 * smooth(1.5, 7, avB) + derive * 0.5;      // (plus calme : 1,9 et 1,2 avant)
+    } else rCible -= derive * (2.2 + 0.08 * avB) * Math.min(1, avB / 4) * (1 - 0.3 * slide - 0.5 * gaz * slide);      // DÉRIVE : l'arrière se recale peu à peu (et encore moins au gaz)
     // aide au cap : volant presque lâché, voiture presque dans l'axe, en roulant : elle se remet droite (moins en mode crash)
-    if (!glisse && Math.abs(p.steer) < 0.12 && avB > 7 && Math.abs(rel) < 0.35) rCible -= rel * (vif ? 0.5 : 1.3);
+    if (!vif && !glisse && Math.abs(p.steer) < 0.12 && avB > 7 && Math.abs(rel) < 0.35) rCible -= rel * 1.3;      // SANS AIDE : en Crash et Near Miss, rien
     const r0 = p.rLacet || 0;
-    p.rLacet = r0 + (rCible - r0) * (1 - Math.exp(-dt * (glisse ? 4.5 : 14)));      // la caisse a de l'inertie : la rotation s'établit, puis se maintient
+    p.rLacet = r0 + (rCible - r0) * (1 - Math.exp(-dt * (glisse ? 3.2 : 14 - 7 * slide)));      // DÉRIVE : en glissade, la caisse garde son élan de rotation      // la caisse a de l'inertie : la rotation s'établit, puis se maintient
     const dsRoute = p.v * Math.cos(p.yaw - derive) / Math.max(0.5, 1 - a.k * p.d);
-    rel += (p.rLacet - a.k * dsRoute * sens) * dt;
+    rel += (p.rLacet - a.k * dsRoute) * dt;      // DEUX SENS : la route tourne sous la voiture d'autant qu'elle avance (dsRoute porte déjà le signe) : pas de « sens » ici
     // la trajectoire suit le cap autant que l'adhérence le permet : beaucoup sur l'asphalte, peu au frein à main ou sur le sable
-    const aTraj = glisse ? 4.5 : grip * 1.3, raideur = 7 + 30 / (1 + avB);
+    const aTraj = glisse ? 7 : grip * (1.3 - 0.35 * slide - 0.55 * gaz * slide), raideur = 7 + 30 / (1 + avB);      // DÉRIVE : la trajectoire suit mieux le cap (moins de travers)      // DÉRIVE : au gaz, la trajectoire rattrape le cap plus lentement
     const wTraj = clamp(derive * raideur, -aTraj / Math.max(avB, 0.5), aTraj / Math.max(avB, 0.5));
-    derive = clamp(derive + (p.rLacet - wTraj) * dt, -1.3, 1.3);
+    derive = clamp(derive + (p.rLacet - wTraj) * dt, -1.0, 1.0);
     if (avB < 0.4) derive *= 1 - Math.min(1, dt * 8);      // à l'arrêt, plus de glissade
     // contre une limite (file, assistance) : on se remet droit en douceur ; en demi-tour, le bord arrête seulement l'écart
     const relT = rel - derive;
     const fB = relT > 0 ? clamp((hiR - dR) / marge, 0, 1) : relT < 0 ? clamp((dR - loR) / marge, 0, 1) : 1;
     if (!this.demiTour && !glisse && fB < 1) { const k = 1 - (1 - fB) * Math.min(1, dt * 6); rel *= k; derive *= k; p.rLacet *= k; }
     // la glissade coûte de la vitesse (les pneus frottent de biais) ; le frein à main freine l'arrière
-    { const perte = (Math.abs(Math.sin(derive)) * (glisse ? 9 : 6) + (input.hand > 0 && !recule ? 4.5 : 0)) * dt;
+    { const perte = (Math.abs(Math.sin(derive)) * (glisse ? 12 : 8) + (input.hand > 0 && !recule ? 4.5 : 0)) * dt;
       p.v = p.v > 0 ? Math.max(0, p.v - perte) : Math.min(0, p.v + perte); }
     p.derive2 = derive;
     p.glisse = clamp(Math.abs(derive) * 2.4 - 0.08, 0, 1) * Math.min(1, avB / 6);      // pour le crissement, la fumée et les traces de pneus
@@ -1381,7 +1395,7 @@ export class World {
   stepCross(dt) {
     const p = this.p, X = this.cross, rng = this.xrng;
     this.tFeu += dt;
-    const sv = this.sensVue || 1, j0 = Math.max(1, Math.floor((p.s - (sv > 0 ? 160 : 900)) / JCT) + 1), j1 = Math.floor((p.s + (sv > 0 ? 900 : 160)) / JCT);      // DEUX SENS
+    const sv = this.sensVue || 1, j0 = Math.max(1, Math.floor((p.s - (sv > 0 ? 300 : 900)) / JCT) + 1), j1 = Math.floor((p.s + (sv > 0 ? 900 : 300)) / JCT);      // DEUX SENS
     const epaves = this.crash ? this.crash.bodies : null;
     for (let i = X.length - 1; i >= 0; i--) {
       const c = X[i];
@@ -1495,11 +1509,19 @@ export class World {
       if (sansChoc && lead < 5.25 && lead > 0) { c.s -= (5.25 - lead) * c.dir * Math.min(1, dt * 20); c.cur = Math.min(c.cur, vLead); }
       if (sansChoc && Math.abs(p.d - c.d) < 1.92 && (p.s - c.s) * c.dir > 0 && (p.s - c.s) * c.dir < 4.96 && p.v * Math.cos(p.yaw) * c.dir > -1) { c.s = p.s - 4.96 * c.dir; c.cur = Math.min(c.cur, Math.max(0, p.v * Math.cos(p.yaw) * c.dir)); }
       c.wheel += c.cur / 0.335 * dt;
+      // CAP une voiture qui change de file (ou que la police déplace) tourne dans le sens où elle va : plus de pas de côté en crabe.
+      // On mesure son écart latéral d'une image à l'autre (ce qui l'a déplacée : crash.js, heat.js) et on en tire son cap.
+      if (dt > 0) {
+        const vd = c._dPrev === undefined ? 0 : clamp((c.d - c._dPrev) / dt, -6, 6);
+        c._vdL = (c._vdL || 0) + (vd - (c._vdL || 0)) * (1 - Math.exp(-dt * 8));
+        c.yaw = clamp(Math.atan2(c._vdL, Math.max(c.cur, 4)) * c.dir, -0.4, 0.4);
+      }
+      c._dPrev = c.d;
     }
     for (let i = T.length - 1; i >= 0; i--) {
       const c = T[i];
       const r = (c.s - p.s) * sv;      // DEUX SENS : derrière nous (dans le sens où l'on regarde), on oublie vite ; loin devant aussi
-      if (r < -(c.dir === sv ? (c.police ? 460 : 150) : 60) || r > FAR + 300) T.splice(i, 1);      // POLICE : elle peut traîner loin derrière (heat.js la retire)
+      if (r < -(c.dir === sv ? (c.police ? 460 : 300) : 220) || r > FAR + 300) T.splice(i, 1);      // DERRIÈRE : les voitures dépassées restent un moment visibles      // POLICE : elle peut traîner loin derrière (heat.js la retire)
     }
   }
 }

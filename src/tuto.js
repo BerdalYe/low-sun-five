@@ -41,12 +41,14 @@ export class Tuto {
     this.el.querySelector('p').textContent = e.txt;
     this.el.querySelector('button').onclick = () => this.finir();
     this.el.classList.remove('ok'); this.el.classList.add('on');
+    document.documentElement.classList.add('lecon');      // les sous-titres montent au-dessus de la leçon
   }
   finir() {
     this.on = false;
     try { localStorage.setItem(CLE, '1'); } catch { /* rien */ }
     this.fait = true;
     if (this.el) this.el.classList.remove('on');
+    document.documentElement.classList.remove('lecon');
     this.onFin();
   }
   // temps de jeu ; g : { p (voiture), input }

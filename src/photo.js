@@ -133,7 +133,7 @@ export class Photo {
 const sl = (k, t, a, b, st) => `<label class="ph-s"><span>${t}<output></output></span><input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}"></label>`;
 
 const STYLE = `
-#photobtn { right: calc(max(12px, env(safe-area-inset-right)) + 144px); }
+#photobtn { right: calc(max(12px, env(safe-area-inset-right)) + 96px); }
 html.photo #score, html.photo #sub, html.photo #radio, html.photo #hint, html.photo #fin, html.photo .hudbtn, html.photo #crashbtn, html.photo #radiobtn, html.photo .hudchip, html.photo #demo, html.photo #fps { visibility: hidden !important; }
 #photo { position: fixed; inset: 0; z-index: 18; pointer-events: none; display: none; font-family: Focal, system-ui, sans-serif; color: #fff; }
 #photo.on { display: block; }
