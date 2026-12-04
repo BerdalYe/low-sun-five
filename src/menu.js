@@ -130,7 +130,7 @@ export class Menu {
               ${row('Vibration', tog('haptics'), 'Phone buzz and controller rumble on impacts')}
             </section>
             <section><h3>Keys</h3><dl class="mn-keys">
-              <dt>Arrows / WASD</dt><dd>Drive</dd><dt>Space</dt><dd>Brake (hold when stopped to reverse)</dd><dt>C</dt><dd>Crash mode</dd><dt>N</dt><dd>Near Miss mode</dd>
+              <dt>Arrows / WASD</dt><dd>Drive</dd><dt>↓ / S</dt><dd>Brake (hold when stopped to reverse)</dd><dt>Space</dt><dd>Handbrake: steer and pull it to slide the car round</dd><dt>Enter</dt><dd>Reset the car after a crash</dd><dt>C</dt><dd>Crash mode</dd><dt>N</dt><dd>Near Miss mode</dd>
               <dt>P</dt><dd>Photo mode</dd><dt>R</dt><dd>Next radio track</dd><dt>T</dt><dd>Next radio station</dd><dt>M</dt><dd>Mute</dd><dt>L</dt><dd>Top 100</dd><dt>Esc</dt><dd>This menu</dd>
             </dl></section>
           </div>
@@ -148,7 +148,7 @@ export class Menu {
             </section>
           </div>
         </div>
-        <footer><button data-act="reset" class="mn-reset">Reset</button><button class="gx-go" data-act="close">Resume</button></footer>
+        <footer><button data-act="reset" class="mn-reset">Reset</button><button class="gx-go" data-act="close">Resume</button><small class="mn-copy">© 2026 Berdal Productions</small></footer>
       </div>`;
     document.body.appendChild(root);
 
@@ -317,6 +317,8 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu footer button:hover { background: rgba(255,255,255,.15); }
 #menu .gx-go, #menu .mn-go { background: #ffff00 !important; color: #111; }
 #menu footer .gx-go { flex: 2; }
+#menu footer { flex-wrap: wrap; }
+#menu .mn-copy { flex-basis: 100%; margin-top: 2px; text-align: center; font-size: 11px; letter-spacing: .08em; opacity: .45; }
 #menu .mn-daily { background: linear-gradient(135deg, rgba(255,190,90,.16), rgba(255,255,0,.04) 60%, transparent); }
 #menu .mn-dh { display: flex; justify-content: space-between; align-items: baseline; }
 #menu .mn-streak { font-size: 13px; font-weight: 600; }

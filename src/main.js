@@ -4,7 +4,7 @@ import { STRIP_VS, ROAD_FS, RIGHT_FS, LEFT_FS, OCEAN_VS, OCEAN_FS, SKY_VS, SKY_F
 import { BOX_VS, BOX_FS, PALM_VS, PALM_FS, PEOPLE_VS, PEOPLE_FS, CARD_VS, CARD_FS, BIRD_VS, BIRD_FS } from './sh_objects.js';
 import { CAR_VS, CAR_FS } from './sh_car.js';
 import { FS_VS, DOWN_FS, UP_FS, COMPOSITE_FS, FINAL_FS } from './sh_post.js';
-import { World, CAR_PAINTS, mulberry32, JCT } from './world.js';
+import { World, CAR_PAINTS, mulberry32, JCT, ORIGINE } from './world.js';
 import { boxMesh, cubeMesh, palmMesh } from './meshes.js';
 import { Sound } from './audio.js';
 // >>> MAILLAGE
@@ -55,7 +55,7 @@ const ldrFmt = { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE };
 
 // --- monde et textures de données ---
 const world = new World();
-world.p.s = num('s0', 40);
+world.p.s = ORIGINE + num('s0', 40);      // DEUX SENS : loin du début, pour pouvoir rouler dans les deux sens
 world.p.d = num('d0', 1.95);
 world.cruise = num('cruise', 21);
 world.p.v = world.cruise;
@@ -80,9 +80,10 @@ score.onEvent = (e) => { if (e) sound.say(e, e !== 'choc_leger'); };
 // >>> POINTS fin de partie : on repart de zéro ailleurs sur la carte (le fondu au noir cache le saut) ; classement avec L ou en touchant le score
 score.onFin = () => {
   const k = 1 + Math.floor(Math.random() * 14), ou = [-640, -330, 130, 470][Math.floor(Math.random() * 4)];
-  world.p.s = k * JCT + ou; world.p.d = Math.random() < 0.5 ? 1.95 : 5.45;
+  world.p.s = ORIGINE + k * JCT + ou; world.p.d = Math.random() < 0.5 ? 1.95 : 5.45;
+  world.p.yaw = 0; world.p.derive2 = 0; world.p.rLacet = 0; world.sensVue = 1;      // DEUX SENS : une nouvelle partie repart vers la fin du boulevard
   if (crash.pb) { crash.pb.s = world.p.s; crash.pb.d = world.p.d; }
-  cam.d = world.p.d;
+  cam.d = world.p.d; cam.heading = world.road.at(world.p.s, {}).th;
 };
 {
   const sb = document.getElementById('score'), tb = document.getElementById('top');
@@ -283,7 +284,8 @@ function resize() {
 }
 
 // --- commandes ---
-const input = { steer: 0, gas: 0, brake: 0 };
+const input = { steer: 0, gas: 0, brake: 0, hand: 0 };
+crash.entree = input;      // ÉCHAPPEMENT : la fumée suit l'accélérateur
 const keys = new Set();
 const pointers = new Map();
 const tilt = { on: false, raw: 0, asked: false, off: Q.get('tilt') === '0' };
@@ -327,6 +329,7 @@ addEventListener('keydown', e => {
   if (e.key === 'm' || e.key === 'M') sound.setMuted(!sound.muted);
   if (e.key === 'r' || e.key === 'R') sound.radioSuivant();
   if ((e.key === 't' || e.key === 'T') && !e.repeat) stationSuivante();      // RADIO
+  if (e.key === 'Enter' && !e.repeat && typeof resetVoiture === 'function' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'INPUT') resetVoiture();      // REMISE
   // >>> MODES N : Near Miss ; P : mode photo
   if ((e.key === 'n' || e.key === 'N') && !e.repeat && typeof setMode === 'function') setMode(mode === 'nearmiss' ? 'cruise' : 'nearmiss');
   if ((e.key === 'p' || e.key === 'P') && !e.repeat && typeof photo !== 'undefined') photo.toggle(true);
@@ -339,14 +342,14 @@ addEventListener('blur', () => { keys.clear(); pointers.clear(); });
 // >>> MANETTE Gamepad API (mapping standard) + stand fal (iframe de fal-booth-world)
 const FRAMED = window.parent !== window;
 if (FRAMED) document.documentElement.classList.add('framed');
-const pad = { on: false, steer: 0, gas: 0, brake: 0, prev: [], sw: false, hintSet: false };
+const pad = { on: false, steer: 0, gas: 0, brake: 0, hand: 0, prev: [], sw: false, hintSet: false };
 let boothHidden = false;
-const PAD_HINT = 'LS steer · RT gas · LT brake · X radio · Y top 100 · L2+R2 switch screen';
+const PAD_HINT = 'LS steer · RT gas · LT brake · A handbrake · X radio · Y top 100 · L2+R2 switch screen';
 function pollPad() {
   const list = navigator.getGamepads ? navigator.getGamepads() : [];
   let g = null;
   for (const x of list || []) if (x && x.connected !== false) { g = x; break; }
-  if (!g) { pad.on = false; pad.steer = pad.gas = pad.brake = 0; return; }
+  if (!g) { pad.on = false; pad.steer = pad.gas = pad.brake = pad.hand = 0; return; }
   const b = (i) => (g.buttons[i] ? (typeof g.buttons[i] === 'object' ? g.buttons[i].value || (g.buttons[i].pressed ? 1 : 0) : g.buttons[i]) : 0);
   const pr = (i) => !!(g.buttons[i] && (g.buttons[i].pressed || b(i) > 0.5));
   const lt = b(6), rt = b(7);
@@ -354,21 +357,23 @@ function pollPad() {
   if (sw && !pad.sw && FRAMED) window.parent.postMessage({ type: 'booth:switch' }, '*');
   const was = pad.sw; pad.sw = sw;
   const edge = (i) => { const now = pr(i), w = !!pad.prev[i]; pad.prev[i] = now; return now && !w; };
-  const eA = edge(0), eX = edge(2), eY = edge(3), eStart = edge(9), any = g.buttons.some((_, i) => pr(i) || b(i) > 0.2) || g.axes.some(a => Math.abs(a || 0) > 0.3);
+  const eA = edge(0), eB = edge(1), eX = edge(2), eY = edge(3), eStart = edge(9), any = g.buttons.some((_, i) => pr(i) || b(i) > 0.2) || g.axes.some(a => Math.abs(a || 0) > 0.3);
   if (!pad.on) { pad.on = true; if (!pad.hintSet && hint) { pad.hintSet = true; hint.textContent = PAD_HINT; if (Q.get('hud') !== '0' && !CAP) hint.classList.add('on'); } }
-  if (boothHidden) { pad.steer = pad.gas = pad.brake = 0; return; }
-  if (sw || was) { pad.steer = pad.gas = pad.brake = 0; return; }     // changement d'écran : ni gaz ni frein
+  if (boothHidden) { pad.steer = pad.gas = pad.brake = pad.hand = 0; return; }
+  if (sw || was) { pad.steer = pad.gas = pad.brake = pad.hand = 0; return; }     // changement d'écran : ni gaz ni frein
   if (any) gesture();
   if (eStart) newRace();      // Start / Menu : nouvelle course, à tout moment
   if (eX) { sound.start(); sound.radioSuivant(); }
   if (eY) score.classement();
+  if (eB && typeof resetVoiture === 'function') resetVoiture();      // REMISE : B remet la voiture sur la route après un accident
   let ax = g.axes[0] || 0;
   ax = Math.abs(ax) < 0.15 ? 0 : Math.sign(ax) * (Math.abs(ax) - 0.15) / 0.85;
   if (pr(14)) ax -= 1;
   if (pr(15)) ax += 1;
   pad.steer = Math.max(-1, Math.min(1, ax));
   pad.gas = rt > 0.05 ? rt : 0;
-  pad.brake = Math.max(lt > 0.05 ? lt : 0, pr(0) ? 1 : 0);
+  pad.brake = lt > 0.05 ? lt : 0;
+  pad.hand = pr(0) || pr(5) ? 1 : 0;      // FREIN À MAIN : A ou RB
   void eA;
 }
 addEventListener('message', (e) => {
@@ -386,7 +391,7 @@ const DEMO_DRIVE = 14, DEMO_RUSH = 20, DEMO_AFTER = FRAMED ? Infinity : 10,     
       DEMO_IDLE = 5;
 const demo = { on: false, t: 0, phase: 'drive', hitT: 0, idle: 1e9, cleared: false };
 const demoBox = document.createElement('div');
-demoBox.id = 'demo'; demoBox.innerHTML = '<b>DEMO</b> · press any button to drive';
+demoBox.id = 'demo'; demoBox.innerHTML = '<b>DEMO</b> · press any button to drive<small>© 2026 Berdal Productions</small>';
 if (Q.get('hud') !== '0' && !CAP) document.body.appendChild(demoBox);
 function demoStart() {
   if (!DEMO_OK || demo.on) return;
@@ -413,7 +418,7 @@ function newRace() {
   demoScoreReset(); score.demo = demo.on;
   const f = document.getElementById('fin'); if (f) f.classList.remove('on');
   if (score.onFin) score.onFin(0, 0);
-  const p = world.p; p.v = world.cruise; p.yaw = 0; p.steer = 0; p.roll = 0; p.pitch = 0; p.brake = 0;
+  const p = world.p; p.v = world.cruise; p.yaw = 0; p.derive2 = 0; p.rLacet = 0; p.steer = 0; p.roll = 0; p.pitch = 0; p.brake = 0;
   if (crash.pb) { crash.pb.vs = p.v; crash.pb.vd = 0; }
 }
 function demoInput() { demo.idle = 0; demoStop(); }
@@ -457,8 +462,8 @@ const bot = { lane: 1.95, t: 1, speed: num('speed', 0) };
 function readInput(dt) {
   const p = world.p;
   if (window.__tilt !== undefined) { tilt.on = true; tilt.raw = window.__tilt; userActive = true; }
-  if (window.__input) { input.steer = window.__input.steer || 0; input.gas = window.__input.gas || 0; input.brake = window.__input.brake || 0; input.rev = window.__input.rev !== false; return; }
-  input.rev = false;      // RECUL : seul un joueur passe la marche arrière (jamais le pilote automatique ni la démo)
+  if (window.__input) { input.steer = window.__input.steer || 0; input.gas = window.__input.gas || 0; input.brake = window.__input.brake || 0; input.hand = window.__input.hand || 0; input.rev = window.__input.rev !== false; return; }
+  input.rev = false; input.hand = 0;      // RECUL : seul un joueur passe la marche arrière (jamais le pilote automatique ni la démo)
   if (demo.on && demoDrive()) return;      // DÉMO
   if (BOT || !userActive || demo.on) {
     bot.t -= dt;
@@ -496,14 +501,18 @@ function readInput(dt) {
     st += Math.max(-1, Math.min(1, (first.x - first.x0) / Math.max(60, canvas.clientWidth * 0.13)));
   }
   input.steer = Math.max(-1, Math.min(1, st));
-  const kb = keys.has('ArrowDown') || keys.has('s') || keys.has(' ');
+  const kb = keys.has('ArrowDown') || keys.has('s');
   const kg = keys.has('ArrowUp') || keys.has('w') || keys.has('z');
   input.brake = (kb || pointers.size >= 2) ? 1 : 0;
+  // FREIN À MAIN : Espace ; au toucher, deux doigts posés en braquant fort et en roulant (le geste d'avant, qui faisait déjà le virage au frein à main)
+  input.hand = keys.has(' ') ? 1 : 0;
+  if (pointers.size >= 2 && Math.abs(input.steer) > 0.5 && p.v > 5) { input.hand = 1; input.brake = 0; }
   input.gas = (!input.brake && (kg || pointers.size === 1)) ? 1 : 0;
   // >>> MANETTE
   if (pad.on) {
     input.steer = Math.max(-1, Math.min(1, input.steer + pad.steer));
     input.brake = Math.max(input.brake, pad.brake);
+    input.hand = Math.max(input.hand, pad.hand);
     input.gas = input.brake ? 0 : Math.max(input.gas, pad.gas);
   }
   // <<< MANETTE
@@ -1017,6 +1026,7 @@ function tick(dt) {
   // <<< SONS
   if (hintTimer > 0) { hintTimer -= dt; if (hintTimer <= 0) hint.classList.remove('on'); }
   majCompteur();      // BOÎTE
+  majRemise();       // REMISE
   render();
 }
 
@@ -1127,7 +1137,7 @@ function startRun(cfg, finir) {
   world.trng = mulberry32(j.graine); world.xrng = mulberry32((j.graine ^ 0x9e3779b9) >>> 0);
   world.traffic.length = 0; world.cross.length = 0; world.tFeu = 0;
   const p = world.p;
-  p.s = j.depart.k * JCT + j.depart.ou; p.d = j.depart.voie; p.v = world.cruise; p.yaw = 0; p.steer = 0; p.roll = 0; p.pitch = 0; p.brake = 0; p.acc = 0;
+  p.s = ORIGINE + j.depart.k * JCT + j.depart.ou; p.d = j.depart.voie; p.v = world.cruise; p.yaw = 0; p.derive2 = 0; p.rLacet = 0; p.steer = 0; p.roll = 0; p.pitch = 0; p.brake = 0; p.acc = 0;
   if (crash.pb) { crash.pb.s = p.s; crash.pb.d = p.d; crash.pb.vs = p.v; crash.pb.vd = 0; }
   cam.d = p.d; cam.heading = world.road.at(p.s, tA).th;
   score.remettre(); score.daily = true;
@@ -1152,7 +1162,7 @@ function quitDaily() { daily.quitter(); score.daily = null; score.remettre(); da
 const fantome = {
   actif: false, best: null, rec: [], t: 0, cle: '', devant: undefined, passe: false,
   debut(j) {
-    this.cle = 'lowsun.ghost.' + j.cle; this.rec = []; this.t = 0; this.actif = true; this.passe = false; this.devant = undefined;
+    this.cle = 'lowsun.ghost2.' + j.cle;      // ghost2 : positions depuis le nouveau départ (ORIGINE) this.rec = []; this.t = 0; this.actif = true; this.passe = false; this.devant = undefined;
     try { this.best = JSON.parse(localStorage.getItem(this.cle) || 'null'); } catch { this.best = null; }
   },
   frame(dt) {
@@ -1176,7 +1186,7 @@ const fantome = {
     if (!(pts > 0) || (this.best && this.best.pts >= pts)) return;
     try {
       localStorage.setItem(this.cle, JSON.stringify({ pts: Math.round(pts), r: this.rec }));
-      for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('lowsun.ghost.') && k !== this.cle) localStorage.removeItem(k); }      // un seul fantôme gardé : celui du jour
+      for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('lowsun.ghost') && k !== this.cle) localStorage.removeItem(k); }      // un seul fantôme gardé : celui du jour
     } catch { /* rien */ }
   },
 };
@@ -1252,6 +1262,31 @@ tuto.onEtape = (e, ligne) => { if (e.crash && mode !== 'crash') setMode('crash')
 party.run = (cfg, fin) => startRun(cfg, (pts, P) => fin(pts, P));
 party.finSoiree = () => { daily.quitter(); score.daily = null; setMode(modeLibre); };
 // <<< DÉFIS
+
+// >>> REMISE après un accident (ou coincé), un bouton remet la voiture sur la route tout de suite (fondu de 0,3 s),
+// au lieu d'attendre qu'elle s'arrête : utile surtout pendant le défi du jour, où le chrono tourne. Entrée, toucher, ou B à la manette.
+const remiseBtn = HUD ? document.createElement('button') : null;
+if (remiseBtn) {
+  remiseBtn.id = 'resetbtn'; remiseBtn.innerHTML = '<span>↺</span> Reset car <kbd>' + (isTouch ? 'tap' : 'Enter') + '</kbd>';
+  remiseBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); resetVoiture(); });
+  document.body.appendChild(remiseBtn);
+}
+let tCoince = 0, tAccident = 0;      // en temps réel (le ralenti du crash ne doit pas retarder le bouton)
+function peutRemettre() { return crash.on && !crash.fadePhase && !demo.on && ((crash.playerDyn && tAccident > 0.4) || tCoince > 1.2); }
+function resetVoiture() {
+  if (!peutRemettre() || (typeof enPause === 'function' && enPause())) return;
+  crash.slowHold = 0; crash.ts = 1; crash.fadePhase = 1;      // le module de crash fait le fondu et remet la voiture (dans le sens où l'on roulait)
+}
+function majRemise() {
+  const p = world.p;
+  tAccident = crash.playerDyn ? tAccident + 1 / 60 : 0;
+  // coincé : presque à l'arrêt contre un mur, sur le flanc, ou enlisé, sans en sortir
+  tCoince = crash.on && !crash.playerDyn && Math.abs(p.v) < 1.2 && (casse.coince > 0.3 || casse.enlise > 0.5 || (casse.tBloc < 0.3)) ? tCoince + 1 / 60 : Math.max(0, tCoince - 1 / 30);
+  if (!remiseBtn) return;
+  const on = peutRemettre();
+  if (remiseBtn.classList.contains('on') !== on) remiseBtn.classList.toggle('on', on);
+}
+// <<< REMISE
 
 // >>> BOÎTE compteur en bas à droite : vitesse, rapport (R en marche arrière), régime
 const compteur = HUD ? document.createElement('div') : null;

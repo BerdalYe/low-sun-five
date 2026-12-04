@@ -340,7 +340,7 @@ export class Sound {
     const k = Math.min(1, v / 72);
     if (this.vent) { this.vent.g.gain.setTargetAtTime(Math.pow(k, 1.5) * 0.46, t, 0.2); this.vent.s.playbackRate.setTargetAtTime((0.75 + 0.5 * k) * q, t, 0.2); }
     if (this.amb) this.amb.g.gain.setTargetAtTime(0.40 * (1 - 0.62 * k), t, 0.5);
-    const glisse = Math.max(clamp((p.scrape || 0) * 0.07, 0, 0.3), brake > 0.5 && v > 12 ? 0.32 * Math.min(1, v / 30) : 0, this.skid || 0);
+    const glisse = Math.max(clamp((p.scrape || 0) * 0.07, 0, 0.3), brake > 0.5 && v > 12 ? 0.32 * Math.min(1, v / 30) : 0, this.skid || 0, (p.glisse || 0) * 0.55);      // CONDUITE : les pneus crissent en glissade
     if (this.criss) { this.criss.g.gain.setTargetAtTime(glisse, t, 0.06); this.criss.s.playbackRate.setTargetAtTime((0.9 + 0.25 * k) * q, t, 0.1); }
     if (this.racle) { this.racle.g.gain.setTargetAtTime(clamp(this.grind || 0, 0, 1) * 0.8, t, 0.06); this.racle.s.playbackRate.setTargetAtTime(q, t, 0.1); }
     if (this.vap) this.vap.g.gain.setTargetAtTime(clamp(this.steam || 0, 0, 1) * 0.5, t, 0.3);
@@ -352,7 +352,7 @@ export class Sound {
       const ds = c.s - p.s, d0 = c._ds;
       c._ds = ds;
       if (d0 === undefined || (d0 > 0) === (ds > 0) || Math.abs(ds) > 12 || c.body) continue;
-      const dd = c.d - p.d, dv = Math.abs(p.v * Math.cos(p.yaw) - c.cur * c.dir);      // DEUX SENS
+      const dd = c.d - p.d, dv = Math.abs(p.v * Math.cos(p.yaw - (p.derive2 || 0)) - c.cur * c.dir);      // DEUX SENS
       if (Math.abs(dd) > 6 || dv < 9) continue;
       this.play(this.un('passage', 2), { gain: clamp(dv / 70, 0.15, 0.8) * clamp(1.4 - Math.abs(dd) / 5, 0.3, 1), rate: clamp(0.8 + dv / 90, 0.8, 1.5), pan: clamp(dd / 3, -1, 1) });
       if (Math.abs(dd) < 2.35 && dv > 16) frole = true;

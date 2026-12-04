@@ -47,6 +47,8 @@ export const CAR_PAINTS = [
 // --- tracé ---
 // >>> CARREFOUR tous les 960 m, la rue de la ville traverse le boulevard et continue sur une jetée carrossable ; une grande courbe y mène
 export const JCT = 960;
+// DEUX SENS : on démarre à ~100 km du tout début du boulevard (104 carrefours), pour pouvoir rouler vers le début presque sans fin
+export const ORIGINE = 104 * JCT;
 const FEU_VERT = { bd: 2, tr: 0 };
 export function jctDist(s) { const j = Math.round(s / JCT); return j < 1 ? 1e9 : Math.abs(s - j * JCT); }
 // <<< CARREFOUR
@@ -1198,17 +1200,24 @@ export class World {
     const base = Math.abs(p.yaw) > Math.PI / 2 ? (p.yaw > 0 ? Math.PI : -Math.PI) : 0, sens = base ? -1 : 1;
     p.sens = sens;
     // le monde se charge dans le sens où l'on regarde, avec un peu d'hystérésis pour ne pas tout rebâtir à chaque hésitation
-    const cy0 = Math.cos(p.yaw);
-    if ((this.sensVue || 1) > 0 && cy0 < -0.2) this.sensVue = -1; else if ((this.sensVue || 1) < 0 && cy0 > 0.2) this.sensVue = 1;
     // <<< DEUX SENS
-    // >>> CRASH voiture en perdition : c'est le module crash qui la déplace
+    // >>> CRASH voiture en perdition : c'est le module crash qui la déplace (son cap n'a plus de sens : on garde le sens de marche d'avant)
     if (this.crash && this.crash.playerDyn) { this.stepTraffic(dt); this.stepCross(dt); this.stepRagdolls(dt); return; }
     // <<< CRASH
+    const cy0 = Math.cos(p.yaw);      // DEUX SENS : sens où l'on regarde, avec hystérésis
+    if ((this.sensVue || 1) > 0 && cy0 < -0.2) this.sensVue = -1; else if ((this.sensVue || 1) < 0 && cy0 > 0.2) this.sensVue = 1;
     const cruise = this.cruise || 21, VREC = 9;
     let acc;
     // >>> RECUL à l'arrêt, frein tenu un instant : marche arrière (jusqu'à 32 km/h) ; en marche arrière, l'accélérateur freine
     if (input.rev && input.brake > 0 && p.v <= 0.3) this.tArret = (this.tArret || 0) + dt; else this.tArret = 0;
     const recule = p.v < -0.05 || this.tArret > 0.35;
+    // >>> DEMI-TOUR cap par rapport au sens de marche ; « glisse » : frein à main tiré en roulant (voir CONDUITE) ;
+    // « demiTour » : un demi-tour est en cours (au pas, très de biais, ou en glisse) et le reste tant que la voiture n'est pas redressée
+    const relD = Math.atan2(Math.sin(p.yaw - base), Math.cos(p.yaw - base));
+    const glisse = !recule && input.hand > 0 && p.v > 2.5;
+    if (Math.abs(p.v) < 6 || (Math.abs(relD) > 0.8 && Math.abs(p.v) < 12) || glisse) this.demiTour = true;
+    else if (Math.abs(relD) < 0.25 || Math.abs(p.v) > 16) this.demiTour = false;
+    // <<< DEMI-TOUR
     // >>> BOÎTE cinq rapports, couple selon le régime, coupure pendant le passage du rapport, résistance de l'air
     const B = BOITE, av = Math.abs(p.v), drag = 0.15 + 0.00038 * av * av;
     if (p.shiftT > 0) p.shiftT = Math.max(0, p.shiftT - dt);
@@ -1217,8 +1226,11 @@ export class World {
     else {
       if (g < 1) g = 1;
       if (!p.shiftT) {
-        if (g < B.vTop.length && regime(av, g) > B.monte) { g++; p.shiftT = B.tMonte; p.passage = (p.passage || 0) + 1; }
-        else if (g > 1 && regime(av, g) < B.descend) { g--; p.shiftT = B.tDescend; p.passage = (p.passage || 0) + 1; }
+        // BOÎTE automatique selon la pédale : en croisière on passe tôt (moteur calme), à fond on monte haut dans les tours,
+        // et un grand coup d'accélérateur à bas régime fait rétrograder (kickdown)
+        const charge = input.brake > 0 ? 0 : input.gas, monte = charge > 0.6 ? B.monte : charge > 0.05 ? 4600 : 3100, descend = charge > 0.6 ? B.descend : 1500;
+        if (g < B.vTop.length && regime(av, g) > monte && regime(av, g + 1) > 1300) { g++; p.shiftT = B.tMonte; p.passage = (p.passage || 0) + 1; }
+        else if (g > 1 && (regime(av, g) < descend || (charge > 0.8 && regime(av, g) < 3400 && regime(av, g - 1) < 6000))) { g--; p.shiftT = B.tDescend; p.passage = (p.passage || 0) + 1; }
       }
     }
     p.gear = g;
@@ -1234,7 +1246,12 @@ export class World {
     // <<< RECUL
     else if (input.brake > 0) acc = -14 * input.brake - drag;
     else if (input.gas > 0) acc = pousse * input.gas - drag;
-    else acc = Math.min(clamp((cruise - p.v) * 0.55, -3.5, 3.0), pousse * 0.7 - drag) - (cruise > p.v ? 0 : 0);      // régulateur, limité par le moteur
+    else if (input.hand > 0) acc = -drag;      // frein à main sans gaz : le régulateur ne relance pas la voiture (le freinage est dans CONDUITE)
+    else {
+      acc = Math.min(clamp((cruise - p.v) * 0.55, -3.5, 3.0), pousse * 0.7 - drag);      // régulateur, limité par le moteur
+      // DEMI-TOUR : volant tenu au pas ou voiture bien de biais : le régulateur vise une allure de manœuvre (~14 km/h), pas la vitesse de croisière
+      if (Math.abs(relD) > 0.35 || (Math.abs(p.steer) > 0.6 && p.v < 9)) acc = clamp((4 - p.v) * 0.8, -2.5, pousse * 0.5);
+    }
     const v0 = p.v;
     p.v = recule ? Math.min(0, Math.max(-VREC, p.v + acc * dt)) : Math.max(0, p.v + acc * dt);
     if (recule && p.v > -0.05 && input.brake <= 0) p.v = 0;      // fin de la marche arrière : vraiment à l'arrêt
@@ -1260,7 +1277,7 @@ export class World {
     }
     if (bloqueG > bloqueD) { bloqueG = Math.min(bloqueG, dR); bloqueD = Math.max(bloqueD, dR); }
     // DEUX SENS : au pas (moins de 22 km/h), ou en plein demi-tour (de biais à plus de 45°), on a toute la largeur de la chaussée, moins les places de parking
-    { const relD = Math.atan2(Math.sin(p.yaw - base), Math.cos(p.yaw - base)); if (Math.abs(p.v) < 6 || (Math.abs(relD) > 0.8 && Math.abs(p.v) < 9)) { bloqueG = sens > 0 ? -4.6 : -6.5; bloqueD = sens > 0 ? 6.5 : 4.6; } }
+    if (this.demiTour) { bloqueG = sens > 0 ? -4.6 : -6.5; bloqueD = sens > 0 ? 6.5 : 4.6; }
     // >>> CRASH en mode crash, plus d'assistance : on peut percuter, et franchir la ligne jaune
     if (this.crash && this.crash.on) { p.v = vLibre; bloqueG = -6.5; bloqueD = 6.5; suit = false; sLimite = 1e12; }
     // <<< CRASH
@@ -1273,42 +1290,55 @@ export class World {
     p.acc += (acc - p.acc) * (1 - Math.exp(-dt * 6));
     const ralentit = p.v > 0 && (p.v - v0) / dt < -3.0;
     p.brake += (((input.brake > 0 && !recule) || (recule && input.gas > 0) || ralentit ? 1 : 0) - p.brake) * (1 - Math.exp(-dt * 14));
-    p.steer += (input.steer - p.steer) * (1 - Math.exp(-dt * 7));
-    // >>> AGILITÉ en mode crash, la voiture change de file bien plus vite (Lovis se sentait « bloqué dans certaines lignes »)
-    const vif = this.crash && this.crash.on;
-    const latMax = vif ? Math.min(9.0, 1.6 + p.v * 0.22) : Math.min(5.2, 1.2 + p.v * 0.16);
-    // <<< AGILITÉ
+    p.steer += (input.steer - p.steer) * (1 - Math.exp(-dt * 8));
+    // >>> CONDUITE une seule physique à toutes les vitesses (plus de « changement de file » qui redresse la voiture tout seul) :
+    //  - les roues donnent la rotation (empattement 2,6 m, braquage jusqu'à 33°), et l'angle des roues baisse avec la vitesse pour que
+    //    l'accélération latérale ne dépasse pas l'adhérence (≈1,1 g) : à 30 km/h on tourne court, à 150 on prend une vraie courbe ;
+    //  - la voiture peut glisser : « derive » est l'angle entre le cap (où pointe le capot) et la trajectoire (où elle va). D'habitude
+    //    l'adhérence le ramène presque à zéro ; au frein à main l'arrière décroche, la voiture pivote sur elle-même et glisse de biais ;
+    //  - une aide au maintien de cap, douce, ramène la voiture dans l'axe du boulevard quand on lâche le volant presque droit.
+    const vif = this.crash && this.crash.on, L = 2.6, avB = Math.abs(p.v), marge = 1.4, yaw0 = p.yaw;
+    const surSable = libre && this.casse.surf && !this.casse.air;
+    const grip = (vif ? 12.5 : 11) * (surSable ? 0.6 : 1);
+    const dMax = Math.min(0.58, Math.atan(L * grip / Math.max(avB * avB, 0.01)));
+    let derive = p.derive2 || 0;
+    if (!Number.isFinite(derive)) derive = 0;
     let rel = p.yaw - base;
-    const yawMax = Math.asin(Math.min(0.30, latMax / Math.max(Math.abs(p.v), 3)));
-    let yawT = p.steer * yawMax * clamp(p.v / 3, -1, 1);      // RECUL : en marche arrière, le volant tourne l'autre sens
-    // >>> CASSE volant tenu hors de la chaussée (ou à un carrefour) : la voiture braque bien plus, pour aller vers la mer ou s'engager sur une jetée
-    if (libre) yawT = this.casse.lacet(yawT, yawMax, dt, rel);
-    // <<< CASSE
-    const marge = 1.4;
-    if (yawT > 0) yawT *= clamp((hiR - dR) / marge, 0, 1);
-    if (yawT < 0) yawT *= clamp((dR - loR) / marge, 0, 1);
-    const yaw0 = p.yaw;
-    const relHaut = rel + (yawT - rel) * (1 - Math.exp(-dt * (vif ? 5.6 : 3.4)));
-    // >>> BRAQUAGE à basse vitesse, la voiture tourne comme une vraie : elle pivote selon la vitesse et l'angle des roues
-    // (empattement 2,6 m, roues jusqu'à 32°) et garde son cap quand on lâche le volant ; elle peut faire demi-tour (DEUX SENS).
-    // De 15 à 32 km/h, on passe en douceur au modèle de toujours (changement de file, la voiture se redresse seule).
-    const wB = smooth(4, 9, Math.abs(p.v));
-    if (wB >= 1) rel = relHaut;
-    else {
-      const dsRoute = p.v * Math.cos(p.yaw) / Math.max(0.5, 1 - a.k * p.d);
-      let relBas = rel + (p.v * Math.tan(0.56 * p.steer) / 2.6 - a.k * dsRoute * sens) * dt;      // en marche arrière, la rotation s'inverse d'elle-même
-      if (relBas > 0) relBas *= clamp((hiR - dR) / marge, 0, 1);                                 // contre une limite (file, assistance) : on se remet droit
-      if (relBas < 0) relBas *= clamp((dR - loR) / marge, 0, 1);
-      rel = relBas + (relHaut - relBas) * wB;
-    }
-    // <<< BRAQUAGE
+    // rotation voulue : celle des roues (en marche arrière elle s'inverse d'elle-même), puis l'arrière qui se recale sur la trajectoire
+    let rCible = p.v * Math.tan(dMax * p.steer) / L;
+    if (glisse) {
+      // frein à main : l'arrière ne tient plus, la voiture pivote d'autant plus vite qu'on braque (jusqu'à ~140°/s), et garde son élan
+      rCible = rCible * 0.6 + p.steer * 2.5 * smooth(1.5, 7, avB);
+    } else rCible -= derive * (2.2 + 0.08 * avB) * Math.min(1, avB / 4);
+    // aide au cap : volant presque lâché, voiture presque dans l'axe, en roulant : elle se remet droite (moins en mode crash)
+    if (!glisse && Math.abs(p.steer) < 0.12 && avB > 7 && Math.abs(rel) < 0.35) rCible -= rel * (vif ? 0.5 : 1.3);
+    const r0 = p.rLacet || 0;
+    p.rLacet = r0 + (rCible - r0) * (1 - Math.exp(-dt * (glisse ? 4.5 : 9)));      // la caisse a de l'inertie : la rotation s'établit, puis se maintient
+    const dsRoute = p.v * Math.cos(p.yaw - derive) / Math.max(0.5, 1 - a.k * p.d);
+    rel += (p.rLacet - a.k * dsRoute * sens) * dt;
+    // la trajectoire suit le cap autant que l'adhérence le permet : beaucoup sur l'asphalte, peu au frein à main ou sur le sable
+    const aTraj = glisse ? 4.5 : grip * 1.3, raideur = 7 + 30 / (1 + avB);
+    const wTraj = clamp(derive * raideur, -aTraj / Math.max(avB, 0.5), aTraj / Math.max(avB, 0.5));
+    derive = clamp(derive + (p.rLacet - wTraj) * dt, -1.3, 1.3);
+    if (avB < 0.4) derive *= 1 - Math.min(1, dt * 8);      // à l'arrêt, plus de glissade
+    // contre une limite (file, assistance) : on se remet droit en douceur ; en demi-tour, le bord arrête seulement l'écart
+    const relT = rel - derive;
+    const fB = relT > 0 ? clamp((hiR - dR) / marge, 0, 1) : relT < 0 ? clamp((dR - loR) / marge, 0, 1) : 1;
+    if (!this.demiTour && !glisse && fB < 1) { const k = 1 - (1 - fB) * Math.min(1, dt * 6); rel *= k; derive *= k; p.rLacet *= k; }
+    // la glissade coûte de la vitesse (les pneus frottent de biais) ; le frein à main freine l'arrière
+    { const perte = (Math.abs(Math.sin(derive)) * (glisse ? 9 : 6) + (input.hand > 0 && !recule ? 4.5 : 0)) * dt;
+      p.v = p.v > 0 ? Math.max(0, p.v - perte) : Math.min(0, p.v + perte); }
+    p.derive2 = derive;
+    p.glisse = clamp(Math.abs(derive) * 2.4 - 0.08, 0, 1) * Math.min(1, avB / 6);      // pour le crissement, la fumée et les traces de pneus
+    // <<< CONDUITE
     p.yaw = Math.atan2(Math.sin(base + rel), Math.cos(base + rel));
     const yr = Math.atan2(Math.sin(p.yaw - yaw0), Math.cos(p.yaw - yaw0)) / dt;
-    p.d = clamp(p.d + p.v * Math.sin(p.yaw) * dt, Math.min(lo, p.d), Math.max(hi, p.d));
+    const cap = p.yaw - derive;      // la trajectoire
+    p.d = clamp(p.d + p.v * Math.sin(cap) * dt, Math.min(lo, p.d), Math.max(hi, p.d));
     // >>> CARREFOUR dans la grande courbe, la voiture tire vers l'extérieur : il faut la tenir
     { const kx = Math.sign(a.k) * Math.max(0, Math.abs(a.k) - 0.0031); p.derive = clamp(-p.v * p.v * kx * 0.40, -4.2, 4.2); p.d = clamp(p.d + p.derive * dt, Math.min(lo, p.d), Math.max(hi, p.d)); }
     // <<< CARREFOUR
-    p.s += p.v * Math.cos(p.yaw) * dt / Math.max(0.5, 1 - a.k * p.d);
+    p.s += p.v * Math.cos(cap) * dt / Math.max(0.5, 1 - a.k * p.d);
     if (p.s * sens > sLimite && p.s * sens - sLimite < 3.0) { p.s = sens * Math.max(sLimite, p.s * sens - p.v * dt); p.v = Math.min(p.v, vLimite); }
     if (p.s < 30) { p.s = 30; if (Math.cos(p.yaw) * p.v < 0) p.v = 0; }      // DEUX SENS : le tout début du boulevard
     p.scrape = 0;

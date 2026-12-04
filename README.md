@@ -32,14 +32,15 @@ Along the way you'll get:
 |---|---|---|---|
 | Drive | ↑ / W | One finger down | RT |
 | Steer | ← → / A D | Tilt the phone, or swipe | Left stick |
-| Brake (hold when stopped to reverse) | ↓ / S / Space | Two fingers down | LT |
+| Brake (hold when stopped to reverse) | ↓ / S | Two fingers down | LT |
+| Handbrake (steer to slide round) | Space | Two fingers down while steering hard | A / RB |
 | Crash mode / Near Miss | C / N | Menu | — |
 | Photo mode | P | Camera button | — |
 | Radio: next track / next station | R / T | Tap / hold the radio button | X |
 | Top 100 | L | Tap the score | Y |
 | Menu, settings, replays | Esc | ☰ button | — |
 
-You can turn around and drive back toward the start of the boulevard: slow down, steer hard, and the car does a U-turn.
+You can turn around and drive back toward the start of the boulevard: steer hard at low speed for a U-turn, or pull the handbrake and slide it round.
 
 ## How it's made
 
@@ -95,3 +96,7 @@ Pushing to `main` deploys automatically to Cloudflare. [DEPLOY.md](DEPLOY.md) co
 ## Murphy
 
 Murphy has recorded voice lines, plus many more written lines that show as subtitles until they're recorded. [MURPHY.md](MURPHY.md) lists every one of those with the file name to record it under.
+
+---
+
+© 2026 Berdal Productions. All rights reserved.

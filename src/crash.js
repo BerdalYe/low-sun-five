@@ -11,13 +11,13 @@ const RALENTI = 6.5;                             // à partir de là : ralenti e
 const KF = 1.0e6, KR = 0.8e6, KSIDE = 1.6e6;     // raideur des zones de froissement (N/m)
 // >>> EFFETS davantage de sortes de particules (voir sh_fx.js) : un quatrième attribut par instance, trois champs de plus, davantage de débris
 const MAXP = 3200, PSTR = 16, MAXSK = 1700, MAXD = 250, DSTR = 16;
-const PF = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'max', 'size', 'r', 'g', 'b', 'a', 'rot', 'vrot', 'aux', 'kind', 'hits', 'gy', 'typ', 'heat', 'seed'];
+const PF = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'life', 'max', 'size', 'r', 'g', 'b', 'a', 'rot', 'vrot', 'aux', 'kind', 'hits', 'gy', 'typ', 'heat', 'seed', 'ech'];
 // groupe de dessin de chaque sorte de particule : 0 opaques (verre, écailles, gouttes), 1 lueurs, 2 ondes au sol, 3 fumées et flammes, 4 étincelles et éclairs
 const GRP = [4, 0, 0, 3, 3, 0, 4, 2, 1];
 const FUM_MAX = [60, 85, 110, 150];              // bouffées permises selon la priorité : pneus et poussière, vapeur, fumée noire, boule de feu
 const FLAMMES_MAX = 120;                         // flammes à la fois
 const COUV_MAX = 3.4;                            // recouvrement de la fumée toléré, en écrans pleins : au-delà les bouffées s'éclaircissent
-const P_BOUM = 0.30, P_FEU = 0.52;              // sort d'un accident, tiré à son début : en dessous de P_BOUM il peut finir en explosion, en dessous de P_FEU en simple incendie
+const P_BOUM = 0.45, P_FEU = 0.66;              // (un peu plus d'explosions qu'à l'origine : 0,30 et 0,52)              // sort d'un accident, tiré à son début : en dessous de P_BOUM il peut finir en explosion, en dessous de P_FEU en simple incendie
 const ORANGE = [1.0, 0.30, 0.03], ROUGE = [0.80, 0.035, 0.02], CHROME = [0.55, 0.56, 0.58], NOIR = [0.035, 0.035, 0.04], APPRET = [0.40, 0.40, 0.38];
 // <<< EFFETS
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -83,6 +83,7 @@ export class Crash {
     this._m9 = new Float32Array(9);
     const P = this.P = { n: 0 };
     for (const k of ['x', 'z']) P[k] = new Float64Array(MAXP);
+    P.ech = new Uint8Array(MAXP);      // 1 : fumée d'échappement (pleine dès sa naissance, pour sortir du tuyau sans trou)
     for (const k of ['y', 'vx', 'vy', 'vz', 'life', 'max', 'size', 'r', 'g', 'b', 'a', 'rot', 'vrot', 'aux']) P[k] = new Float32Array(MAXP);
     P.kind = new Uint8Array(MAXP); P.hits = new Uint8Array(MAXP); P.gy = new Float32Array(MAXP);
     // >>> EFFETS sorte fine, chaleur et graine de chaque particule ; éclairs et lueurs des feux ; ce qu'un accident peut encore donner en feux
@@ -229,7 +230,7 @@ export class Crash {
     this.accVu = this.playerDyn;
     // <<< CARAMBOLAGE
     if (!this.playerDyn) {
-      pb.s = p.s; pb.d = p.d; pb.y = HC; pb.vs = p.v * Math.cos(p.yaw); pb.vd = p.v * Math.sin(p.yaw); pb.vy = 0;
+      pb.s = p.s; pb.d = p.d; pb.y = HC; pb.vs = p.v * Math.cos(p.yaw - (p.derive2 || 0)); pb.vd = p.v * Math.sin(p.yaw - (p.derive2 || 0)); pb.vy = 0;      // CONDUITE : la trajectoire, pas le cap (en glissade)
       pb.sleep = false; pb.wheel = p.wheel; pb.air = false;
       setUpright(pb, p.yaw);
     }
@@ -283,7 +284,7 @@ export class Crash {
     // <<< CARAMBOLAGE
     for (const b of this.bodies) if (b.ref) { b.ref.s = b.s; b.ref.d = b.d; b.ref.cur = Math.hypot(b.vs, b.vd); b.ref.wheel = b.wheel; }
     if (this.playerDyn) {
-      p.s = pb.s; p.d = pb.d; p.v = Math.hypot(pb.vs, pb.vd); p.yaw = 0; p.steer = 0; p.acc = 0; p.brake = 1; p.roll = 0; p.pitch = 0;
+      p.s = pb.s; p.d = pb.d; p.v = Math.hypot(pb.vs, pb.vd); p.yaw = 0; p.derive2 = 0; p.rLacet = 0; p.steer = 0; p.acc = 0; p.brake = 1; p.roll = 0; p.pitch = 0;
       this.tDyn += dt;
     }
     if (!(Number.isFinite(pb.s) && Number.isFinite(pb.d) && Number.isFinite(pb.y) && Number.isFinite(pb.q[0] + pb.w[0] + pb.w[1] + pb.w[2]))) { this.stats.invalide++; this.replace(); }
@@ -1215,6 +1216,86 @@ export class Crash {
     this.shakeReq = Math.max(this.shakeReq, clamp(vin * 0.012, 0.02, 0.12)); this.noise('choc', clamp(vin / 16, 0.12, 0.5));
   }
 
+  // >>> ÉCHAPPEMENT fumée des deux sorties d'échappement de la voiture du joueur : un filet au ralenti et en croisière, des bouffées grises
+  // à pleine charge (plus épaisses au démarrage et haut dans les tours), un nuage à chaque passage de rapport, et au lever de pied
+  // à haut régime un claquement : une bouffée noire qui rougeoie un instant. Priorité la plus basse : elle cède la place aux fumées de crash.
+  echappement(dt) {
+    const w = this.world, p = w.p, pb = this.pb, ent = this.entree || {};
+    if (this.playerDyn || !Number.isFinite(p.s) || this.fadePhase) { this.eEch = 0; return; }
+    const gas = ent.brake > 0 ? 0 : (ent.gas || 0), rpm = p.rpm || 900, av = Math.abs(p.v), kRpm = clamp((rpm - 900) / 6100, 0, 1);
+    // débit : des paires de bouffées par seconde (une par sortie), assez pour que les bouffées se chevauchent en un filet continu
+    let debit = 5 + gas * (8 + 10 * kRpm) + (gas > 0.5 && av < 12 ? 3 : 0);
+    // en roulant, la fumée reste en arrière à ~20 % de la vitesse : assez de bouffées pour qu'il n'y ait jamais plus de 25 cm entre deux
+    debit = Math.max(debit, av * 0.2 / 0.25 * (0.45 + 0.55 * gas));
+    // à l'arrêt ou au pas, la fumée ne part pas : elle reste à 4 m de la caméra, alors des bouffées plus petites, plus claires, moins nombreuses
+    const lent = 1 - clamp(av / 12, 0, 1), plafond = av < 6 ? 24 : 58, vite = clamp(av / 30, 0, 1);
+    if (p.passage !== this.passageEch) { if (this.passageEch !== undefined && gas > 0.4) this.boufEch = 0.16; this.passageEch = p.passage; }
+    if (this.boufEch > 0) { this.boufEch -= dt; debit += 22; }
+    const claque = (this.gasEch || 0) > 0.6 && gas < 0.2 && rpm > 4500 && this.tReal - (this.tClaque || -9) > 1.2;
+    this.gasEch = gas;
+    this.eEch = (this.eEch || 0) + dt * debit;
+    if (this.eEch < 1 && !claque) return;
+    // la voiture telle que la conduite la place (en croisière, le module de crash ne la suit pas) : position, cap, vitesse, hauteur du sol
+    // les sorties du modèle (car/coupe.glb, maillage rear_exhausts) : 0,50 m de part et d'autre, 0,27 m du sol, bout à 2,38 m derrière le centre
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), lz = -2.40, hy = (w.casse ? w.casse.y : -1e9) + 0.27;
+    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
+    this.gNow = this.gAt(p.s, p.d);
+    const pot = (lx) => {      // une sortie d'échappement (repère de la voiture → monde) et la vitesse du jet, vers l'arrière
+      const a = this.toWorld(p.s + cy * lz - sy * lx, p.d + sy * lz + cy * lx, this._b);
+      // la fumée garde une bonne part de la vitesse de la voiture : elle reste un moment derrière le pare-chocs, là où la caméra la voit
+      const j = this.velWorld(a.th, -cy * 1.4, -sy * 1.4, this._v);
+      return { x: a.x, y: Math.max(this.gNow + 0.27, hy), z: a.z, vx: vcx * 0.8 + j.vx, vz: vcz * 0.8 + j.vz };
+    };
+    const sorties = [pot(-0.50), pot(0.50)];
+    const depart = gas > 0.5 && av < 12 ? 1 : 0, k = 0.3 + 0.7 * gas;
+    while (this.eEch >= 1) {
+      this.eEch -= 1;
+      const u = this.eEch / debit;      // l'âge exact de cette paire : elle est née quand le compteur a passé l'entier
+      if (this.nSmoke >= plafond - 1) { this.eEch = 0; break; }      // une cinquantaine de bouffées au plus : la fumée des pneus garde sa place
+      // les deux sorties à la fois ; chaque paire est placée là où elle serait si elle était née à son instant exact, en arrière sur le chemin
+      // de la voiture : le filet ne fait pas de paquets, même à grande vitesse. Petites et légères une à une, elles s'additionnent.
+      for (const e of sorties) {
+        const g = 0.62 + this.fr() * 0.14 - depart * 0.10;
+        const i = this.fum(0, 0, e.x + (e.vx - vcx) * u, e.y + (this.fr() - 0.5) * 0.02, e.z + (e.vz - vcz) * u,
+          e.vx + (this.fr() - 0.5) * 1.5, 0.25 + this.fr() * 0.55 + gas * 0.3, e.vz + (this.fr() - 0.5) * 1.5,
+          (0.7 + this.fr() * 0.6 + gas * 0.5) * (1 - 0.35 * vite), 0.05 + this.fr() * 0.04 + depart * 0.03, g * 0.97, g, g * 1.04,
+          (0.10 + 0.16 * k + depart * 0.05) * (0.6 + 0.6 * this.fr()) * (1 - 0.35 * lent), (0.75 + 0.9 * gas + depart * 0.3 + this.fr() * 0.5) * (1 - 0.5 * lent));
+        if (i >= 0) this.P.ech[i] = 1;
+      }
+    }
+    if (claque) {
+      this.tClaque = this.tReal;
+      for (const lx of [-0.50, 0.50]) {
+        const e = pot(lx);
+        this.fum(3, 1, e.x, e.y, e.z, e.vx * 1.4, 0.4 + this.fr() * 0.3, e.vz * 1.4, 0.7 + this.fr() * 0.3, 0.09, 0.06, 0.055, 0.05, 0.55, 1.1, 1.4);
+      }
+    }
+  }
+  // <<< ÉCHAPPEMENT
+  // >>> CONDUITE la voiture du joueur glisse (frein à main, dérapage) : les roues arrière laissent des traces noires et une fumée de gomme
+  gomme(dt) {
+    const w = this.world, p = w.p, gl = p.glisse || 0;
+    if (this.playerDyn || this.fadePhase || !Number.isFinite(p.s) || gl < 0.12 || (w.casse && w.casse.air)) { this.gPrev = null; return; }
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cap = p.yaw - (p.derive2 || 0);
+    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * Math.cos(cap), p.v * Math.sin(cap), this._v), vcx = vc.vx, vcz = vc.vz;
+    this.gNow = this.gAt(p.s, p.d);
+    const prev = this.gPrev || (this.gPrev = [null, null]);
+    this.eGom = (this.eGom || 0) + dt * 26 * gl;
+    const fume = this.eGom >= 1; if (fume) this.eGom -= Math.floor(this.eGom);
+    [-0.8, 0.8].forEach((lx, i) => {
+      const a = this.toWorld(p.s - cy * 1.38 - sy * lx, p.d - sy * 1.38 + cy * lx, this._b), q = prev[i];
+      if (q && Math.hypot(a.x - q[0], a.z - q[1]) < 3) {
+        if (Math.hypot(a.x - q[0], a.z - q[1]) > 0.25) { this.addSkid(q[0], q[1], a.x, a.z, 0.21, Math.min(0.6, 0.18 + gl * 0.45), 0); prev[i] = [a.x, a.z]; }
+      } else prev[i] = [a.x, a.z];
+      if (fume) {
+        const g = 0.74 + this.fr() * 0.12;
+        this.fum(0, 0, a.x, this.gNow + 0.25, a.z, vcx * 0.3 + (this.fr() - 0.5) * 1.2, 0.4 + this.fr() * 0.5, vcz * 0.3 + (this.fr() - 0.5) * 1.2,
+          1.0 + this.fr() * 0.9, 0.22 + this.fr() * 0.14, g, g, g * 1.02, 0.16 + 0.16 * gl, 1.3 + this.fr() * 0.6);
+      }
+    });
+  }
+  // <<< CONDUITE
+
   // ---------- particules, pièces et traces ----------
   emit(kind, x, y, z, vx, vy, vz, life, size, r, g, b, a = 1, rot = 0, vrot = 0, aux = 1) {
     const P = this.P;
@@ -1239,7 +1320,7 @@ export class Crash {
     const i = P.n++;
     P.kind[i] = kind; P.typ[i] = typ; P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz;
     P.life[i] = life; P.max[i] = life; P.size[i] = size; P.r[i] = r; P.g[i] = g; P.b[i] = b; P.a[i] = a; P.rot[i] = rot; P.vrot[i] = vrot; P.aux[i] = aux; P.hits[i] = 0; P.gy[i] = this.gNow;
-    P.heat[i] = heat; P.seed[i] = this.fr();
+    P.heat[i] = heat; P.seed[i] = this.fr(); P.ech[i] = 0;
     if (kind !== 4 && kind !== 6 && y < this.gNow + 0.02) P.y[i] = this.gNow + 0.02;
     return i;
   }
@@ -1678,7 +1759,7 @@ export class Crash {
     this.fS = (this.fS ^ Math.imul(Math.floor(this.pb.s * 3.7) | 0, 0x9E3779B1)) | 0; this.fr();
     const u = this.fr(), v = this.fr();
     if (this.boum) { this.feuLeft = this.boum === '0' ? 0 : 3; this.boumLeft = this.boum === '1' ? 3 : 0; }
-    else { this.boumLeft = u < P_BOUM ? 1 : 0; this.feuLeft = u < P_BOUM ? 2 : u < P_FEU ? (v < 0.3 ? 2 : 1) : 0; }
+    else { this.boumLeft = u < P_BOUM ? (v < 0.3 ? 2 : 1) : 0; this.feuLeft = u < P_BOUM ? (v < 0.3 ? 3 : 2) : u < P_FEU ? (v < 0.3 ? 2 : 1) : 0; }      // un gros carambolage peut en donner deux
   }
   eteint(b) { b.feuT = 0; b.feu = 0; b.feuDur = 0; b.meche = 0; b.explose = false; b.boumFin = false; b.suie = 0; b.colT = 0; b.vuBoum = false; b.nGic = 0; b.enj = 0; }
   // La voiture X vient d'encaisser un choc (violence sev, à l'abscisse lz de son repère). Moteur enfoncé ou réservoir écrasé : elle peut prendre feu,
@@ -1690,20 +1771,20 @@ export class Crash {
     if (this.playerDyn && !this.accOuvert) this.debutAccident();      // (le premier choc de l'accident : son sort se tire maintenant)
     if (this.boum === '0' || Math.abs(X.s - pb.s) > 90 || X.explose) return;
     if (X.feuDur > 0 || X.feuT > 0) {
-      if (X !== pb && X.meche === 0 && sev > 11 && this.boumLeft > 0) { X.meche = 0.10 + this.fr() * 0.25; this.boumLeft--; }
+      if (X !== pb && X.meche === 0 && sev > 9.5 && this.boumLeft > 0) { X.meche = 0.10 + this.fr() * 0.25; this.boumLeft--; }
       return;
     }
-    const avant = dm.front > (X === pb ? 0.42 : 0.38) && lz > 1.2, arriere = dm.rear > (X === pb ? 0.30 : 0.25) && lz < -1.2;
-    if (!(avant || arriere) || sev < (X === pb ? 13 : 12)) return;
+    const avant = dm.front > (X === pb ? 0.42 : 0.33) && lz > 1.2, arriere = dm.rear > (X === pb ? 0.30 : 0.22) && lz < -1.2;
+    if (!(avant || arriere) || sev < (X === pb ? 13 : 10.5)) return;
     if (this.feuLeft <= 0) return;
     this.feuLeft--;
     X.feuZ = avant ? 1 : -1;
     X.feuT = 0.35 + this.fr() * 1.0;
     X.smoke = Math.max(X.smoke, 8);
-    if (this.boumLeft > 0 && sev > (X === pb ? 15 : 13)) {
+    if (this.boumLeft > 0 && sev > (X === pb ? 15 : 11.5)) {
       // (la voiture du joueur : une fois sur quatre ou cinq seulement, et à la toute fin — sinon elle brûle sans plus, et l'explosion reste à prendre)
       if (X !== pb) { this.boumLeft--; X.meche = 1.3 + this.fr() * 2.2; }      // (la mèche ne brûle qu'une fois le feu pris)
-      else if (this.boum === '1' || this.fr() < 0.22) { this.boumLeft--; X.boumFin = true; }
+      else if (this.boum === '1' || this.fr() < 0.32) { this.boumLeft--; X.boumFin = true; }
     }
   }
   // Par image : les feux prennent, brûlent, noircissent la tôle, s'éteignent ; les mèches se consument ; les éclairs passent.
@@ -1966,7 +2047,8 @@ export class Crash {
     const cpx = cam ? cam.pos[0] + ox : 0, cpy = cam ? cam.pos[1] : 0, cpz = cam ? cam.pos[2] + oz : 0, fx = cam ? cam.f[0] : 0, fy = cam ? cam.f[1] : 0, fz = cam ? cam.f[2] : 1;
     const tanA = cam ? 4 * cam.tanX * cam.tanY : 1;
     // >>> CAMÉRAS pendant un plan de crash la fumée est plus légère, et s'efface de plus loin devant l'objectif : on voit la tôle à travers
-    let fumA = this.cam.on ? 0.66 : 1, fum0 = this.cam.on ? 2.0 : 1.2, fum1 = this.cam.on ? 7.5 : 5.5;
+    // (en conduite, la caméra suit à 6,5 m : la fumée d'échappement, juste derrière le pare-chocs, doit rester pleine)
+    let fumA = this.cam.on ? 0.66 : 1, fum0 = this.cam.on ? 2.0 : 0.9, fum1 = this.cam.on ? 7.5 : 3.4;
     // <<< CAMÉRAS
     // (en plan serré, la fumée qui est à la hauteur du sujet ou derrière lui reste pleine : seule celle qui passe devant l'objectif s'efface)
     let sx = 0, sy = 0, sz = 0, suj = false;                  // le sujet du plan, repère du monde
@@ -2005,7 +2087,7 @@ export class Crash {
       const k = P.kind[i], lf = P.life[i] / P.max[i];
       B[o] = P.x[i] - ox; B[o + 1] = P.y[i]; B[o + 2] = P.z[i] - oz; B[o + 3] = P.size[i];
       B[o + 4] = P.r[i]; B[o + 5] = P.g[i]; B[o + 6] = P.b[i];
-      B[o + 7] = k === 3 ? P.a[i] * Math.min(1, lf * 2.2) * Math.min(1, (1 - lf) * (P.typ[i] === 3 && P.heat[i] < 0.5 ? 4.5 : 9) + 0.15) * kq : k === 0 ? Math.min(1, lf * 3) : k === 6 ? P.a[i] * lf : k === 7 ? P.a[i] * lf * lf * Math.min(1, (1 - lf) * 8) : P.a[i];
+      B[o + 7] = k === 3 ? P.a[i] * Math.min(1, lf * 2.2) * (P.ech[i] ? 1 : Math.min(1, (1 - lf) * (P.typ[i] === 3 && P.heat[i] < 0.5 ? 4.5 : 9) + 0.15)) * kq : k === 0 ? Math.min(1, lf * 3) : k === 6 ? P.a[i] * lf : k === 7 ? P.a[i] * lf * lf * Math.min(1, (1 - lf) * 8) : P.a[i];
       if (k === 0 || k === 5) { const f = k === 0 ? (P.typ[i] === 3 ? 0.012 : stk) : 0.010; B[o + 8] = P.vx[i] * f; B[o + 9] = P.vy[i] * f; B[o + 10] = P.vz[i] * f; }
       else if (k === 4) { const h = 0.70 + 0.55 * (1 - lf); B[o + 8] = P.r[i] * h; B[o + 9] = P.g[i] * h; B[o + 10] = P.b[i] * h; }
       else { B[o + 8] = P.rot[i]; B[o + 9] = P.hits[i] > 200 ? Math.min(1, P.life[i]) : 1; B[o + 10] = 0; }
@@ -2148,6 +2230,8 @@ export class Crash {
     for (const b of this.bodies) fumee(b);
     fumee(pb);
     this.steamLvl = steam;
+    this.echappement(dtReal);
+    this.gomme(dtReal);      // ÉCHAPPEMENT
     // >>> EFFETS incendies, mèches, explosions, lueurs
     this.feux(dt);
     // <<< EFFETS
@@ -2173,7 +2257,7 @@ export class Crash {
     this.calm = droit ? this.calm + dt : 0;
     if (droit && this.calm > 0.35 && this.tDyn > 0.5 && this.slowHold <= 0) {
       this.playerDyn = false; this.redresse = false; pb.free = false; this.stats.reprises++;
-      p.s = pb.s; p.d = clamp(pb.d, -6.5, 6.5); p.yaw = enrouler(pb.yaw);      // BRAQUAGE, DEUX SENS : on repart dans le sens où la voiture s'est arrêtée ; la direction la redresse p.v = Math.max(0, vf); p.brake = 0;
+      p.s = pb.s; p.d = clamp(pb.d, -6.5, 6.5); p.yaw = enrouler(pb.yaw); p.derive2 = 0; p.rLacet = 0;      // BRAQUAGE, DEUX SENS : on repart dans le sens où la voiture s'est arrêtée ; la direction la redresse p.v = Math.max(0, vf); p.brake = 0;
       return;
     }
     const arret = pb.sleep || (Math.hypot(pb.vs, pb.vd) < 0.8 && wm < 0.4 && !pb.air);
@@ -2281,18 +2365,21 @@ export class Crash {
   replace() {
     const w = this.world, p = w.p, pb = this.pb;
     let s = Number.isFinite(pb.s) ? pb.s : p.s, d = 1.95;
-    if (!Number.isFinite(s)) s = 40;
+    if (!Number.isFinite(s)) s = Number.isFinite(p.s) ? p.s : 40;
+    // DEUX SENS : on repart dans le sens où l'on roulait (vers le début du boulevard : côté ville, cap retourné)
+    const vers = (w.sensVue || 1) < 0 ? -1 : 1, voies = vers > 0 ? [5.45, 1.95] : [-1.95, -3.8];
+    d = voies[1];
     let ok = false;
     for (let t = 0; t < 14 && !ok; t++) {
-      for (const dd of [Math.abs(pb.d - 5.45) < Math.abs(pb.d - 1.95) ? 5.45 : 1.95, 1.95, 5.45]) {
-        if (this.laneFree2(s, dd, 9) && this.laneFree2(s + 17, dd, 9)) { d = dd; ok = true; break; }
+      for (const dd of [Math.abs(pb.d - voies[0]) < Math.abs(pb.d - voies[1]) ? voies[0] : voies[1], voies[1], voies[0]]) {
+        if (this.laneFree2(s, dd, 9) && this.laneFree2(s + 17 * vers, dd, 9)) { d = dd; ok = true; break; }
       }
-      if (!ok) s += 10;
+      if (!ok) s += 10 * vers;
     }
     this.playerDyn = false; this.stats.remises++;
-    p.s = s; p.d = d; p.yaw = 0; p.v = 9; p.steer = 0; p.roll = 0; p.pitch = 0; p.brake = 0; p.acc = 0;
-    Object.assign(pb, { s, d, y: HC, vs: 9, vd: 0, vy: 0, sleep: false, still: 0, air: false, wasAir: false, vyMin: 0, smoke: 0, crF: 0, crR: 0, dig: 0, free: false, flipped: false, dm: mkDamage() });
-    setUpright(pb, 0);
+    p.s = s; p.d = d; p.yaw = vers > 0 ? 0 : Math.PI; p.derive2 = 0; p.rLacet = 0; p.v = 9; p.steer = 0; p.roll = 0; p.pitch = 0; p.brake = 0; p.acc = 0;
+    Object.assign(pb, { s, d, y: HC, vs: 9 * vers, vd: 0, vy: 0, sleep: false, still: 0, air: false, wasAir: false, vyMin: 0, smoke: 0, crF: 0, crR: 0, dig: 0, free: false, flipped: false, dm: mkDamage() });
+    setUpright(pb, p.yaw);
     pb.wPrev.fill(NaN); pb.lkX = NaN; pb.wOff.fill(0); pb.hors = false;
     // >>> EFFETS
     this.eteint(pb);

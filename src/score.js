@@ -59,7 +59,7 @@ export class Score {
       const ds = t.s - p.s, d0 = t._nm;
       t._nm = ds;
       if (!actif || t.body || d0 === undefined || (d0 > 0) === (ds > 0) || Math.abs(ds) > 10) continue;
-      const vS = p.v * Math.cos(p.yaw), gap = Math.abs(t.d - p.d) - 1.88, dv = Math.abs(vS - t.cur * t.dir);      // DEUX SENS : vitesses le long du boulevard
+      const vS = p.v * Math.cos(p.yaw - (p.derive2 || 0)), gap = Math.abs(t.d - p.d) - 1.88, dv = Math.abs(vS - t.cur * t.dir);      // DEUX SENS : vitesses le long du boulevard
       if (gap > NM_ECART || p.v < 14 || dv < 8) continue;
       this.frole(Math.max(0, gap), dv, t.dir * Math.sign(vS || 1) < 0, p.v);
     }

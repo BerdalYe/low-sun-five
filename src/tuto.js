@@ -18,7 +18,7 @@ export class Tuto {
     return [
       { titre: 'Speed up', txt: T ? 'Hold one finger on the screen to accelerate.' : 'Hold ↑ (or W) to accelerate.', ok: (g) => g.p.v > 25 },
       { titre: 'Change lanes', txt: T ? 'Tilt your phone, or swipe left and right, to steer.' : 'Steer with ← → (or A and D). Change lanes twice.', ok: (g) => g.voies >= 2 },
-      { titre: 'Brake', txt: T ? 'Put two fingers down to brake. Keep them down when stopped to reverse.' : 'Brake with ↓ or Space. Hold it when stopped to reverse.', ok: (g) => g.freine },
+      { titre: 'Brake', txt: T ? 'Put two fingers down to brake. Keep them down when stopped to reverse.' : 'Brake with ↓ or S. Hold it when stopped to reverse. Space is the handbrake.', ok: (g) => g.freine },
       { titre: 'Crash into a car', txt: 'Crash mode is on. Drive into any car.', ok: (g) => g.choc, crash: true },
       { titre: 'Score', txt: 'Chain more cars into one crash for a bigger multiplier. Points bank when things calm down.', ok: (g) => g.encaisse || this.t > 9 },
       { titre: 'The menu', txt: T ? 'Tap ☰ at the top for Near Miss, the daily challenge, replays, photo mode and settings.' : 'Press Esc (or ☰ at the top) for Near Miss, the daily challenge, replays, photo mode and settings.', ok: (g) => g.menu || this.t > 10 },
