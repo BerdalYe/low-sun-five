@@ -32,6 +32,7 @@ import { Dares } from './dares.js';
 import { Heat, PAINT_POLICE, PAINT_POLICE2 } from './heat.js';
 import { Tuto } from './tuto.js';
 import { Party } from './party.js';
+import { Occupants } from './occupants.js';
 import { DJ, TUTO } from './murphy.js';
 // <<< GRAPHISMES
 
@@ -337,14 +338,24 @@ addEventListener('keydown', e => {
   gesture();
 });
 addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+// >>> RÉTRO regarder derrière soi : B au clavier, LB à la manette, le bouton œil (à tenir) sur écran tactile ; pas pendant un plan de crash
+let retroTouche = false;
+const retroBtn = document.createElement('button');
+retroBtn.id = 'lookbtn'; retroBtn.setAttribute('aria-label', 'Look behind (hold)');
+retroBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M5 20l-2.5-2.5L5 15"/></svg>';
+retroBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); retroTouche = true; retroBtn.setPointerCapture(e.pointerId); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) retroBtn.addEventListener(ev, () => { retroTouche = false; });
+if (isTouch && Q.get('hud') !== '0' && !Q.has('cap')) document.body.appendChild(retroBtn);      // au clavier et à la manette, la touche suffit
+function regardArriere() { return (keys.has('b') || retroTouche || pad.lb) && !(crash.playerDyn && cfg.crashCam) && !crash.fadePhase; }
+// <<< RÉTRO
 addEventListener('blur', () => { keys.clear(); pointers.clear(); });
 
 // >>> MANETTE Gamepad API (mapping standard) + stand fal (iframe de fal-booth-world)
 const FRAMED = window.parent !== window;
 if (FRAMED) document.documentElement.classList.add('framed');
-const pad = { on: false, steer: 0, gas: 0, brake: 0, hand: 0, prev: [], sw: false, hintSet: false };
+const pad = { on: false, lb: false, steer: 0, gas: 0, brake: 0, hand: 0, prev: [], sw: false, hintSet: false };
 let boothHidden = false;
-const PAD_HINT = 'LS steer · RT gas · LT brake · A handbrake · X radio · Y top 100 · L2+R2 switch screen';
+const PAD_HINT = 'LS steer · RT gas · LT brake · A handbrake · LB look back · X radio · Y top 100 · L2+R2 switch screen';
 function pollPad() {
   const list = navigator.getGamepads ? navigator.getGamepads() : [];
   let g = null;
@@ -374,6 +385,7 @@ function pollPad() {
   pad.gas = rt > 0.05 ? rt : 0;
   pad.brake = lt > 0.05 ? lt : 0;
   pad.hand = pr(0) || pr(5) ? 1 : 0;      // FREIN À MAIN : A ou RB
+  pad.lb = pr(4);      // RÉTRO : LB tenu, on regarde derrière
   void eA;
 }
 addEventListener('message', (e) => {
@@ -548,6 +560,12 @@ function updateCamera(dt) {
     pos = [cx - Math.sin(h) * R, H, cz - Math.cos(h) * R];
     f = v3.norm([cx - pos[0], 0.7 - H, cz - pos[2]]);
   }
+  // >>> RÉTRO tenir B (manette : LB, écran : le bouton œil) : la caméra passe devant la voiture et regarde derrière
+  if (regardArriere() && ORBIT === null && !photo.on) {
+    pos = [bx + fx * 5.0, height * 0.86, bz + fz * 5.0];
+    f = [-fx * Math.cos(pitch * 0.7), -Math.sin(pitch * 0.7), -fz * Math.cos(pitch * 0.7)];
+  }
+  // <<< RÉTRO
   /* >>> CASSE la caméra suit la hauteur du sol (trottoir, plage) */ pos[1] += casse.camY; /* <<< CASSE */
   // >>> CRASH caméra de crash pendant le ralenti
   { const cc = cfg.crashCam ? crash.camera(pos, f) : null; if (cc) { pos = cc.pos; f = cc.f; } }      // RÉGLAGES : caméra de crash
@@ -587,6 +605,7 @@ const heroMesh = new CarMesh(gl);
 if (Q.get('mesh') !== '0') heroMesh.load(Q.get('glb') || 'car/coupe.glb').then(() => { window.__mesh = heroMesh.tris; }).catch(e => console.warn(String(e)));
 // >>> PIETONS passants en volume près de la caméra ; sans leurs fichiers (ou avec ?pietons=0), les silhouettes plates restent partout
 const pietons = new Pietons3d(gl);
+const occupants = new Occupants({ world, crash });      // OCCUPANTS
 let pietonsCharges = false;      // GRAPHISMES : chargés seulement quand on les veut
 const chargerPietons = () => { if (pietonsCharges || !cfg.s.peds) return; pietonsCharges = true; pietons.load().catch(e => console.warn(String(e))); };
 chargerPietons();
@@ -790,12 +809,12 @@ function gatherCars() {
   const autres = [];
   // DÉTAIL : un tirage par voiture (tir), pour que deux berlines de la même couleur n'aient ni la même plaque ni la même sellerie
   const sv = world.sensVue || 1, vu = (s) => (s - p.s) * sv > -75 && (s - p.s) * sv < 1480;      // DEUX SENS
-  for (const c of world.traffic) if (vu(c.s)) autres.push({ s: c.s, d: c.d, dir: c.dir, wheel: c.wheel, v: c.cur, paint: c.paint, shape: c.shape, police: c.police, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
+  for (const c of world.traffic) if (vu(c.s)) autres.push({ s: c.s, d: c.d, dir: c.dir, wheel: c.wheel, v: c.cur, paint: c.paint, shape: c.shape, police: c.police, occ: c.occ3d, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
   for (const c of world.parkedNear(parked)) autres.push({ s: c.s, d: c.d, dir: -1, wheel: 0, v: 0, paint: c.paint, shape: c.shape });      // garées : pas de tirage, pour qu'elles ne changent pas de plaque en devenant des épaves
   // >>> CARREFOUR voitures qui traversent
   for (const c of world.cross) {
-    if (c.body) autres.push({ s: c.body.s, d: c.body.d, dir: 1, wheel: c.body.wheel, v: 0, paint: c.paint, shape: c.shape, body: c.body, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
-    else if (vu(c.s)) autres.push({ s: c.s, d: c.d, dir: 1, yaw: c.yaw, wheel: c.wheel, v: c.cur, paint: c.paint, shape: c.shape, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
+    if (c.body) autres.push({ s: c.body.s, d: c.body.d, dir: 1, wheel: c.body.wheel, v: 0, paint: c.paint, shape: c.shape, body: c.body, occ: c.occ3d, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
+    else if (vu(c.s)) autres.push({ s: c.s, d: c.d, dir: 1, yaw: c.yaw, wheel: c.wheel, v: c.cur, paint: c.paint, shape: c.shape, occ: c.occ3d, tir: c._tir || (c._tir = (++tirSuite * 0.6180339) % 1 + 0.001) });
   }
   // <<< CARREFOUR
   // >>> CRASH épaves : leur orientation, et les voitures garées qui ont été déplacées
@@ -815,7 +834,7 @@ function gatherCars() {
       arr[k + 12] = s2; arr[k + 13] = c.d; arr[k + 14] = 0; arr[k + 15] = 0;
     };
     if (i < cfg.s.cars) {
-      drawList.push({ s: c.s, d: c.d, heading: b.th + (c.dir < 0 ? Math.PI : 0) + (c.yaw || 0), yawRel: c.yaw || 0, roll: 0, pitch: 0, wheel: c.wheel, brake: 0, steer: 0, v: c.v, hero: 0, paint: col, paint2: c.police ? PAINT_POLICE2 : col, stripes: c.police ? 1 : 0, th: b.th, shape: [SHAPES[c.shape][0], SHAPES[c.shape][1], c.tir || 0] });
+      drawList.push({ s: c.s, d: c.d, heading: b.th + (c.dir < 0 ? Math.PI : 0) + (c.yaw || 0), yawRel: c.yaw || 0, roll: 0, pitch: 0, wheel: c.wheel, brake: 0, steer: 0, v: c.v, hero: 0, paint: col, paint2: c.police ? PAINT_POLICE2 : col, stripes: c.police ? 1 : 0, th: b.th, shape: [SHAPES[c.shape][0], SHAPES[c.shape][1], c.tir || 0], occ: c.occ });
       // >>> CRASH
       crash.decorate(drawList[drawList.length - 1], c, b);
       // <<< CRASH
@@ -877,6 +896,7 @@ function render() {
   renderEnv(h0.x + Math.cos(h0.th) * p.d - ox, h0.z - Math.sin(h0.th) * p.d - oz);
 
   // >>> PIETONS
+  occupants.frame(time, cam.pos, cfg.s.peds && pietons.pret);      // OCCUPANTS : les gens dans les voitures, posés avant d'être dessinés
   if (cfg.s.peds) pietons.update(world, time, cam.pos);      // GRAPHISMES
   // <<< PIETONS
   VIEW.vp = vp; VIEW.pos = cam.pos; VIEW.r = cam.r; VIEW.u = cam.u; VIEW.f = cam.f; VIEW.tanX = cam.tanX; VIEW.tanY = cam.tanY; VIEW.sunDisk = 1;
@@ -904,6 +924,7 @@ function render() {
     P.car.set('uCarRoad', c.s, c.d, c.th, c.wheel % (Math.PI * 2));
     P.car.set('uCarState', c.brake, c.steer, c.v, c.hero);
     P.car.set('uPaint', c.paint); P.car.set('uPaint2', c.paint2); P.car.set('uStripes', c.stripes); P.car.set('uShape', c.shape);
+    P.car.set('uOcc3d', c.occ && cfg.s.peds && pietons.pret ? 1 : 0);      // OCCUPANTS : les gens en volume remplacent ceux dessinés au rayon
     // >>> CRASH position des épaves et dégâts
     crash.carUniforms(P.car, c);
     // <<< CRASH

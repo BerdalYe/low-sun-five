@@ -14,7 +14,7 @@ const MAXI = 96;                   // passants en volume par personnage, au plus
 // et le maillage, parti de sa pose debout, suit ses os (quatre os par sommet au plus). Une ligne de matrices par passant, dans une texture.
 // Os : 0 bassin, 1 et 2 colonne, 3 poitrine, 4 cou, 5 tête, 6 bras G, 7 avant-bras G, 8 bras D, 9 avant-bras D,
 // 10 cuisse G, 11 tibia G, 12 pied G, 13 cuisse D, 14 tibia D, 15 pied D. Billes : voir world.js.
-const MAXR = 48, NOS = 16, NB = 14;
+const MAXR = 96, NOS = 16, NB = 14;      // (pantins, puis OCCUPANTS assis dans les voitures)
 const m3 = () => new Float64Array(9);
 // rotations : matrices 3×3 rangées par lignes
 function mul(A, B, o) {
@@ -236,6 +236,7 @@ uniform float uPoses;
 out vec3 vPos;
 out vec3 vN;
 out vec2 vUV;
+out float vTeinte;                       // OCCUPANTS : vu derrière une vitre teintée (voitures tracées au rayon)
 vec3 pose(int ligne){ return uLo + vec3(texelFetch(uVat, ivec2(gl_VertexID, ligne), 0).rgb) / 65535.0 * (uHi - uLo); }
 void main(){
   int n = int(uPoses);
@@ -265,6 +266,7 @@ void main(){
   vPos = wp;
   vN = rt * nr.x + vec3(0.0, nr.y, 0.0) + fw * nr.z;
   vUV = aUV;
+  vTeinte = iPar.y < -1.5 ? iPar.w : 0.0;
   gl_Position = uViewProj * vec4(wp, 1.0);
 }
 `;
@@ -273,6 +275,7 @@ const FS = HEAD + COMMON + `
 in vec3 vPos;
 in vec3 vN;
 in vec2 vUV;
+in float vTeinte;
 uniform sampler2D uTex;
 out vec4 o;
 void main(){
@@ -286,6 +289,7 @@ void main(){
   // lumière rasante de fin de journée : soleil chaud d'un côté, ciel de l'autre, un peu de rebond du sol
   vec3 col = alb * (SUN_E * ndl * 0.92 + ambient(n) * 1.05 + vec3(0.050, 0.038, 0.026) * max(-n.y, 0.0));
   col *= 0.72 + 0.28 * smoothstep(0.0, 0.35, vPos.y - 0.02);   // pieds un peu assombris près du sol
+  col *= 1.0 - 0.40 * vTeinte;                                  // OCCUPANTS : derrière le verre teinté
   o = enc(applyHaze(col, toF / dist, dist), 0.30);
 }
 `;
@@ -447,6 +451,14 @@ export class Pietons3d {
       B[k] = a.x + ct * O[1] - ox; B[k + 1] = O[2] + 0.04; B[k + 2] = a.z - st * O[1] - oz; B[k + 3] = O[7];
       B[k + 4] = ct * O[3] + st * O[4]; B[k + 5] = -st * O[3] + ct * O[4]; B[k + 6] = O[5]; B[k + 7] = O[6];
     }
+    this.nOmb = nR;
+    // OCCUPANTS les gens assis dans les voitures (occupants.js) : même squelette, pose recalculée à chaque image, pas d'ombre au sol
+    for (const r of world.assis || []) {
+      if (nR >= MAXR || !pose(r.perso, r.s, r.d, r.y, 0, r.h, -2, nR, r.teinte || 0)) continue;
+      poserOs(world, r, r.os || (r.os = new Float32Array(NOS * 12)));
+      this.osBuf.set(r.os, nR * NOS * 12);
+      nR++;
+    }
     this.nOs = nR;
     // <<< MANNEQUIN
     this.n = 0;
@@ -463,7 +475,7 @@ export class Pietons3d {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NOS * 3, this.nOs, gl.RGBA, gl.FLOAT, this.osBuf);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ibOmbre);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ombres, 0, this.nOs * 8);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ombres, 0, this.nOmb * 8);
     }
     // <<< MANNEQUIN
   }
@@ -517,11 +529,11 @@ export class Pietons3d {
     }
     gl.activeTexture(gl.TEXTURE0);
     // >>> MANNEQUIN les ombres des pantins, mêlées au sol déjà dessiné
-    if (this.nOs) {
+    if (this.nOmb) {
       setCommon(this.progOmbre);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false);
       gl.bindVertexArray(this.vaOmbre);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nOs);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nOmb);
       gl.disable(gl.BLEND); gl.depthMask(true);
     }
     // <<< MANNEQUIN

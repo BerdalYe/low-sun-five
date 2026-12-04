@@ -130,7 +130,7 @@ export class Menu {
               ${row('Vibration', tog('haptics'), 'Phone buzz and controller rumble on impacts')}
             </section>
             <section><h3>Keys</h3><dl class="mn-keys">
-              <dt>Arrows / WASD</dt><dd>Drive</dd><dt>↓ / S</dt><dd>Brake (hold when stopped to reverse)</dd><dt>Space</dt><dd>Handbrake: steer and pull it to slide the car round</dd><dt>Enter</dt><dd>Reset the car after a crash</dd><dt>C</dt><dd>Crash mode</dd><dt>N</dt><dd>Near Miss mode</dd>
+              <dt>Arrows / WASD</dt><dd>Drive</dd><dt>↓ / S</dt><dd>Brake (hold when stopped to reverse)</dd><dt>Space</dt><dd>Handbrake: steer and pull it to slide the car round</dd><dt>Enter</dt><dd>Reset the car after a crash</dd><dt>B (hold)</dt><dd>Look behind</dd><dt>C</dt><dd>Crash mode</dd><dt>N</dt><dd>Near Miss mode</dd>
               <dt>P</dt><dd>Photo mode</dd><dt>R</dt><dd>Next radio track</dd><dt>T</dt><dd>Next radio station</dd><dt>M</dt><dd>Mute</dd><dt>L</dt><dd>Top 100</dd><dt>Esc</dt><dd>This menu</dd>
             </dl></section>
           </div>

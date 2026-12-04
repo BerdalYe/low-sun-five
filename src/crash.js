@@ -248,10 +248,11 @@ export class Crash {
         }
       }
       // <<< CARAMBOLAGE
-      let ctr = laneD(c.lane);
+      let ctr = c.police ? c.d : laneD(c.lane);      // POLICE : heat.js la place lui-même (vers la file du joueur)
       const og = c.obsGap || 1e9;
       if (c.laneT > 0) c.laneT -= dt;
-      if (c.dir > 0) {
+      if (c.police) { /* POLICE : pas de déboîtement automatique */ }
+      else if (c.dir > 0) {
         // une fois déboîté on ne revient pas tout de suite : pas de va-et-vient entre les files
         if (!(c.laneT > 0) && ((og < 46 && c.cur > 2) || (c.blockT || 0) > 1.0)) {
           const other = c.lane === 0 ? 1 : 0;
@@ -474,7 +475,7 @@ export class Crash {
     if (b.y > this.stats.yMax) this.stats.yMax = b.y;
     const fwd = b.vs * Math.cos(b.yaw) + b.vd * Math.sin(b.yaw);
     b.wheel += fwd / 0.335 * dt * (1 - L[0]);
-    if (up0 > 0 && b.upY <= 0 && !b.flipped) { b.flipped = true; if (b === this.pb || Math.abs(b.s - this.pb.s) < 60) this.stats.tonneaux++; }
+    if (up0 > 0 && b.upY <= 0 && !b.flipped) { b.flipped = true; if (b === this.pb || b.parJoueur) this.stats.tonneaux++; }      // POINTS : notre voiture, ou une qu'on a lancée
     // réception au sol
     if (b.air) { b.wasAir = true; b.vyMin = Math.min(b.vyMin, b.vy); }
     else if (b.wasAir) { if (b.vyMin < -2.6 && b.tLand <= 0) this.landing(b, -b.vyMin); b.wasAir = false; b.vyMin = 0; }
@@ -1916,7 +1917,7 @@ export class Crash {
     const pb = this.pb, dm = X.dm, D = this.D;
     X.explose = true; X.meche = 0; X.boumFin = false; X.suie = 1; X.feuZ = 0; X.feuT = 0; X.feu = 1; X.feuDur = 9 + this.fr() * 5; X.smoke = 0; X.colT = 0.75;
     this.stats.explosions++;
-    if (X === pb) this.stats.explosionsJoueur = (this.stats.explosionsJoueur || 0) + 1;
+    if (X === pb) { this.stats.explosionsJoueur = (this.stats.explosionsJoueur || 0) + 1; this.tBoumJoueur = this.tReal; }      // FIN DE MANCHE : voir frame()
     if (this.playerDyn && !this.accBoumVu) { this.accBoumVu = true; this.stats.accBoum++; }
     // l'épave saute sur place
     X.sleep = false; X.still = 0; X.gele = false; X.nDes = 0;
@@ -2247,24 +2248,32 @@ export class Crash {
       if (this.coince > 1.5) { this.coince = 0; this.fadePhase = 1; }
     }
     if (!this.on || !this.playerDyn || this.fadePhase) return;
+    // FIN DE MANCHE : notre voiture a explosé. On regarde la boule de feu (≈3 s réelles, ralenti compris), puis fondu : la manche est finie
+    if (this.pb.explose && this.tBoumJoueur !== undefined && this.tReal - this.tBoumJoueur > 3.2) { this.fadePhase = 1; this.stopT = 0; this.tBoumJoueur = undefined; return; }
     // retour aux commandes : dès que la voiture roule droit ; remise sur la route si elle est sur le toit ou arrêtée trop longtemps
     const cy = Math.cos(pb.yaw), sy = Math.sin(pb.yaw), vf = pb.vs * cy + pb.vd * sy, vl = -pb.vs * sy + pb.vd * cy;
     const wm = Math.hypot(pb.w[0], pb.w[1], pb.w[2]);
     const roues = pb.wOn[0] + pb.wOn[1] + pb.wOn[2] + pb.wOn[3] >= 3;
-    const dm = pb.dm, hs = this.hs = dm.front > 0.40 || dm.rear > 0.30 || dm.roof > 0.08 || Math.max(dm.wheels[0], dm.wheels[1], dm.wheels[2], dm.wheels[3]) > 0.55 || dm.parts.wheels[0] + dm.parts.wheels[1] + dm.parts.wheels[2] + dm.parts.wheels[3] > 0 || Math.abs(pb.d) > 7.3;
-    // une voiture trop abîmée (moteur enfoncé, roue pliée, pavillon écrasé) ne repart pas : elle s'arrête, puis on est remis sur la route
-    const droit = !hs && pb.upY > 0.992 && wm < 0.45 && Math.abs(pb.yaw) < 0.28 && roues && Math.abs(vl) < 1.6 && vf > -0.5;
-    this.calm = droit ? this.calm + dt : 0;
-    if (droit && this.calm > 0.35 && this.tDyn > 0.5 && this.slowHold <= 0) {
+    const dm = pb.dm, hs = this.hs = dm.front > 0.40 || dm.rear > 0.30 || dm.roof > 0.08 || Math.max(dm.wheels[0], dm.wheels[1], dm.wheels[2], dm.wheels[3]) > 0.55 || dm.parts.wheels[0] + dm.parts.wheels[1] + dm.parts.wheels[2] + dm.parts.wheels[3] > 0 || (Math.abs(pb.d) > 7.3 && !this.on)
+      || pb.explose || pb.feu > 0.05;      // FIN DE MANCHE : une voiture en feu ou qui a sauté ne repart jamais ; REPRISE : hors chaussée en mode crash, si
+    // REPRISE : on reprend la main dès que la voiture est sur ses roues et calme, quel que soit son cap (la conduite sait tourner, faire demi-tour)
+    const reprendre = (v, lat = 0) => {
       this.playerDyn = false; this.redresse = false; pb.free = false; this.stats.reprises++;
-      p.s = pb.s; p.d = clamp(pb.d, -6.5, 6.5); p.yaw = enrouler(pb.yaw); p.derive2 = 0; p.rLacet = 0;      // BRAQUAGE, DEUX SENS : on repart dans le sens où la voiture s'est arrêtée ; la direction la redresse p.v = Math.max(0, vf); p.brake = 0;
-      return;
-    }
+      p.s = pb.s; p.d = this.on ? pb.d : clamp(pb.d, -6.5, 6.5); p.yaw = enrouler(pb.yaw); p.rLacet = 0;
+      // la voiture glisse encore de biais : la conduite reprend la glissade là où elle en est (angle entre le cap et la trajectoire)
+      p.derive2 = clamp(-Math.atan2(lat, Math.max(0.5, v)), -1.2, 1.2);
+      p.v = Math.max(0, Math.hypot(v, lat)); p.brake = 0; p.steer = 0;      // (la vitesse n'était plus reprise : la ligne était passée dans un commentaire)
+    };
+    // une voiture trop abîmée (moteur enfoncé, roue pliée, pavillon écrasé) ne repart pas : elle s'arrête, puis on est remis sur la route
+    const droit = !hs && pb.upY > 0.985 && wm < 1.1 && roues && !pb.air && Math.abs(vl) < 7 && vf > -0.5;
+    this.calm = droit ? this.calm + dt : 0;
+    if (droit && this.calm > 0.2 && this.tDyn > 0.45 && this.slowHold <= 0) { reprendre(vf, vl); return; }
     const arret = pb.sleep || (Math.hypot(pb.vs, pb.vd) < 0.8 && wm < 0.4 && !pb.air);
     // arrêtée sur ses roues mais de travers : le pilote redresse sur place et repart, sans fondu
     const debout = pb.upY > 0.97 && roues;
     if (!debout) this.redresse = false;
-    else if (arret && !hs && this.slowHold <= 0 && this.tDyn < 7.5) this.redresse = true;
+    // REPRISE : arrêtée sur ses roues, en état de rouler : on rend la main tout de suite, à l'arrêt, dans le sens où elle est (plus de redressement automatique)
+    else if (arret && !hs && this.slowHold <= 0 && pb.upY > 0.95) { reprendre(0); return; }
     if (this.redresse) {
       pb.sleep = false; pb.still = 0; this.stopT = 0; pb.free = true;
       const ay = Math.abs(pb.yaw), v0 = Math.hypot(pb.vs, pb.vd);

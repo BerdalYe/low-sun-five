@@ -177,6 +177,7 @@ uniform vec3 uShape;
 uniform highp samplerCube uEnv;
 uniform float uEnvOn;
 // >>> CRASH dégâts de la voiture, dans son repère : enfoncements, zones de froissement, pièces qui pendent ou arrachées
+uniform float uOcc3d;     // OCCUPANTS : 1 = les occupants sont des personnages en volume (pietons3d), dessinés avant la voiture
 uniform float uDmgOn;     // 0 : voiture intacte, rien de ce qui suit n'est lu
 uniform vec4 uDmgA;       // quatre enfoncements : position locale, profondeur
 uniform vec4 uDmgB;
@@ -197,6 +198,7 @@ float gEnvLod = 0.0;      // 0 fastback, 1 berline à coffre, 2 break ; hauteur 
 out vec4 o;
 // >>> DÉTAIL
 ${DETAIL_GLSL}
+float gProfV = 0.0;       // OCCUPANTS : 1 sur une vitre (la profondeur écrite y est repoussée, pour laisser voir les gens en volume)
 float gCarId = 0.0;       // tirage propre à la voiture : sellerie, plaque, enjoliveurs (peinture et forme ; plus uShape.z si le jeu y met un tirage par voiture)
 // Plaque d'immatriculation : sept cases, des chiffres à segments tirés au hasard (aucun texte réel). u : position sur la plaque (m). Rend l'encre.
 const int SEG7[10] = int[10](63, 6, 91, 79, 102, 109, 125, 7, 127, 111);
@@ -506,6 +508,14 @@ float tBoite(vec3 o, vec3 iv, vec3 c, vec3 h, out vec3 nb){
   nb = step(vec3(tn), t0);
   return (tn < tf && tn > 0.0) ? tn : 1e9;
 }
+// >>> OCCUPANTS une sphère (tête) : distance le long du rayon, ou 1e9
+float tBoule(vec3 o, vec3 r, vec3 c, float rad){
+  vec3 oc = o - c; float b = dot(oc, r), cc = dot(oc, oc) - rad * rad, h = b * b - cc;
+  if (h < 0.0) return 1e9;
+  float t = -b - sqrt(h);
+  return t > 0.0 ? t : 1e9;
+}
+// <<< OCCUPANTS
 vec3 habitacle(vec3 p, vec3 rd, vec3 rdW){
   float sy = uShape.y, quatre = step(0.5, uShape.x), brk = step(1.5, uShape.x);
   vec3 r = rd + step(abs(rd), vec3(1e-4)) * 2e-4, iv = 1.0 / r;
@@ -531,7 +541,31 @@ vec3 habitacle(vec3 p, vec3 rd, vec3 rdW){
     float rv = length(qv.xy - vec2(-0.36, 1.00));
     if (nb.z < 0.5 || abs(rv - 0.156) < 0.016 || rv < 0.036 || (rv < 0.156 && (abs(qv.y - 1.00) < 0.014 || (abs(qv.x + 0.36) < 0.014 && qv.y < 1.00)))) { tM = t; nH = nb; quoi = 4.0; }
   }
-  if (r.y < 0.0) { t = (0.71 - o.y) * iv.y; if (t > 0.0 && t < tM) { tM = t; nH = vec3(0.0, 1.0, 0.0); quoi = 5.0; } }           // assises, moquette
+  // >>> OCCUPANTS un conducteur dans chaque voiture qui roule (pas dans les voitures garées : uShape.z nul), parfois un passager.
+  // Assis contre le dossier (même cisaillement), tête devant l'appuie-tête, bras vers le volant. Teint, cheveux et vêtements tirés par voiture.
+  vec3 nV = vec3(0.0); bool vrai = false; float qui = 0.0;
+  if (uShape.z > 0.0005 && uOcc3d < 0.5) {
+    for (int i = 0; i < 2; i++) {
+      float sx = i == 0 ? -0.36 : 0.36;
+      if (i == 1 && fract(gCarId * 13.7) > 0.38) break;                    // un passager une fois sur trois environ
+      float hs = 0.93 + 0.10 * fract(gCarId * (i == 0 ? 3.1 : 7.9));        // taille de la personne
+      t = tBoite(oS, ivS, vec3(sx, 0.72 + 0.19 * hs, 0.055), vec3(0.17, 0.19 * hs, 0.09), nb);           // buste
+      if (t < tM) { tM = t; nH = nb; quoi = 7.0; qui = float(i); vrai = false; }
+      t = tBoite(o, iv, vec3(sx, 0.765, 0.25), vec3(0.165, 0.065, 0.19), nb);                            // cuisses
+      if (t < tM) { tM = t; nH = nb; quoi = 9.0; qui = float(i); vrai = false; }
+      vec3 cT = vec3(sx, 0.72 + 0.43 * hs + uShape.y * 0.5, 0.040);
+      t = tBoule(oS, normalize(rS), cT, 0.090);                                                           // tête
+      if (t < 1e8) { t /= length(rS); if (t < tM) { tM = t; quoi = 6.0; qui = float(i); vrai = true; vec3 qh = oS + rS * t; nV = normalize(qh - cT); } }
+      for (int j = 0; j < 2; j++) {                                                                         // bras : vers le volant (conducteur), sur les genoux (passager)
+        float bx = sx + (j == 0 ? -0.155 : 0.155);
+        t = i == 0 ? tBoite(o, iv, vec3(mix(bx, sx + (j == 0 ? -0.12 : 0.12), 0.5), 0.99, 0.19), vec3(0.040, 0.042, 0.16), nb)
+                   : tBoite(o, iv, vec3(bx, 0.90, 0.12), vec3(0.040, 0.11, 0.08), nb);
+        if (t < tM) { tM = t; nH = nb; quoi = 7.5; qui = float(i); vrai = false; }
+      }
+    }
+  }
+  // <<< OCCUPANTS
+  if (r.y < 0.0) { t = (0.71 - o.y) * iv.y; if (t > 0.0 && t < tM) { tM = t; nH = vec3(0.0, 1.0, 0.0); quoi = 5.0; vrai = false; } }           // assises, moquette
   // par où le rayon ressort : flanc d'en face, pavillon, pare-brise, lunette
   float rs = uShape.x < 0.5 ? 0.215 : (uShape.x < 1.5 ? 0.62 : 1.7), rp = uShape.x < 0.5 ? -0.32 : (uShape.x < 1.5 ? -1.00 : -1.98);
   float tS = (sign(r.x) * 0.755 - o.x) * iv.x;
@@ -545,7 +579,7 @@ vec3 habitacle(vec3 p, vec3 rd, vec3 rdW){
   vec3 col;
   if (tM < tX) {
     vec3 q = o + r * tM;
-    vec3 nFW = normalize(uCarRot * (-sign(r) * nH));
+    vec3 nFW = normalize(uCarRot * (vrai ? nV : -sign(r) * nH));
     vec3 lumH = ambient(nFW) * 0.34 + SUN_E * max(dot(nFW, uSunDir), 0.0) * (0.11 - 0.08 * nH.y);
     lumH *= mix(0.35, 1.0, smoothstep(0.66, 1.10, q.y));                    // le bas de l'habitacle reste dans l'ombre
     if (quoi < 1.5) {
@@ -556,6 +590,21 @@ vec3 habitacle(vec3 p, vec3 rd, vec3 rdW){
       float galbe = 1.0 - 0.45 * pow(mix(max(abs(lq.x), max(lq.y, 0.0)), abs(lq.z), max(nH.x, nH.y)), 3.0);
       col = cuir * mix(1.0, 0.91 + 0.09 * raies(q.x / 0.085, 0.80, 0.085), nH.z) * galbe;
       col = mix(col, vec3(0.02), (1.0 - nH.y) * bord(length(coin) - rc));
+    }
+    else if (quoi > 5.5) {
+      // >>> OCCUPANTS teint, cheveux, haut et pantalon, propres à chaque personne
+      float k = fract(gCarId * (qui < 0.5 ? 17.3 : 29.1));
+      vec3 peau = k < 0.25 ? vec3(0.55, 0.36, 0.26) : (k < 0.5 ? vec3(0.36, 0.22, 0.14) : (k < 0.75 ? vec3(0.20, 0.12, 0.075) : vec3(0.62, 0.45, 0.34)));
+      float kc = fract(k * 7.31 + 0.2);
+      vec3 cheveux = kc < 0.4 ? vec3(0.025, 0.018, 0.012) : (kc < 0.7 ? vec3(0.12, 0.07, 0.035) : (kc < 0.85 ? vec3(0.40, 0.30, 0.16) : vec3(0.30, 0.29, 0.28)));
+      float kv = fract(k * 3.77 + 0.6);
+      vec3 haut = kv < 0.2 ? vec3(0.62, 0.62, 0.60) : (kv < 0.4 ? vec3(0.06, 0.08, 0.16) : (kv < 0.6 ? vec3(0.40, 0.06, 0.05) : (kv < 0.8 ? vec3(0.05, 0.05, 0.05) : vec3(0.10, 0.30, 0.34))));
+      vec3 qT = oS + rS * tM;
+      if (quoi < 6.5) col = (nV.y > 0.30 || nV.z < -0.35) ? cheveux : peau;      // la tête : cheveux sur le dessus et l'arrière, visage devant
+      else if (quoi < 7.25) col = haut;
+      else if (quoi < 8.0) col = qT.z > 0.30 ? peau : haut;                    // bras : manche, puis la main sur le volant
+      else col = vec3(0.07, 0.08, 0.11);
+      // <<< OCCUPANTS
     }
     else if (quoi < 2.5) col = garn * 0.8;
     else if (quoi < 3.5) {
@@ -572,7 +621,7 @@ vec3 habitacle(vec3 p, vec3 rd, vec3 rdW){
       float av = step(abs(abs(q.x) - 0.36), 0.225) * step(abs(q.z - 0.16), 0.26), ar = step(abs(q.x), 0.66) * step(abs(q.z + 0.74), 0.26);
       col = mix(garn * 0.5, cuir, max(av, ar));
     }
-    col *= lumH;
+    col *= lumH * (quoi > 5.5 ? 5.0 : 1.0);      // OCCUPANTS : un peu plus de lumière sur les gens, pour qu'on les devine derrière le verre teinté
   } else {
     vec3 q = o + r * tX;
     bool ouvert = false;
@@ -933,6 +982,7 @@ void main(){
     // >>> DÉTAIL
     vec3 habV = vec3(0.0);        // l'habitacle vu par cette vitre, gardé pour le verre brisé
     // <<< DÉTAIL
+    gProfV = smoothstep(0.5, 0.95, gl);
     if (gl > 0.01) {
       float Fg = 0.115 + 0.885 * pow(1.0 - ndv, 5.0);
       vec3 eg = envN * envN / (envN + vec3(0.75));
@@ -1209,7 +1259,7 @@ void main(){
   if (n.y < -0.6) col *= mix(0.12, 1.0, max(smoothstep(-0.55, 0.15, nW.y), smoothstep(0.35, 1.30, wp.y)));
   // <<< DÉTAIL
 
-  vec4 cp = uViewProj * vec4(wp, 1.0);
+  vec4 cp = uViewProj * vec4(wp + rdW * (1.35 * gProfV * uOcc3d), 1.0);      // OCCUPANTS : derrière la vitre, la personne déjà dessinée reste visible
   gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0);
   o = enc(applyHaze(col, rdW, length(wp - uCam)), 1.0 - hero);
 }

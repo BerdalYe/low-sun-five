@@ -20,7 +20,7 @@ export class Heat {
   // un accident encaissé (série du score) : la chaleur monte avec les dégâts
   serie(S) {
     if (!this.actif || !S || S.nm) return;
-    this.monter(S.autos.size * 0.38 + (S.objets || 0) * 0.07 + S.tours * 0.5);
+    this.monter(S.autos.size * 0.24 + (S.objets || 0) * 0.04 + S.tours * 0.3);      // (plus doux qu'avant : 0,38 / 0,07 / 0,5)
   }
   // le joueur a percuté une voiture de police : elle compte double, et une fois détruite, prime et chaleur
   choc(A, B) {
@@ -51,39 +51,55 @@ export class Heat {
     this.sirene(dt);
     if (!actif || !this.etoiles) return;
     const w = this.world, p = w.p, T = w.traffic, flics = T.filter(c => c.police && !c.body);
-    // renforts : autant de voitures que d'étoiles (quatre au plus), elles arrivent par derrière
+    const sv = w.sensVue || 1, vS = Math.abs(p.v * Math.cos(p.yaw - (p.derive2 || 0)));      // vitesse du joueur le long du boulevard
+    // renforts : une voiture par étoile, trois au plus, une toutes les six secondes ; elles arrivent par derrière, dans notre sens
     this.tSpawn -= dt;
-    if (flics.length < Math.min(4, this.etoiles) && this.tSpawn <= 0 && !this.crash.playerDyn) {
-      this.tSpawn = 4;
-      const sv = w.sensVue || 1, d = pick([1.95, 5.45, -1.95]), s = p.s - sv * (110 + Math.random() * 40);      // DEUX SENS : derrière nous, dans notre sens
-      T.push({ s, d, lane: d > 3.7 ? 1 : d > 0 ? 0 : -1, v: p.v + 10, cur: Math.max(15, p.v), dir: sv, paint: 0, shape: 0, wheel: 0, police: true });
+    if (flics.length < Math.min(3, this.etoiles) && this.tSpawn <= 0 && !this.crash.playerDyn) {
+      this.tSpawn = 6;
+      const d = pick([1.95, 5.45, -1.95]), s = p.s - sv * (105 + Math.random() * 30);
+      T.push({ s, d, lane: d > 3.7 ? 1 : d > 0 ? 0 : -1, v: vS + 6, cur: Math.max(15, vS), dir: sv, paint: 0, shape: 0, wheel: 0, police: true, tDemi: 0 });
     }
-    // conduite : rattraper le joueur, se mettre dans sa file, lui couper la route devant
+    // conduite : la police roule comme une voiture (pas de téléportation), plafonne à 200 km/h — on peut la semer en roulant plus vite —,
+    // double par une autre file, ne vient pas emboutir le joueur par derrière, se met devant lui pour le ralentir sans piler
     let proche = 1e9;
-    const sv = w.sensVue || 1;
+    const VMAX = 56;
     for (const c of flics) {
-      c.dir = sv;      // DEUX SENS : la police roule dans notre sens
-      const ds = (c.s - p.s) * sv;
-      proche = Math.min(proche, Math.hypot(ds, c.d - p.d));
-      const cible = clamp(p.d, -5.6, 5.6);
-      c.d += clamp(cible - c.d, -3.2 * dt, 3.2 * dt);
+      // le joueur a fait demi-tour : la voiture s'arrête, fait demi-tour à son tour (seulement loin de la caméra), puis repart
+      if (c.dir !== sv) {
+        c.v = 0; c.tDemi = (c.tDemi || 0) + dt;
+        if (c.cur < 1.5 && c.tDemi > 1.2 && Math.abs(c.s - p.s) > 45) { c.dir = sv; c.cur = 4; c.tDemi = 0; c.d = sv > 0 ? 1.95 : -1.95; }
+        else if (c.tDemi > 6) c.s = -1e9;      // coincée trop longtemps : retirée, une autre viendra
+        continue;
+      }
+      const ds = (c.s - p.s) * sv, dd = c.d - p.d;
+      proche = Math.min(proche, Math.hypot(ds, dd));
+      // changer de file : vers celle du joueur, mais pas à travers une autre voiture
+      const libre = (dCible) => !T.some(o => o !== c && !o.body && Math.abs((o.s - c.s) * sv) < 9 && (o.d - c.d) * (dCible - c.d) > 0 && Math.abs(o.d - c.d) < Math.abs(dCible - c.d) + 1.9);
+      let cible = clamp(p.d, -5.6, 5.6);
+      // juste derrière le joueur, dans sa file : on reste derrière (pas de choc par l'arrière), ou on se décale pour doubler
+      const derriere = ds < 0 && ds > -14 && Math.abs(dd) < 2.4;
+      if (derriere && ds > -9) cible = p.d + (p.d > 2 ? -3.5 : 3.5);
+      if (libre(cible)) c.d += clamp(cible - c.d, -2.2 * dt, 2.2 * dt);
       c.lane = c.d > 3.7 ? 1 : c.d > 0 ? 0 : -1;
-      c.v = clamp(ds < -6 ? p.v + 12 : ds < 12 ? p.v + 2 : p.v - 5, 8, 68);
-      if (ds < -400 || ds > 500) c.s = -1e9;      // trop loin : retirée au prochain ménage de la circulation
+      // vitesse voulue : rattraper (au plus 25 km/h de plus que le joueur), suivre à côté, se placer devant et rouler un peu moins vite
+      let vv = ds < -25 ? vS + 7 : ds < -6 ? vS + 3 : ds < 18 ? vS - 1.5 : vS - 4;
+      if (derriere) vv = Math.min(vv, vS - 0.5);
+      c.v = clamp(vv, 6, VMAX);
+      if (ds < -450 || ds > 500) c.s = -1e9;      // trop loin : retirée au prochain ménage de la circulation
     }
-    // semés : personne à moins de 160 m pendant 10 s
-    if (proche > 160 || !flics.length) this.loin += dt; else this.loin = 0;
-    if (this.loin > 10) {
+    // semés : personne à moins de 140 m pendant 8 s ; et la chaleur retombe doucement (pas sous l'étoile entière) quand la police est loin
+    if (proche > 140 || !flics.length) { this.loin += dt; this.heat = Math.max(this.etoiles, this.heat - dt * 0.04); } else this.loin = 0;
+    if (this.loin > 8) {
       const prime = 2500 * this.etoiles * this.etoiles;
       this.score.prime(prime, `Escaped ${'★'.repeat(this.etoiles)}`);
       this.sound.dire(pick(LIGNES.police_echappe));
       this.remettre(false);
       return;
     }
-    // arrêté : immobile, une voiture de police collée à soi pendant 2,5 s
-    const colle = flics.some(c => Math.abs(c.s - p.s) < 8 && Math.abs(c.d - p.d) < 3.5);
-    if (colle && Math.abs(p.v) < 2.5 && !this.crash.playerDyn) this.colle += dt; else this.colle = Math.max(0, this.colle - dt);
-    if (this.colle > 2.5) { this.score.dire('Busted', `${'★'.repeat(this.etoiles)} lost`); this.sound.dire(pick(LIGNES.police_arrete), true); this.remettre(false); }
+    // arrêté : immobile, une voiture de police collée à soi pendant 3 s
+    const colle = flics.some(c => c.dir === sv && Math.abs(c.s - p.s) < 9 && Math.abs(c.d - p.d) < 3.5);
+    if (colle && Math.abs(p.v) < 2 && !this.crash.playerDyn && !this.crash.fadePhase) this.colle += dt; else this.colle = Math.max(0, this.colle - dt * 2);
+    if (this.colle > 3) { this.score.dire('Busted', `${'★'.repeat(this.etoiles)} lost`); this.sound.dire(pick(LIGNES.police_arrete), true); this.remettre(false); }
     this.majLoin();
   }
 
@@ -121,7 +137,7 @@ export class Heat {
   }
   majLoin() {
     const sp = this.el && this.el.querySelector('span'); if (!sp) return;
-    const txt = this.loin > 0.5 ? `Losing them… ${Math.ceil(10 - this.loin)}` : `Lose them for +${fmt(2500 * this.etoiles * this.etoiles)}`;
+    const txt = this.loin > 0.5 ? `Losing them… ${Math.ceil(8 - this.loin)}` : `Lose them for +${fmt(2500 * this.etoiles * this.etoiles)}`;
     if (sp.textContent !== txt) sp.textContent = txt;
   }
 }

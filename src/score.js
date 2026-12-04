@@ -110,13 +110,20 @@ export class Score {
     if (!c.on || sev < 1.2) return;
     const pb = c.pb, joueur = A === pb || B === pb;
     if (this.mode === 'nearmiss') { if (joueur) this.perdre(sev > 9 ? 'Crash' : 'Contact'); return; }
-    // hors série, seul un choc du joueur ouvre le compteur ; ensuite tout ce qui se percute autour compte (carambolage)
+    // POINTS : seul compte ce que le joueur a mis en branle. Une voiture qu'il percute est « lancée » (parJoueur), et celles qu'elle
+    // percute à son tour aussi (réaction en chaîne). Deux voitures qui s'accrochent sans lui, au carrefour ou plus loin : rien.
+    void proche;
+    const lie = joueur || (A && A.parJoueur) || (B && B.parJoueur);
+    if (!lie) return;
+    if (A && A !== pb) A.parJoueur = true;
+    if (B && B !== pb) B.parJoueur = true;
+    // hors série, seul un choc du joueur ouvre le compteur ; ensuite la réaction en chaîne qu'il a lancée compte (carambolage)
     if (!this.serie) {
       if (!joueur) return;
       this.serie = { pts: 0, autos: new Set(), chocs: 0, tours: 0, calme: 0, max: 0 };
       this.tonVus = c.stats.tonneaux || 0;
       this.nSeries++;
-    } else if (!joueur && !proche) return;
+    }
     const S = this.serie;
     S.calme = 0; S.chocs++; S.max = Math.max(S.max, sev);
     let nouvelles = 0;
@@ -138,7 +145,11 @@ export class Score {
   casse(pts, label) {
     const c = this.crash;
     if (!c.on || !(pts > 0)) return 0;
-    if (this.mode === 'nearmiss') { this.perdre('Contact'); return 0; }      // FRÔLER : renverser le décor, c'est toucher
+    // POINTS : cassé par une épave que le joueur n'a pas lancée, ça ne compte pas ; par une épave lancée, ça compte dans la série ouverte
+    const par = this.auteur;
+    if (par && par !== c.pb && !par.parJoueur) return 0;
+    if (par && par !== c.pb && !this.serie) return 0;
+    if (this.mode === 'nearmiss') { if (!par) this.perdre('Contact'); return 0; }      // FRÔLER : renverser le décor, c'est toucher
     if (!this.serie) { this.serie = { pts: 0, autos: new Set(), chocs: 0, tours: 0, calme: 0, max: 0, objets: 0 }; this.nSeries++; this.tonVus = c.stats.tonneaux || 0; }
     const S = this.serie, g = Math.round(pts * this.mult);
     S.calme = 0; S.objets = (S.objets || 0) + 1; S.pts += g;

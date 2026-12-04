@@ -34,6 +34,7 @@ Along the way you'll get:
 | Steer | ← → / A D | Tilt the phone, or swipe | Left stick |
 | Brake (hold when stopped to reverse) | ↓ / S | Two fingers down | LT |
 | Handbrake (steer to slide round) | Space | Two fingers down while steering hard | A / RB |
+| Look behind (hold) | B | Eye button | LB |
 | Crash mode / Near Miss | C / N | Menu | — |
 | Photo mode | P | Camera button | — |
 | Radio: next track / next station | R / T | Tap / hold the radio button | X |

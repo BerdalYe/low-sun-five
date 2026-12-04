@@ -25,7 +25,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function smooth(a, b, x) { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 // >>> BOÎTE cinq rapports. vTop : vitesse (m/s) au régime maxi de chaque rapport ; A : poussée maxi (m/s²) dans chaque rapport ;
 // on monte à 6 600 tr/min, on redescend sous 2 300 ; pendant un passage, le moteur ne pousse plus (0,22 s en montant).
-export const BOITE = { vTop: [15, 27, 40, 54, 74], A: [8.8, 6.6, 5.0, 3.8, 2.8], monte: 6600, descend: 2300, limite: 7000, tMonte: 0.22, tDescend: 0.12 };
+export const BOITE = { vTop: [15, 27, 40, 54, 74], A: [12.5, 9.6, 7.4, 5.6, 4.2],      // (plus nerveuse : 8,8 / 6,6 / 5 / 3,8 / 2,8 avant)
+  monte: 6600, descend: 2300, limite: 7000, tMonte: 0.22, tDescend: 0.12 };
 export function regime(v, g) { return 900 + 6100 * v / BOITE.vTop[g - 1]; }
 // <<< BOÎTE
 function hashN(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
@@ -385,6 +386,18 @@ export class World {
     this.ragdolls.push(r);
     if (this.ragdolls.length > MQ_MAX) this.ragdolls.shift();
     this.builtT = -1e9;                      // la silhouette du décor est retirée à la prochaine image
+    return r;
+  }
+  // OCCUPANTS un occupant éjecté d'une voiture : sa pose assise (billes P) et leurs vitesses V deviennent un pantin libre
+  ejecter(o, sq, P, V) {
+    if (!sq.T) mqPrepare(sq);
+    const r = { k: 2e9 + (this.nEjectes = (this.nEjectes || 0) + 1), s: (P[2] + P[5]) * 0.5, d: (P[0] + P[3]) * 0.5, y: (P[1] + P[4]) * 0.5,
+      vs: V[2], vd: V[0], vy: V[1], h: o.h, seed: o.seed, perso: o.perso, t: 0, pose: false, sq };
+    r.P = Float64Array.from(P); r.V = Float64Array.from(V);
+    r.Q = new Float64Array(MQ_N * 3); r.G = new Float64Array(18); r.C = new Uint8Array(MQ_N); r.N = new Float64Array(MQ_N * 3); r.W = new Float64Array(MQ_N);
+    r.calme = 0; r.ver = 0; r.sol = 0; r.chute = 2 * Math.abs(V[1]); r.vol = 0;
+    this.ragdolls.push(r);
+    if (this.ragdolls.length > MQ_MAX) this.ragdolls.shift();
     return r;
   }
   // Les billes du pantin, dans la pose qu'avait le passant (en pleine foulée ou debout), et leur vitesse de départ : celle du corps,
@@ -1290,7 +1303,7 @@ export class World {
     p.acc += (acc - p.acc) * (1 - Math.exp(-dt * 6));
     const ralentit = p.v > 0 && (p.v - v0) / dt < -3.0;
     p.brake += (((input.brake > 0 && !recule) || (recule && input.gas > 0) || ralentit ? 1 : 0) - p.brake) * (1 - Math.exp(-dt * 14));
-    p.steer += (input.steer - p.steer) * (1 - Math.exp(-dt * 8));
+    p.steer += (input.steer - p.steer) * (1 - Math.exp(-dt * 13));      // volant plus vif
     // >>> CONDUITE une seule physique à toutes les vitesses (plus de « changement de file » qui redresse la voiture tout seul) :
     //  - les roues donnent la rotation (empattement 2,6 m, braquage jusqu'à 33°), et l'angle des roues baisse avec la vitesse pour que
     //    l'accélération latérale ne dépasse pas l'adhérence (≈1,1 g) : à 30 km/h on tourne court, à 150 on prend une vraie courbe ;
@@ -1299,7 +1312,7 @@ export class World {
     //  - une aide au maintien de cap, douce, ramène la voiture dans l'axe du boulevard quand on lâche le volant presque droit.
     const vif = this.crash && this.crash.on, L = 2.6, avB = Math.abs(p.v), marge = 1.4, yaw0 = p.yaw;
     const surSable = libre && this.casse.surf && !this.casse.air;
-    const grip = (vif ? 12.5 : 11) * (surSable ? 0.6 : 1);
+    const grip = (vif ? 21 : 18) * (surSable ? 0.6 : 1);      // adhérence d'arcade (≈1,8 g) : on tourne franchement à toutes les vitesses
     const dMax = Math.min(0.58, Math.atan(L * grip / Math.max(avB * avB, 0.01)));
     let derive = p.derive2 || 0;
     if (!Number.isFinite(derive)) derive = 0;
@@ -1313,7 +1326,7 @@ export class World {
     // aide au cap : volant presque lâché, voiture presque dans l'axe, en roulant : elle se remet droite (moins en mode crash)
     if (!glisse && Math.abs(p.steer) < 0.12 && avB > 7 && Math.abs(rel) < 0.35) rCible -= rel * (vif ? 0.5 : 1.3);
     const r0 = p.rLacet || 0;
-    p.rLacet = r0 + (rCible - r0) * (1 - Math.exp(-dt * (glisse ? 4.5 : 9)));      // la caisse a de l'inertie : la rotation s'établit, puis se maintient
+    p.rLacet = r0 + (rCible - r0) * (1 - Math.exp(-dt * (glisse ? 4.5 : 14)));      // la caisse a de l'inertie : la rotation s'établit, puis se maintient
     const dsRoute = p.v * Math.cos(p.yaw - derive) / Math.max(0.5, 1 - a.k * p.d);
     rel += (p.rLacet - a.k * dsRoute * sens) * dt;
     // la trajectoire suit le cap autant que l'adhérence le permet : beaucoup sur l'asphalte, peu au frein à main ou sur le sable
@@ -1486,7 +1499,7 @@ export class World {
     for (let i = T.length - 1; i >= 0; i--) {
       const c = T[i];
       const r = (c.s - p.s) * sv;      // DEUX SENS : derrière nous (dans le sens où l'on regarde), on oublie vite ; loin devant aussi
-      if (r < -(c.dir === sv ? 150 : 60) || r > FAR + 300) T.splice(i, 1);
+      if (r < -(c.dir === sv ? (c.police ? 460 : 150) : 60) || r > FAR + 300) T.splice(i, 1);      // POLICE : elle peut traîner loin derrière (heat.js la retire)
     }
   }
 }

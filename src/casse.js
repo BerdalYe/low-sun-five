@@ -627,7 +627,9 @@ export class Casse {
         this.stats.parEpave++;
       }
     };
-    for (const b of c.bodies) une(b);
+    // POINTS : ce qu'une épave casse ne compte que si le joueur est dans l'histoire (son épave, ou une voiture qu'il a lancée)
+    for (const b of c.bodies) { this.score.auteur = b; une(b); }
+    this.score.auteur = null;
     if (c.playerDyn) une(c.pb);
   }
 
