@@ -3,6 +3,7 @@
 
 import { RUBRIQUES } from './settings.js';
 import { UPDATES } from './notes.js';
+import { pleinEcran, fsPossible } from './tactile.js';
 // NOTES : la dernière note de mise à jour lue (localStorage) ; tant qu'elle n'est pas la plus récente, une pastille signale la nouveauté
 const NOTES_CLE = 'lowsun.notesVues';
 const notesVues = () => { try { return localStorage.getItem(NOTES_CLE); } catch (e) { return null; } };
@@ -17,6 +18,7 @@ const OPTS = {
   subSize: [[0.85, 'S'], [1, 'M'], [1.25, 'L'], [1.5, 'XL']],
   hud: [[0.85, 'S'], [1, 'M'], [1.2, 'L'], [1.4, 'XL']],
   station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
+  touchSteer: [['auto', 'Auto'], ['tilt', 'Tilt'], ['buttons', 'Buttons'], ['swipe', 'Swipe']],
 };
 const NOTES = {
   lowest: 'Lowest: as light as it gets, at 720p. For very old devices or saving battery.',
@@ -24,6 +26,12 @@ const NOTES = {
   low: 'Low: the fastest. For older phones and laptops.', medium: 'Medium: balanced. Good on most phones.',
   high: 'High: the full picture at a steady frame rate.', ultra: 'Ultra: full resolution, sharper reflections, more detailed traffic. Needs a strong GPU.',
   custom: 'Custom: your own mix of performance settings.',
+};
+const NOTES_TOUCH = {
+  auto: 'Auto: tilt the phone to steer if it can, otherwise swipe. One finger accelerates, two brake.',
+  tilt: 'Tilt: tilt the phone to steer. One finger accelerates, two brake; two fingers while steering hard pulls the handbrake.',
+  buttons: 'Buttons: steering pad bottom left (slide your thumb), GAS, BRAKE and handbrake (HB) bottom right.',
+  swipe: 'Swipe: hold one finger to accelerate and slide it sideways to steer. Two fingers brake.',
 };
 const MODES = [
   ['cruise', 'Cruise', 'Just drive the coast. Radio on, no score, traffic keeps its distance.'],
@@ -133,6 +141,8 @@ export class Menu {
           <div data-sec="controls" hidden>
             <section><h3>Steering</h3>
               ${row('Steering sensitivity', rng('steer', 0.5, 1.5, 0.05), 'Keyboard, swipe and gamepad')}
+              ${row('Touch steering', seg('touchSteer'), 'Phones and tablets')}
+              <p class="gx-note" data-note-touch></p>
               ${row('Tilt sensitivity', rng('tilt', 0.5, 1.5, 0.05), 'Phones')}
               ${row('Vibration', tog('haptics'), 'Phone buzz and controller rumble on impacts')}
             </section>
@@ -150,6 +160,7 @@ export class Menu {
             </section>
             <section><h3>Display</h3>
               ${row('Speedometer', tog('speedo'), 'Speed, gear and revs, bottom right')}
+              ${row('Fullscreen on start', tog('autoFs'), fsPossible() ? 'Goes fullscreen at your first tap. Button top right, or F' : 'Not offered by this browser. On iPhone: Share → Add to Home Screen')}
               ${row('HUD size', seg('hud'))}
               ${row('High-contrast HUD', tog('contrast'), 'Dark backing behind scores and text')}
             </section>
@@ -171,9 +182,9 @@ export class Menu {
       if (b.dataset.notes) { this.notesOuvert = b.dataset.notes === 'ouvrir' ? !this.notesOuvert : this.notesOuvert; if (b.dataset.notes === 'tout') this.notesTout = !this.notesTout; this.lireNotes(); return this.dessinerPlay(); }
       const g = b.closest('[data-k]'); if (!g) return;
       const k = g.dataset.k;
-      if (g.classList.contains('gx-tog')) return this.cfg.set(k, !this.cfg.s[k]);
-      const v = b.dataset.v;
-      this.cfg.set(k, k === 'preset' ? v : parseFloat(v));
+      if (g.classList.contains('gx-tog')) { this.cfg.set(k, !this.cfg.s[k]); if (k === 'autoFs') pleinEcran(this.cfg.s.autoFs); return; }      // PLEIN ÉCRAN : tout de suite (le clic est le geste qu'exige le navigateur)
+      const v = b.dataset.v, n = parseFloat(v);
+      this.cfg.set(k, k === 'preset' || Number.isNaN(n) ? v : n);      // (réglages à choix nommés : touchSteer)
     });
     root.addEventListener('input', (e) => { const r = e.target; if (r.type === 'range') this.cfg.set(r.dataset.k, parseFloat(r.value)); });
     root.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
@@ -275,6 +286,8 @@ export class Menu {
     }
     const note = this.root.querySelector('[data-note]');
     if (note) note.textContent = NOTES[s.preset] || '';
+    const nt = this.root.querySelector('[data-note-touch]');
+    if (nt) nt.textContent = NOTES_TOUCH[s.touchSteer] || '';
     // « moins de mouvement » grise les réglages qu'il remplace
     for (const k of ['shake', 'crashCam', 'blur']) { const r = this.root.querySelector(`[data-k="${k}"]`)?.closest('.gx-row'); if (r) r.classList.toggle('mn-off', s.reduceMotion); }
   }

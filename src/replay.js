@@ -5,7 +5,8 @@
 
 const SEG = 8, AVANT_MIN = 0.8, QUEUE = 1.8, MAXI = 24, GARDE = 16;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
-const MIMES = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+// avc3 d'abord : il accepte que la taille de l'image change en cours d'enregistrement (plein écran, téléphone qu'on tourne), avc1 non
+const MIMES = ['video/mp4;codecs=avc3.42E01E,mp4a.40.2', 'video/mp4;codecs=avc3', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
 // ---------- stockage ----------
 class Store {

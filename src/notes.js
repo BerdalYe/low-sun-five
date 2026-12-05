@@ -4,6 +4,15 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-05c', date: 'Dec 5, 2026', title: 'Phone controls and fullscreen',
+    items: [
+      'Choose how to steer on a phone or tablet in Settings → Controls: Tilt, Buttons, Swipe, or Auto.',
+      'Buttons mode: a steering pad for your left thumb, and GAS, BRAKE and handbrake for your right.',
+      'Fullscreen button at the top left (F on a keyboard), plus a "Fullscreen on start" setting.',
+      'Replays keep recording when you go fullscreen or turn your phone.',
+    ],
+  },
+  {
     id: '2026-12-05b', date: 'Dec 5, 2026', title: 'Wrecks, manners and a calmer Murphy',
     items: [
       'Cars dent where they are hit, and dents keep building through a pile-up (up to 12 per car).',

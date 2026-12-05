@@ -9,6 +9,7 @@ import { boxMesh, cubeMesh, palmMesh } from './meshes.js';
 import { Sound } from './audio.js';
 // >>> MAILLAGE
 import { CarMesh } from './carmesh.js';
+import { Tactile } from './tactile.js';
 // <<< MAILLAGE
 // >>> POINTS
 import { Score } from './score.js';
@@ -258,6 +259,9 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 if (isTouch) document.documentElement.classList.add('touch-ui');
 // >>> GRAPHISMES préréglages, sauvegarde locale, panneau ; Auto (0) garde la résolution dynamique
 const cfg = new Settings({ isTouch, Q });
+// TACTILE pavé de boutons (au choix du joueur) et plein écran
+const tactile = new Tactile({ cfg, isTouch, visible: Q.get('hud') !== '0' && !Q.has('cap'), geste: () => gesture(),
+  buzz: (ms) => { if (!cfg.s.haptics) return; try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) { /* rien */ } } });
 let fixedScale = cfg.s.scale;
 // <<< GRAPHISMES
 let scaleIdx = isTouch ? 2 : 1;
@@ -306,6 +310,7 @@ function onOrient(e) {
 }
 function askTilt() {
   if (tilt.asked || tilt.off || typeof DeviceOrientationEvent === 'undefined') return;
+  if (cfg.s.touchSteer === 'buttons' || cfg.s.touchSteer === 'swipe') return;      // TACTILE : ce joueur ne conduit pas à l'inclinaison
   tilt.asked = true;
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
     DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') addEventListener('deviceorientation', onOrient); }).catch(() => { tilt.asked = false; });
@@ -352,7 +357,7 @@ for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) retroBtn.
 if (isTouch && Q.get('hud') !== '0' && !Q.has('cap')) document.body.appendChild(retroBtn);      // au clavier et à la manette, la touche suffit
 function regardArriere() { return (keys.has('b') || retroTouche || pad.lb) && !(crash.playerDyn && cfg.crashCam) && !crash.fadePhase; }
 // <<< RÉTRO
-addEventListener('blur', () => { keys.clear(); pointers.clear(); });
+addEventListener('blur', () => { keys.clear(); pointers.clear(); tactile.relacher(); });
 
 // >>> MANETTE Gamepad API (mapping standard) + stand fal (iframe de fal-booth-world)
 const FRAMED = window.parent !== window;
@@ -396,7 +401,7 @@ addEventListener('message', (e) => {
   const m = e.data;
   if (!m || m.type !== 'booth:visible') return;
   boothHidden = !m.visible;
-  if (boothHidden) { keys.clear(); pointers.clear(); sound.suspend(); } else { sound.resume(); last = 0; demoVisible(); }
+  if (boothHidden) { keys.clear(); pointers.clear(); tactile.relacher(); sound.suspend(); } else { sound.resume(); last = 0; demoVisible(); }
 });
 // <<< MANETTE
 
@@ -508,7 +513,9 @@ function readInput(dt) {
   let st = 0;
   if (keys.has('ArrowLeft') || keys.has('a') || keys.has('q')) st -= 1;
   if (keys.has('ArrowRight') || keys.has('d')) st += 1;
-  if (tilt.on) {
+  const modeT = tactile.mode(tilt.on);      // TACTILE : boutons, inclinaison ou glisser, au choix du joueur
+  if (tactile.actif) st += tactile.steer * cfg.s.steer;
+  else if (tilt.on && modeT === 'tilt') {
     let t = tilt.raw / (0.36 / cfg.s.tilt);      // RÉGLAGES : sensibilité de l'inclinaison
     t = Math.sign(t) * Math.max(0, Math.abs(t) - 0.06) / 0.94;
     st += Math.max(-1, Math.min(1, t));
@@ -519,11 +526,12 @@ function readInput(dt) {
   input.steer = Math.max(-1, Math.min(1, st));
   const kb = keys.has('ArrowDown') || keys.has('s');
   const kg = keys.has('ArrowUp') || keys.has('w') || keys.has('z');
-  input.brake = (kb || pointers.size >= 2) ? 1 : 0;
+  const doigts = tactile.actif ? 0 : pointers.size;      // TACTILE : avec les boutons, l'écran ne conduit plus
+  input.brake = (kb || doigts >= 2 || tactile.brake) ? 1 : 0;
   // FREIN À MAIN : Espace ; au toucher, deux doigts posés en braquant fort et en roulant (le geste d'avant, qui faisait déjà le virage au frein à main)
-  input.hand = keys.has(' ') ? 1 : 0;
-  if (pointers.size >= 2 && Math.abs(input.steer) > 0.5 && p.v > 5) { input.hand = 1; input.brake = 0; }
-  input.gas = (!input.brake && (kg || pointers.size === 1)) ? 1 : 0;
+  input.hand = (keys.has(' ') || tactile.hand) ? 1 : 0;
+  if (doigts >= 2 && Math.abs(input.steer) > 0.5 && p.v > 5) { input.hand = 1; input.brake = 0; }
+  input.gas = (!input.brake && (kg || doigts === 1 || tactile.gas)) ? 1 : 0;
   // >>> MANETTE
   if (pad.on) {
     input.steer = Math.max(-1, Math.min(1, input.steer + pad.steer));
@@ -1114,7 +1122,7 @@ function loop(now) {
   // >>> PAUSE menu, mode photo, visionneuse, compte à rebours et bilan du défi : le jeu se fige, l'image reste vivante
   if (daily.frame(dtR, !enPause(), Math.min(0.25, ms / 1000))) score.finDePartie();
   const P = enPause();
-  if (P !== pauseVue) { pauseVue = P; document.documentElement.classList.toggle('paused', P); keys.clear(); pointers.clear(); }
+  if (P !== pauseVue) { pauseVue = P; document.documentElement.classList.toggle('paused', P); keys.clear(); pointers.clear(); tactile.relacher(); }
   sound.pause(!P ? false : (replay.ouvert || daily.compte > 0) ? 'silence' : 'lobby');      // PAUSE : musique du menu, ou silence (visionneuse, compte à rebours)
   if (P) {
     resize();
@@ -1135,9 +1143,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) sound
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); });
 canvas.addEventListener('webglcontextrestored', () => location.reload());
 
-hint.textContent = isTouch
-  ? (window.isSecureContext && !tilt.off ? 'Tilt your phone to steer · one finger to accelerate · two to brake' : 'One finger to accelerate · swipe to steer · two fingers to brake')
-  : 'Arrows drive · ↓ brake · Space handbrake · B look back · P photo · Esc menu & modes';
+const texteAide = () => isTouch
+  ? (cfg.s.touchSteer === 'buttons' ? 'Steering pad bottom left · GAS and BRAKE bottom right · HB to slide'
+    : cfg.s.touchSteer !== 'swipe' && window.isSecureContext && !tilt.off ? 'Tilt your phone to steer · one finger to accelerate · two to brake · more options in Settings' : 'One finger to accelerate · swipe to steer · two fingers to brake · more options in Settings')
+  : 'Arrows drive · ↓ brake · Space handbrake · B look back · P photo · F fullscreen · Esc menu & modes';
+hint.textContent = texteAide();
+cfg.onChange(() => { hint.textContent = texteAide(); });      // TACTILE : l'aide suit le mode de direction choisi
 if (Q.get('hud') !== '0' && !CAP && !DEMO_OK) hint.classList.add('on');
 if (fpsBox) fpsBox.style.display = cfg.s.fps ? 'block' : 'none';
 

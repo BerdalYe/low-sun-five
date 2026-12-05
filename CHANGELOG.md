@@ -2,6 +2,13 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 5, 2026: Phone controls and fullscreen
+
+- Choose how to steer on a phone or tablet in Settings → Controls: Tilt, Buttons, Swipe, or Auto.
+- Buttons mode: a steering pad for your left thumb, and GAS, BRAKE and handbrake for your right.
+- Fullscreen button at the top left (F on a keyboard), plus a "Fullscreen on start" setting.
+- Replays keep recording when you go fullscreen or turn your phone.
+
 ## Dec 5, 2026: Wrecks, manners and a calmer Murphy
 
 - Cars dent where they are hit, and dents keep building through a pile-up (up to 12 per car).
