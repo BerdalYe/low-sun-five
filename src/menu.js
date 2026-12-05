@@ -150,7 +150,8 @@ export class Menu {
             </section>
           </div>
         </div>
-        <footer><button data-act="reset" class="mn-reset">Reset</button><button class="gx-go" data-act="close">Resume</button><small class="mn-copy">© 2026 Berdal Productions</small></footer>
+        <p class="mn-copy">© 2026 Berdal Productions</p>
+        <footer><button data-act="reset" class="mn-reset">Reset</button><button class="gx-go" data-act="close">Resume</button></footer>
       </div>`;
     document.body.appendChild(root);
 
@@ -252,7 +253,7 @@ export class Menu {
   }
 }
 
-const seg = (k) => `<div class="gx-seg" data-k="${k}">${OPTS[k].map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div>`;
+const seg = (k) => `<div class="gx-seg${OPTS[k].length >= 6 ? ' large' : ''}" data-k="${k}">${OPTS[k].map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</div>`;
 const tog = (k) => `<button class="gx-tog" data-k="${k}" role="switch"><i></i></button>`;
 const rng = (k, a, b, st) => `<div class="gx-rng"><input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}"><output></output></div>`;
 const row = (label, ctl, sub) => `<div class="gx-row"><div class="gx-l">${label}${sub ? `<small>${sub}</small>` : ''}</div>${ctl}</div>`;
@@ -268,12 +269,12 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
   background: rgba(0,0,0,.42); opacity: 0; visibility: hidden; transition: opacity .22s, visibility 0s .22s, background .3s;
   font-family: Focal, system-ui, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; }
 #menu.on { opacity: 1; visibility: visible; transition: opacity .22s, background .3s; }
-#menu .mn-card { width: min(100%, 480px); max-height: 100%; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 16px;
+#menu .mn-card { width: min(100%, 480px); max-height: 100%; overflow: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 16px;
   background: rgba(12,10,8,.76); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: 0 0 0 1px rgba(255,255,255,.10) inset, 0 24px 60px rgba(0,0,0,.45); transform: translateY(10px) scale(.985); transition: transform .28s cubic-bezier(.2,.8,.2,1); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
 #menu.on .mn-card { transform: none; }
 #menu .mn-card:focus { outline: none; }
-#menu header { position: sticky; top: 0; z-index: 2; padding: 18px 20px 10px; background: rgba(16,13,10,.97); box-shadow: 0 1px 0 rgba(255,255,255,.08); }
+#menu header { position: sticky; top: 0; z-index: 3; padding: 18px 20px 10px; background: #100d0a; box-shadow: 0 1px 0 rgba(255,255,255,.08); }
 #menu .mn-top { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
 #menu .mn-k { font-size: 11px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; color: #ffff00; opacity: .9; }
 #menu h2 { margin: 2px 0 0; font-size: 26px; font-weight: 600; letter-spacing: .01em; line-height: 1; }
@@ -294,6 +295,11 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .mn-sub button { flex: 1; padding: 9px 4px; font-size: 13px; }
 #menu .gx-note { margin: 10px 2px 0; min-height: 1.3em; font-size: 13px; line-height: 1.35; opacity: .7; }
 #menu .gx-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 3px 0; transition: opacity .2s; }
+/* une rangée de six choix ou plus passe sous son titre, sur toute la largeur (plus de titre écrasé mot par mot, plus de bouton qui déborde) */
+#menu .gx-row:has(.gx-seg.large) { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 0 6px; }
+#menu .gx-seg.large { display: flex; width: 100%; box-sizing: border-box; }
+#menu .gx-seg.large button { flex: 1; min-width: 0; padding: 7px 2px; white-space: nowrap; }
+#menu .gx-l { flex: 1 1 auto; min-width: 0; }
 #menu .gx-row.mn-off { opacity: .35; pointer-events: none; }
 #menu .gx-l { font-size: 14.5px; font-weight: 500; line-height: 1.2; }
 #menu .gx-l small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; opacity: .5; }
@@ -314,13 +320,12 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu input[type=range]::-moz-range-track, #photo input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #ffff00 var(--p, 50%), rgba(255,255,255,.18) var(--p, 50%)); }
 #menu input[type=range]::-webkit-slider-thumb, #photo input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
 #menu input[type=range]::-moz-range-thumb, #photo input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
-#menu footer { position: sticky; bottom: 0; z-index: 2; display: flex; gap: 10px; padding: 12px 20px 18px; background: rgba(16,13,10,.97); box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
-#menu footer button { flex: 1; border: 0; border-radius: 10px; padding: 12px; background: rgba(255,255,255,.09); font-size: 14px; font-weight: 600; letter-spacing: .04em; }
-#menu footer button:hover { background: rgba(255,255,255,.15); }
+#menu footer { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 10px; padding: 12px 20px 18px; background: #100d0a; box-shadow: 0 -1px 0 rgba(255,255,255,.08); }
+#menu footer button { flex: 1; border: 0; border-radius: 10px; padding: 12px; background: #2a2724; font-size: 14px; font-weight: 600; letter-spacing: .04em; }
+#menu footer button:hover { background: #36322e; }
 #menu .gx-go, #menu .mn-go { background: #ffff00 !important; color: #111; }
 #menu footer .gx-go { flex: 2; }
-#menu footer { flex-wrap: wrap; }
-#menu .mn-copy { flex-basis: 100%; margin-top: 2px; text-align: center; font-size: 11px; letter-spacing: .08em; opacity: .45; }
+#menu .mn-copy { margin: 4px 20px 14px; text-align: center; font-size: 11px; letter-spacing: .08em; opacity: .45; }
 #menu .mn-daily { background: linear-gradient(135deg, rgba(255,190,90,.16), rgba(255,255,0,.04) 60%, transparent); }
 #menu .mn-dh { display: flex; justify-content: space-between; align-items: baseline; }
 #menu .mn-streak { font-size: 13px; font-weight: 600; }

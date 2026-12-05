@@ -180,6 +180,37 @@ export class CarMesh {
       if (roue) lots.roues.push({ name: pc.name, piv, idx: wOp.concat(wVe), front: piv[2] > 0 });
     }
     if (inconnues.size) console.warn('matières inconnues dans la voiture :', [...inconnues].join(', '));
+    // >>> BAIE MOTEUR le modèle n'a rien sous le capot : quand le capot part (groupe 5), on voyait un trou noir d'où sortait la fumée.
+    // Une baie simple, toujours là mais cachée par le capot : fond, ailes intérieures, tablier, bloc moteur, couvre-culasses chromés,
+    // filtre à air, radiateur, batterie. Tout reste sous la tôle du capot (y < 0,83 ; capot entre z 1,00 et 2,17, |x| < 0,79).
+    const boite = (cx, cy, cz, hx, hy, hz, mat) => {
+      const mi = MATS.indexOf(mat), C = [cx, cy, cz], H = [hx, hy, hz];
+      for (let a = 0; a < 3; a++) for (const sg of [1, -1]) {
+        const b = (a + 1) % 3, c = (a + 2) % 3, base = nv, n = [0, 0, 0]; n[a] = sg;
+        for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const q = [C[0], C[1], C[2]];
+          q[a] += sg * H[a]; q[b] += su * H[b]; q[c] += sv * H[c];
+          V.push(q[0], q[1], q[2], n[0], n[1], n[2], mi, 1);
+          nv++;
+        }
+        // sens des triangles : vers l'extérieur (la face opposée tourne dans l'autre sens)
+        if (sg > 0) lots.opaque[0].push(base, base + 1, base + 2, base, base + 2, base + 3);
+        else lots.opaque[0].push(base, base + 2, base + 1, base, base + 3, base + 2);
+      }
+    };
+    boite(0, 0.40, 1.58, 0.76, 0.015, 0.55, 'under');                 // fond de la baie
+    boite(-0.76, 0.61, 1.58, 0.015, 0.21, 0.55, 'interior_dark');     // ailes intérieures
+    boite(0.76, 0.61, 1.58, 0.015, 0.21, 0.55, 'interior_dark');
+    boite(0, 0.62, 1.03, 0.76, 0.22, 0.015, 'interior_dark');         // tablier
+    boite(0, 0.60, 2.11, 0.62, 0.19, 0.03, 'black');                  // radiateur
+    boite(0, 0.58, 1.44, 0.26, 0.16, 0.36, 'wheel_metal');            // bloc moteur
+    boite(-0.17, 0.77, 1.44, 0.09, 0.03, 0.33, 'chrome');             // couvre-culasses
+    boite(0.17, 0.77, 1.44, 0.09, 0.03, 0.33, 'chrome');
+    boite(0, 0.80, 1.40, 0.17, 0.025, 0.17, 'black');                 // filtre à air
+    boite(0, 0.66, 1.90, 0.05, 0.05, 0.20, 'rubber');                 // durite vers le radiateur
+    boite(0.52, 0.62, 1.78, 0.12, 0.10, 0.15, 'black');               // batterie
+    boite(-0.50, 0.66, 1.70, 0.10, 0.12, 0.10, 'wheel_metal');        // vase d'expansion
+    // <<< BAIE MOTEUR
     const I = [];
     const ranger = (L) => L.map(l => { const r = [I.length, l.length]; for (const v of l) I.push(v); return r; });
     this.opaque = ranger(lots.opaque);

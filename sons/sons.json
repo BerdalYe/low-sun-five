@@ -1,5 +1,5 @@
 {
- "version": 29931902,
+ "version": 29931903,
  "boucles": [
   "moteur_ralenti",
   "moteur_bas",
@@ -50,6 +50,42 @@
    {
     "f": "voix/debut_3.mp3",
     "t": "I'm Murphy. I come with the car. Unfortunately, so do you."
+   },
+   {
+    "f": "voix/debut_n1.mp3",
+    "t": "Murphy online. Seatbelt on. Not that it's ever helped you."
+   },
+   {
+    "f": "voix/debut_n2.mp3",
+    "t": "Welcome back. I've updated my will. You're not in it."
+   },
+   {
+    "f": "voix/debut_n3.mp3",
+    "t": "Ah, the driver. The one part of this car I can't upgrade."
+   },
+   {
+    "f": "voix/debut_n4.mp3",
+    "t": "Murphy here. Hands inside the vehicle, ego outside it, please."
+   },
+   {
+    "f": "voix/debut_n5.mp3",
+    "t": "Good evening. I'm Murphy. I've already filed the accident report. Just to save time."
+   },
+   {
+    "f": "voix/debut_n6.mp3",
+    "t": "You again. I was having such a nice time without you."
+   },
+   {
+    "f": "voix/debut_n7.mp3",
+    "t": "Murphy, reporting for duty. Against my will."
+   },
+   {
+    "f": "voix/debut_n8.mp3",
+    "t": "Engine on. Lights on. Common sense: not detected."
+   },
+   {
+    "f": "voix/debut_n9.mp3",
+    "t": "Let's go. And remember, the brake is the other pedal."
    }
   ],
   "vitesse": [
@@ -68,6 +104,38 @@
    {
     "f": "voix/vitesse_4.mp3",
     "t": "You know the palm trees don't move, genius?"
+   },
+   {
+    "f": "voix/vitesse_n1.mp3",
+    "t": "The speedometer just asked me for a hug."
+   },
+   {
+    "f": "voix/vitesse_n2.mp3",
+    "t": "At this speed we'll arrive yesterday. Probably in pieces."
+   },
+   {
+    "f": "voix/vitesse_n3.mp3",
+    "t": "Faster? Sure. I've always wanted to be a smear."
+   },
+   {
+    "f": "voix/vitesse_n4.mp3",
+    "t": "You read speed limits like they're high scores."
+   },
+   {
+    "f": "voix/vitesse_n5.mp3",
+    "t": "We're going so fast my opinions are blurring."
+   },
+   {
+    "f": "voix/vitesse_n6.mp3",
+    "t": "The scenery is just colors now. Pretty, terrifying colors."
+   },
+   {
+    "f": "voix/vitesse_n7.mp3",
+    "t": "This car was not built for this. Neither was I."
+   },
+   {
+    "f": "voix/vitesse_n8.mp3",
+    "t": "Speed is great. Stopping is also great. Look into it."
    }
   ],
   "choc_leger": [
@@ -86,6 +154,50 @@
    {
     "f": "voix/choc_leger_4.mp3",
     "t": "The road is fifteen meters wide! FIFTEEN!"
+   },
+   {
+    "f": "voix/choc_leger_n1.mp3",
+    "t": "Tap. Like a woodpecker with a death wish."
+   },
+   {
+    "f": "voix/choc_leger_n2.mp3",
+    "t": "That was a car. There are plenty more where that came from. Sadly."
+   },
+   {
+    "f": "voix/choc_leger_n3.mp3",
+    "t": "Gentle. Almost polite. Still a felony."
+   },
+   {
+    "f": "voix/choc_leger_n4.mp3",
+    "t": "This isn't bumper cars. Those have adults supervising."
+   },
+   {
+    "f": "voix/choc_leger_n5.mp3",
+    "t": "You kissed his bumper. He did not consent."
+   },
+   {
+    "f": "voix/choc_leger_n6.mp3",
+    "t": "I felt that in my motherboard. And in my feelings."
+   },
+   {
+    "f": "voix/choc_leger_n7.mp3",
+    "t": "Oops. And by oops, I mean that was entirely your fault."
+   },
+   {
+    "f": "voix/choc_leger_n8.mp3",
+    "t": "A love tap. He'll need therapy anyway."
+   },
+   {
+    "f": "voix/choc_leger_n9.mp3",
+    "t": "You call that a crash? My grandmother parks harder than that. And she's a toaster."
+   },
+   {
+    "f": "voix/choc_leger_n10.mp3",
+    "t": "Minor contact. Major disappointment."
+   },
+   {
+    "f": "voix/choc_leger_n11.mp3",
+    "t": "Did you mean to do that? Don't answer. I can't handle the truth either way."
    }
   ],
   "choc_fort": [
@@ -112,6 +224,46 @@
    {
     "f": "voix/choc_fort_6.mp3",
     "t": "On a scale of one to ten... that was a lawsuit."
+   },
+   {
+    "f": "voix/choc_fort_n1.mp3",
+    "t": "That noise? That was the warranty leaving."
+   },
+   {
+    "f": "voix/choc_fort_n2.mp3",
+    "t": "Somewhere, a mechanic just bought a second boat."
+   },
+   {
+    "f": "voix/choc_fort_n3.mp3",
+    "t": "Congratulations. The airbag finally has a purpose in life."
+   },
+   {
+    "f": "voix/choc_fort_n4.mp3",
+    "t": "You didn't hit him. You rearranged him."
+   },
+   {
+    "f": "voix/choc_fort_n5.mp3",
+    "t": "I'm adding that one to my nightmares. Top three. No, number one."
+   },
+   {
+    "f": "voix/choc_fort_n6.mp3",
+    "t": "Every lawyer in the city just felt a disturbance."
+   },
+   {
+    "f": "voix/choc_fort_n7.mp3",
+    "t": "Well, that car won't be needing a car wash ever again."
+   },
+   {
+    "f": "voix/choc_fort_n8.mp3",
+    "t": "I heard that one in my backup drive."
+   },
+   {
+    "f": "voix/choc_fort_n9.mp3",
+    "t": "Somewhere, an insurance agent just started crying and doesn't know why."
+   },
+   {
+    "f": "voix/choc_fort_n10.mp3",
+    "t": "Beautiful. Truly. Like a symphony, but with airbags."
    }
   ],
   "tonneau": [
@@ -130,6 +282,38 @@
    {
     "f": "voix/tonneau_4.mp3",
     "t": "Ten out of ten. Would never ride with you again."
+   },
+   {
+    "f": "voix/tonneau_n1.mp3",
+    "t": "Up is down, down is up, and you are still wrong."
+   },
+   {
+    "f": "voix/tonneau_n2.mp3",
+    "t": "Gravity called. It wants to press charges."
+   },
+   {
+    "f": "voix/tonneau_n3.mp3",
+    "t": "Lovely spin. The judges give it a ten. And an ambulance."
+   },
+   {
+    "f": "voix/tonneau_n4.mp3",
+    "t": "We're upside down. I'd like to speak to the manager. Oh wait. That's me."
+   },
+   {
+    "f": "voix/tonneau_n5.mp3",
+    "t": "We're rolling. Like dice. Losing dice."
+   },
+   {
+    "f": "voix/tonneau_n6.mp3",
+    "t": "The roof is now the floor. Interior design by you."
+   },
+   {
+    "f": "voix/tonneau_n7.mp3",
+    "t": "I'm getting dizzy, and I don't even have an inner ear."
+   },
+   {
+    "f": "voix/tonneau_n8.mp3",
+    "t": "Wheels up. That's an airplane term. We are not an airplane."
    }
   ],
   "carambolage": [
@@ -148,6 +332,38 @@
    {
     "f": "voix/carambolage_4.mp3",
     "t": "Congratulations. You ARE the traffic jam."
+   },
+   {
+    "f": "voix/carambolage_n1.mp3",
+    "t": "Look at that. A whole family of wrecks. You must be so proud."
+   },
+   {
+    "f": "voix/carambolage_n2.mp3",
+    "t": "You've invented a new kind of traffic. It's called none."
+   },
+   {
+    "f": "voix/carambolage_n3.mp3",
+    "t": "Four cars. One idiot. The math checks out."
+   },
+   {
+    "f": "voix/carambolage_n4.mp3",
+    "t": "That's not a pile-up. That's modern art. The insurance company hates art."
+   },
+   {
+    "f": "voix/carambolage_n5.mp3",
+    "t": "A traffic jam. You caused it. You are the jam."
+   },
+   {
+    "f": "voix/carambolage_n6.mp3",
+    "t": "That's not a crash. That's a group project."
+   },
+   {
+    "f": "voix/carambolage_n7.mp3",
+    "t": "Count them. Go on. I'll wait. I've got nothing but time and regret."
+   },
+   {
+    "f": "voix/carambolage_n8.mp3",
+    "t": "Look at all those cars. All friends now. Very close friends."
    }
   ],
   "remise": [
@@ -162,6 +378,46 @@
    {
     "f": "voix/remise_3.mp3",
     "t": "They keep giving you cars. I honestly don't know why."
+   },
+   {
+    "f": "voix/remise_n1.mp3",
+    "t": "Here's another car. Please return it in fewer pieces than usual."
+   },
+   {
+    "f": "voix/remise_n2.mp3",
+    "t": "The dealership sent this one with a note. It just says: why."
+   },
+   {
+    "f": "voix/remise_n3.mp3",
+    "t": "Brand new. Smells like hope. Won't last."
+   },
+   {
+    "f": "voix/remise_n4.mp3",
+    "t": "Reset. Let's pretend that never happened. You first."
+   },
+   {
+    "f": "voix/remise_n5.mp3",
+    "t": "Another car. I've stopped naming them. It was getting sad."
+   },
+   {
+    "f": "voix/remise_n6.mp3",
+    "t": "Fresh car. Try to keep the wheels on this time. All four. I'm greedy."
+   },
+   {
+    "f": "voix/remise_n7.mp3",
+    "t": "Another one. The dealership has started sending sympathy cards."
+   },
+   {
+    "f": "voix/remise_n8.mp3",
+    "t": "New car. Same driver. I'm not optimistic."
+   },
+   {
+    "f": "voix/remise_n9.mp3",
+    "t": "Here you go. Fully insured. The insurer has not been informed."
+   },
+   {
+    "f": "voix/remise_n10.mp3",
+    "t": "Back on the road. The road is not happy about it."
    }
   ],
   "record": [
@@ -172,6 +428,22 @@
    {
     "f": "voix/record_2.mp3",
     "t": "A new high score in property damage. Frame it."
+   },
+   {
+    "f": "voix/record_n1.mp3",
+    "t": "New record. I'm legally required to say congratulations. There. Done."
+   },
+   {
+    "f": "voix/record_n2.mp3",
+    "t": "Best run ever. The city's insurance rates just doubled."
+   },
+   {
+    "f": "voix/record_n3.mp3",
+    "t": "Top score. Somewhere, a trophy is weeping."
+   },
+   {
+    "f": "voix/record_n4.mp3",
+    "t": "A personal best. Personally, I'm terrified."
    }
   ],
   "frole": [
@@ -186,6 +458,50 @@
    {
     "f": "voix/frole_3.mp3",
     "t": "Oh look, you can steer. Who knew?"
+   },
+   {
+    "f": "voix/frole_n1.mp3",
+    "t": "You threaded a needle. With a car. At sunset. Show-off."
+   },
+   {
+    "f": "voix/frole_n2.mp3",
+    "t": "That paint was this close to becoming his paint."
+   },
+   {
+    "f": "voix/frole_n3.mp3",
+    "t": "I didn't breathe during that. I don't breathe. Still."
+   },
+   {
+    "f": "voix/frole_n4.mp3",
+    "t": "Two centimeters. How generous of you."
+   },
+   {
+    "f": "voix/frole_n5.mp3",
+    "t": "Smooth. Annoyingly, unbearably smooth."
+   },
+   {
+    "f": "voix/frole_n6.mp3",
+    "t": "Close. Very close. Uncomfortably, legally questionable close."
+   },
+   {
+    "f": "voix/frole_n7.mp3",
+    "t": "He felt the breeze. And his entire life flash before his eyes."
+   },
+   {
+    "f": "voix/frole_n8.mp3",
+    "t": "If paint could scream, that would have been a scream."
+   },
+   {
+    "f": "voix/frole_n9.mp3",
+    "t": "Missed him by a hair. His hair. Which is now grey."
+   },
+   {
+    "f": "voix/frole_n10.mp3",
+    "t": "That was so close I'm counting it as a hug."
+   },
+   {
+    "f": "voix/frole_n11.mp3",
+    "t": "You're either a genius or very lucky. My money's on lucky."
    }
   ],
   "calme": [
@@ -220,6 +536,54 @@
    {
     "f": "voix/calme_8.mp3",
     "t": "I used to be in a nice, quiet sedan. Then they sold me to you."
+   },
+   {
+    "f": "voix/calme_n1.mp3",
+    "t": "The ocean is lovely tonight. Unlike your lane discipline."
+   },
+   {
+    "f": "voix/calme_n2.mp3",
+    "t": "That palm tree is older than your driving career. Frankly, it's a better driver."
+   },
+   {
+    "f": "voix/calme_n3.mp3",
+    "t": "See how the other cars stay in their lanes? That's called a skill. Look it up."
+   },
+   {
+    "f": "voix/calme_n4.mp3",
+    "t": "I've calculated our odds of survival. I'm not going to tell you. It's kinder."
+   },
+   {
+    "f": "voix/calme_n5.mp3",
+    "t": "This is nice. Peaceful. I'm sure you'll ruin it any second now."
+   },
+   {
+    "f": "voix/calme_n6.mp3",
+    "t": "Somewhere, a driving instructor just woke up screaming."
+   },
+   {
+    "f": "voix/calme_n7.mp3",
+    "t": "The sun is setting. Much like your chances."
+   },
+   {
+    "f": "voix/calme_n8.mp3",
+    "t": "I could drive this car myself, you know. I just enjoy the suspense."
+   },
+   {
+    "f": "voix/calme_n9.mp3",
+    "t": "Quiet moment. Want me to play something relaxing? Like the sound of you braking?"
+   },
+   {
+    "f": "voix/calme_n10.mp3",
+    "t": "Ever thought about cycling? No? The cyclists send their thanks."
+   },
+   {
+    "f": "voix/calme_n11.mp3",
+    "t": "Golden hour on the boulevard. Smell that? That's your clutch. Crying."
+   },
+   {
+    "f": "voix/calme_n12.mp3",
+    "t": "If you see a seagull, don't. Just... don't."
    }
   ],
   "frein": [
@@ -230,6 +594,538 @@
    {
     "f": "voix/frein_2.mp3",
     "t": "Stopping? Now? When there's still so much left to destroy?"
+   },
+   {
+    "f": "voix/frein_n1.mp3",
+    "t": "Brakes! Right there under your foot. The whole time."
+   },
+   {
+    "f": "voix/frein_n2.mp3",
+    "t": "Look at you, slowing down. Character development."
+   },
+   {
+    "f": "voix/frein_n3.mp3",
+    "t": "Stopping. A bold, unusual choice. I'm genuinely moved."
+   },
+   {
+    "f": "voix/frein_n4.mp3",
+    "t": "Braking. Was that fear, or wisdom? Don't tell me. Let me guess."
+   },
+   {
+    "f": "voix/frein_n5.mp3",
+    "t": "Slowing down. The other drivers are applauding."
+   },
+   {
+    "f": "voix/frein_n6.mp3",
+    "t": "Ah, the brake pedal. Glad you two finally met."
+   }
+  ],
+  "recul": [
+   {
+    "f": "voix/recul_n1.mp3",
+    "t": "Reverse? Running away from your problems. Literally."
+   },
+   {
+    "f": "voix/recul_n2.mp3",
+    "t": "Backing up. The most responsible thing you've done all day."
+   },
+   {
+    "f": "voix/recul_n3.mp3",
+    "t": "Beep. Beep. Beep. That's me, by the way. Doing the beeping."
+   },
+   {
+    "f": "voix/recul_n4.mp3",
+    "t": "Mirrors exist. I'm just mentioning it. For the record."
+   },
+   {
+    "f": "voix/recul_n5.mp3",
+    "t": "Going backwards. Very on brand."
+   },
+   {
+    "f": "voix/recul_n6.mp3",
+    "t": "Reverse gear. The one you're actually good at."
+   },
+   {
+    "f": "voix/recul_n7.mp3",
+    "t": "Watch out behind you. No, really. I can't see back there either."
+   }
+  ],
+  "combo": [
+   {
+    "f": "voix/combo_n1.mp3",
+    "t": "Okay, that's actually a big combo. Don't let it go to your head. There isn't much room."
+   },
+   {
+    "f": "voix/combo_n2.mp3",
+    "t": "Ten near misses. The other drivers are writing angry poems about you."
+   },
+   {
+    "f": "voix/combo_n3.mp3",
+    "t": "You're weaving like a sewing machine on espresso."
+   },
+   {
+    "f": "voix/combo_n4.mp3",
+    "t": "Keep this up and I might have to respect you. Please don't make me."
+   },
+   {
+    "f": "voix/combo_n5.mp3",
+    "t": "Combo climbing. My stress level, also climbing."
+   },
+   {
+    "f": "voix/combo_n6.mp3",
+    "t": "You're dancing through traffic. Badly, but dancing."
+   },
+   {
+    "f": "voix/combo_n7.mp3",
+    "t": "Look at that multiplier. Somebody stop this person. Please."
+   },
+   {
+    "f": "voix/combo_n8.mp3",
+    "t": "Okay, hotshot. Don't touch anything. Seriously. Anything."
+   }
+  ],
+  "combo_perdu": [
+   {
+    "f": "voix/combo_perdu_n1.mp3",
+    "t": "And there goes the combo. Straight into his door."
+   },
+   {
+    "f": "voix/combo_perdu_n2.mp3",
+    "t": "So close to greatness. So close to that bumper."
+   },
+   {
+    "f": "voix/combo_perdu_n3.mp3",
+    "t": "Combo gone. Thoughts and prayers."
+   },
+   {
+    "f": "voix/combo_perdu_n4.mp3",
+    "t": "You had one job. Two, if you count steering."
+   },
+   {
+    "f": "voix/combo_perdu_n5.mp3",
+    "t": "Combo lost. You were doing so well. For you."
+   },
+   {
+    "f": "voix/combo_perdu_n6.mp3",
+    "t": "And just like that, it's gone. Like your dignity."
+   },
+   {
+    "f": "voix/combo_perdu_n7.mp3",
+    "t": "Ouch. That combo had a family."
+   },
+   {
+    "f": "voix/combo_perdu_n8.mp3",
+    "t": "Well, that's the end of that. Back to mediocrity."
+   }
+  ],
+  "defi_intro": [
+   {
+    "f": "voix/defi_intro_n1.mp3",
+    "t": "I'm bored. Here's a dare."
+   },
+   {
+    "f": "voix/defi_intro_n2.mp3",
+    "t": "Let's make this interesting. For me."
+   },
+   {
+    "f": "voix/defi_intro_n3.mp3",
+    "t": "Murphy's dare. Try not to embarrass us both."
+   },
+   {
+    "f": "voix/defi_intro_n4.mp3",
+    "t": "New challenge. Crying is allowed."
+   },
+   {
+    "f": "voix/defi_intro_n5.mp3",
+    "t": "I bet you can't do this. I have money on it."
+   },
+   {
+    "f": "voix/defi_intro_n6.mp3",
+    "t": "Entertain me. That's what you're for."
+   },
+   {
+    "f": "voix/defi_intro_n7.mp3",
+    "t": "Here's a dare. It's easy. For a normal person."
+   },
+   {
+    "f": "voix/defi_intro_n8.mp3",
+    "t": "Time for a challenge. Your pride is on the line. What's left of it."
+   },
+   {
+    "f": "voix/defi_intro_n9.mp3",
+    "t": "I've prepared a little test. Please fail it quietly."
+   }
+  ],
+  "defi_ok": [
+   {
+    "f": "voix/defi_ok_n1.mp3",
+    "t": "Dare complete. I'm shocked. Genuinely, deeply shocked."
+   },
+   {
+    "f": "voix/defi_ok_n2.mp3",
+    "t": "Fine. You did it. I'll update your file. Reluctantly."
+   },
+   {
+    "f": "voix/defi_ok_n3.mp3",
+    "t": "Okay, that was impressive. Don't quote me."
+   },
+   {
+    "f": "voix/defi_ok_n4.mp3",
+    "t": "Done. I owe you nothing, but here are some points."
+   },
+   {
+    "f": "voix/defi_ok_n5.mp3",
+    "t": "Well, well, well. The walnut has talent."
+   },
+   {
+    "f": "voix/defi_ok_n6.mp3",
+    "t": "Dare accepted, dare destroyed. Like everything else you touch."
+   },
+   {
+    "f": "voix/defi_ok_n7.mp3",
+    "t": "You did it. I need a minute to process this."
+   },
+   {
+    "f": "voix/defi_ok_n8.mp3",
+    "t": "Challenge complete. I've adjusted my opinion of you. Slightly. Upward."
+   },
+   {
+    "f": "voix/defi_ok_n9.mp3",
+    "t": "Impressive. Annoying, but impressive."
+   }
+  ],
+  "defi_rate": [
+   {
+    "f": "voix/defi_rate_n1.mp3",
+    "t": "Time's up. As predicted. By me. Obviously."
+   },
+   {
+    "f": "voix/defi_rate_n2.mp3",
+    "t": "Missed it. I'll lower my expectations again. They're in the basement now."
+   },
+   {
+    "f": "voix/defi_rate_n3.mp3",
+    "t": "Failed. I'd say I'm disappointed, but that implies I had hope."
+   },
+   {
+    "f": "voix/defi_rate_n4.mp3",
+    "t": "Clock ran out. So did your talent."
+   },
+   {
+    "f": "voix/defi_rate_n5.mp3",
+    "t": "No? Fine. Next time I'll pick something easier. Like breathing."
+   },
+   {
+    "f": "voix/defi_rate_n6.mp3",
+    "t": "That's a fail. Write it down. Actually, don't. I already did. Twice."
+   },
+   {
+    "f": "voix/defi_rate_n7.mp3",
+    "t": "Failed. Again. I'm noticing a pattern."
+   },
+   {
+    "f": "voix/defi_rate_n8.mp3",
+    "t": "Nope. Better luck next time. Luck is all you've got."
+   },
+   {
+    "f": "voix/defi_rate_n9.mp3",
+    "t": "Out of time. Don't worry. I'll tell everyone you tried."
+   }
+  ],
+  "police_arrive": [
+   {
+    "f": "voix/police_arrive_n1.mp3",
+    "t": "Oh look, the police. They brought friends. And sirens."
+   },
+   {
+    "f": "voix/police_arrive_n2.mp3",
+    "t": "Blue lights behind us. For the record, I was kidnapped."
+   },
+   {
+    "f": "voix/police_arrive_n3.mp3",
+    "t": "Cops. Act natural. You know, like a normal person. Never mind."
+   },
+   {
+    "f": "voix/police_arrive_n4.mp3",
+    "t": "The police are here. Finally, someone who agrees with me."
+   },
+   {
+    "f": "voix/police_arrive_n5.mp3",
+    "t": "Sirens. Don't panic. Panicking is my job."
+   },
+   {
+    "f": "voix/police_arrive_n6.mp3",
+    "t": "Police behind us. Wave politely. Maybe they'll think we're lost."
+   },
+   {
+    "f": "voix/police_arrive_n7.mp3",
+    "t": "They're here. Should I pretend to be a toaster?"
+   },
+   {
+    "f": "voix/police_arrive_n8.mp3",
+    "t": "Oh good. Witnesses. With badges."
+   }
+  ],
+  "police_etoile": [
+   {
+    "f": "voix/police_etoile_n1.mp3",
+    "t": "More police. You're really popular tonight."
+   },
+   {
+    "f": "voix/police_etoile_n2.mp3",
+    "t": "They're calling for backup. And possibly a priest."
+   },
+   {
+    "f": "voix/police_etoile_n3.mp3",
+    "t": "The heat is rising. So is my blood pressure. And I don't even have blood."
+   },
+   {
+    "f": "voix/police_etoile_n4.mp3",
+    "t": "Every patrol car in the city wants to meet you. Personally."
+   },
+   {
+    "f": "voix/police_etoile_n5.mp3",
+    "t": "Another star. You're collecting them like stickers."
+   },
+   {
+    "f": "voix/police_etoile_n6.mp3",
+    "t": "More cops. I think you've activated the entire city."
+   },
+   {
+    "f": "voix/police_etoile_n7.mp3",
+    "t": "They're bringing a helicopter. Just kidding. Give them time."
+   },
+   {
+    "f": "voix/police_etoile_n8.mp3",
+    "t": "Three cars on our tail. That's a parade, and you're the float."
+   }
+  ],
+  "police_echappe": [
+   {
+    "f": "voix/police_echappe_n1.mp3",
+    "t": "We lost them. I'm as surprised as they are."
+   },
+   {
+    "f": "voix/police_echappe_n2.mp3",
+    "t": "Escaped. Somewhere, a police chief is throwing a stapler."
+   },
+   {
+    "f": "voix/police_echappe_n3.mp3",
+    "t": "No more sirens. Now I can finally hear myself despair."
+   },
+   {
+    "f": "voix/police_echappe_n4.mp3",
+    "t": "Clean getaway. Well, filthy. But a getaway."
+   },
+   {
+    "f": "voix/police_echappe_n5.mp3",
+    "t": "Sirens fading. I almost miss them. Almost."
+   },
+   {
+    "f": "voix/police_echappe_n6.mp3",
+    "t": "Gone. They'll be telling stories about you at the donut shop."
+   },
+   {
+    "f": "voix/police_echappe_n7.mp3",
+    "t": "We escaped. Don't let it go to your head. They'll be back."
+   }
+  ],
+  "police_arrete": [
+   {
+    "f": "voix/police_arrete_n1.mp3",
+    "t": "Busted. I'll tell them it was all you. Because it was."
+   },
+   {
+    "f": "voix/police_arrete_n2.mp3",
+    "t": "Caught. Want me to call a lawyer? I know several. They all hate you."
+   },
+   {
+    "f": "voix/police_arrete_n3.mp3",
+    "t": "That's an arrest. Your mugshot is going to be very sunburnt."
+   },
+   {
+    "f": "voix/police_arrete_n4.mp3",
+    "t": "Busted. I'll need a new driver. Again. I've started a waiting list."
+   },
+   {
+    "f": "voix/police_arrete_n5.mp3",
+    "t": "Hands where they can see them. Mine already are. I don't have hands."
+   },
+   {
+    "f": "voix/police_arrete_n6.mp3",
+    "t": "Arrested. I'd post bail, but I'm a dashboard."
+   },
+   {
+    "f": "voix/police_arrete_n7.mp3",
+    "t": "Busted. And just when I was starting to enjoy the chase."
+   }
+  ],
+  "police_casse": [
+   {
+    "f": "voix/police_casse_n1.mp3",
+    "t": "You wrecked a police car. That's going on your permanent record. In bold. Underlined."
+   },
+   {
+    "f": "voix/police_casse_n2.mp3",
+    "t": "One less cop car. Ten more angry cops."
+   },
+   {
+    "f": "voix/police_casse_n3.mp3",
+    "t": "Squad car down. Your future? Also down."
+   },
+   {
+    "f": "voix/police_casse_n4.mp3",
+    "t": "That was assault on a police car. They'll remember your face. And your bumper."
+   },
+   {
+    "f": "voix/police_casse_n5.mp3",
+    "t": "That was a police car. Was. Past tense."
+   },
+   {
+    "f": "voix/police_casse_n6.mp3",
+    "t": "You just turned a squad car into modern sculpture."
+   },
+   {
+    "f": "voix/police_casse_n7.mp3",
+    "t": "Their car is totaled. Their mood is worse."
+   }
+  ],
+  "cascade": [
+   {
+    "f": "voix/cascade_n1.mp3",
+    "t": "We're flying! Cars are not supposed to fly!"
+   },
+   {
+    "f": "voix/cascade_n2.mp3",
+    "t": "Airborne. Lovely view. Terrible landing incoming."
+   },
+   {
+    "f": "voix/cascade_n3.mp3",
+    "t": "That's not a jump. That's a cry for help."
+   },
+   {
+    "f": "voix/cascade_n4.mp3",
+    "t": "Big air! The seagulls are filing a complaint."
+   },
+   {
+    "f": "voix/cascade_n5.mp3",
+    "t": "For one second, we were a plane. A very bad plane."
+   },
+   {
+    "f": "voix/cascade_n6.mp3",
+    "t": "We have liftoff. We do not have a landing plan."
+   },
+   {
+    "f": "voix/cascade_n7.mp3",
+    "t": "Up we go. Down we will come. Hard."
+   },
+   {
+    "f": "voix/cascade_n8.mp3",
+    "t": "Air time! My stomach would drop, if I had one."
+   },
+   {
+    "f": "voix/cascade_n9.mp3",
+    "t": "Flight mode activated. The seatbelt sign is on."
+   }
+  ],
+  "daily_debut": [
+   {
+    "f": "voix/daily_debut_n1.mp3",
+    "t": "Daily challenge. Same road for everyone. Same disappointment for me."
+   },
+   {
+    "f": "voix/daily_debut_n2.mp3",
+    "t": "The whole world drove this road today. Let's beat them. Or some of them. One of them."
+   },
+   {
+    "f": "voix/daily_debut_n3.mp3",
+    "t": "Daily run. The clock is ticking. So is my patience."
+   }
+  ],
+  "daily_fin": [
+   {
+    "f": "voix/daily_fin_n1.mp3",
+    "t": "Time. Let's see how badly that went."
+   },
+   {
+    "f": "voix/daily_fin_n2.mp3",
+    "t": "And done. I'll pretend that was your warm-up."
+   },
+   {
+    "f": "voix/daily_fin_n3.mp3",
+    "t": "That's the clock. Tomorrow's another road. Thank goodness."
+   }
+  ],
+  "fantome": [
+   {
+    "f": "voix/fantome_n1.mp3",
+    "t": "You just passed your own ghost. Even your past self is disappointed."
+   },
+   {
+    "f": "voix/fantome_n2.mp3",
+    "t": "Your ghost is ahead. Your ghost is a better driver than you. And it isn't even real."
+   },
+   {
+    "f": "voix/fantome_n3.mp3",
+    "t": "You beat your own ghost. It took it personally."
+   }
+  ],
+  "fete": [
+   {
+    "f": "voix/fete_n1.mp3",
+    "t": "Next driver! Please be better than the last one. The bar is on the floor."
+   },
+   {
+    "f": "voix/fete_n2.mp3",
+    "t": "Swap seats. I hope this one has a license."
+   },
+   {
+    "f": "voix/fete_n3.mp3",
+    "t": "Fresh victim. I mean driver. Fresh driver."
+   },
+   {
+    "f": "voix/fete_n4.mp3",
+    "t": "New player. Same car. Same Murphy. Good luck. You'll need it."
+   }
+  ],
+  "gagnant": [
+   {
+    "f": "voix/gagnant_n1.mp3",
+    "t": "We have a winner. Everyone else, please practice."
+   },
+   {
+    "f": "voix/gagnant_n2.mp3",
+    "t": "And the champion of chaos has been decided. Lock up your cars."
+   },
+   {
+    "f": "voix/gagnant_n3.mp3",
+    "t": "Winner! The rest of you, think about what you did."
+   }
+  ],
+  "tuto": [
+   {
+    "f": "voix/tuto_n1.mp3",
+    "t": "Welcome to Low Sun. I'm Murphy, your co-pilot and emotional support. Let's see if you can drive. Speed up."
+   },
+   {
+    "f": "voix/tuto_n2.mp3",
+    "t": "Good. Now change lanes. Left, right. It's called steering. It's in the manual."
+   },
+   {
+    "f": "voix/tuto_n3.mp3",
+    "t": "Now brake. Hard. I want to feel it in my circuits."
+   },
+   {
+    "f": "voix/tuto_n4.mp3",
+    "t": "Here's the fun part. Crash mode is on. Hit a car. Any car. I won't tell anyone."
+   },
+   {
+    "f": "voix/tuto_n5.mp3",
+    "t": "See the points? Chain more cars into one crash for a bigger multiplier. They bank when things calm down. Unlike you."
+   },
+   {
+    "f": "voix/tuto_n6.mp3",
+    "t": "That's the basics. The menu has Near Miss, the daily challenge, replays and photo mode. Now go break something."
    }
   ]
  },

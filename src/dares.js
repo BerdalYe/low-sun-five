@@ -73,7 +73,7 @@ export class Dares {
     const L = DEFIS[mode].filter(d => d.id !== this.dernier), def = pick(L), n = pick(def.n), c = this.crash, k = this.casse;
     this.dernier = def.id;
     this.cur = { def, mode, n, t: def.temps, temps: def.temps, p: 0, txt: def.txt(n), bonus: def.bonus(n), ev: {}, t0: c.stats.tonneaux || 0, o0: k.stats.casses || 0, p0: k.stats.palmiers || 0 };
-    this.sound.dire(`${pick(LIGNES.defi_intro).t} ${this.cur.txt}.${/seconds/.test(this.cur.txt) ? '' : ` ${def.temps} seconds.`}`, true);
+    this.sound.dire(pick(LIGNES.defi_intro), true);      // l'intro de Murphy, enregistrée ; le défi lui-même s'affiche dans son cadre
     this.maj(true);
   }
   finir(ok) {
