@@ -1229,7 +1229,7 @@ export class World {
     const relD = Math.atan2(Math.sin(p.yaw - base), Math.cos(p.yaw - base));
     const glisse = !recule && input.hand > 0 && p.v > 2.5;
     if (Math.abs(p.v) < 6 || (Math.abs(relD) > 0.8 && Math.abs(p.v) < 12) || glisse) this.demiTour = true;
-    else if (Math.abs(relD) < 0.25 || Math.abs(p.v) > 16) this.demiTour = false;
+    else if (Math.abs(relD) < 0.25 || (Math.abs(p.v) > 16 && Math.abs(relD) < 0.6)) this.demiTour = false;      // (vite mais encore très de travers : on attend, sinon le bord la retournait d'un coup)
     // <<< DEMI-TOUR
     // >>> BOÎTE cinq rapports, couple selon le régime, coupure pendant le passage du rapport, résistance de l'air
     const B = BOITE, av = Math.abs(p.v), drag = 0.15 + 0.00038 * av * av;
@@ -1331,11 +1331,19 @@ export class World {
     // DÉRIVE en glissade, les roues avant tiennent encore et peuvent braquer bien plus (contre-braquage) ; une propulsion qu'on garde
     // à l'accélérateur en pleine glissade ne retrouve pas son adhérence arrière (survirage de puissance) : on tient la dérive au gaz et au volant
     const gaz = input.brake > 0 ? 0 : (input.gas || 0), slide = smooth(0.08, 0.30, Math.abs(derive)) * Math.min(1, avB / 5);
-    let rCible = p.v * Math.tan((dMax + (0.50 - dMax) * slide) * p.steer) / L;
+    // en glissade l'avant braque plus (contre-braquage), mais moins à grande vitesse : à 150 km/h un coup de volant faisait virer la caisse
+    // de 200°/s
+    const dGl = Math.max(dMax, Math.min(0.50, 6 / Math.max(avB, 1)));
+    let rCible = p.v * Math.tan((dMax + (dGl - dMax) * slide) * p.steer) / L;
     if (glisse) {
       // frein à main : les roues arrière bloquées ne tiennent plus de côté ; la voiture pivote selon le braquage, et une glissade déjà
       // commencée s'entretient d'elle-même (plus de rotation imposée : elle s'emballe ou se rattrape selon le volant)
-      rCible = rCible * 0.7 + p.steer * 1.25 * smooth(1.5, 7, avB) + derive * 0.5;      // (plus calme : 1,9 et 1,2 avant)
+      // La rotation suit la vitesse (une voiture qui ralentit tourne moins vite : plus de toupie sur place), elle ne s'auto-entretient plus,
+      // et au-delà d'une cinquantaine de degrés de travers l'avant qui tient la ramène : on dérape, on ne fait pas des ronds.
+      rCible = rCible * 0.45 + p.steer * Math.min(0.9, 0.06 * avB) * smooth(1.5, 7, avB) + derive * 0.1
+        - Math.sign(derive) * Math.max(0, Math.abs(derive) - 0.45) * 7;
+      const rMax = Math.min(avB / 3.2, 1.7);      // pas plus serré qu'un cercle de 3 m, et pas une toupie à pleine vitesse
+      rCible = clamp(rCible, -rMax, rMax);
     } else rCible -= derive * (2.2 + 0.08 * avB) * Math.min(1, avB / 4) * (1 - 0.3 * slide - 0.5 * gaz * slide);      // DÉRIVE : l'arrière se recale peu à peu (et encore moins au gaz)
     // aide au cap : volant presque lâché, voiture presque dans l'axe, en roulant : elle se remet droite (moins en mode crash)
     if (!vif && !glisse && Math.abs(p.steer) < 0.12 && avB > 7 && Math.abs(rel) < 0.35) rCible -= rel * 1.3;      // SANS AIDE : en Crash et Near Miss, rien
@@ -1344,14 +1352,29 @@ export class World {
     const dsRoute = p.v * Math.cos(p.yaw - derive) / Math.max(0.5, 1 - a.k * p.d);
     rel += (p.rLacet - a.k * dsRoute) * dt;      // DEUX SENS : la route tourne sous la voiture d'autant qu'elle avance (dsRoute porte déjà le signe) : pas de « sens » ici
     // la trajectoire suit le cap autant que l'adhérence le permet : beaucoup sur l'asphalte, peu au frein à main ou sur le sable
-    const aTraj = glisse ? 7 : grip * (1.3 - 0.35 * slide - 0.55 * gaz * slide), raideur = 7 + 30 / (1 + avB);      // DÉRIVE : la trajectoire suit mieux le cap (moins de travers)      // DÉRIVE : au gaz, la trajectoire rattrape le cap plus lentement
+    const aTraj = glisse ? 9 : grip * (1.3 - 0.35 * slide - 0.55 * gaz * slide), raideur = 7 + 30 / (1 + avB);      // DÉRIVE : la trajectoire suit mieux le cap (moins de travers)      // DÉRIVE : au gaz, la trajectoire rattrape le cap plus lentement
     const wTraj = clamp(derive * raideur, -aTraj / Math.max(avB, 0.5), aTraj / Math.max(avB, 0.5));
-    derive = clamp(derive + (p.rLacet - wTraj) * dt, -1.0, 1.0);
+    // la trajectoire ne tourne que de ce que les pneus peuvent tenir (wTraj) : si le capot pivote plus loin que le travers maximal, c'est
+    // lui qu'on retient (la caisse bute sur le grip de l'avant), et non la trajectoire qu'on traîne avec : sinon, à 150 km/h, tout l'élan
+    // partait de côté d'un coup (une dizaine de g, la voiture « lancée » sur le côté)
+    derive += (p.rLacet - wTraj) * dt;
+    if (Math.abs(derive) > 1.0) {
+      const exces = derive - Math.sign(derive) * 1.0;
+      rel -= exces; derive -= exces;
+      p.rLacet = wTraj + (p.rLacet - wTraj) * 0.5;
+    }
     if (avB < 0.4) derive *= 1 - Math.min(1, dt * 8);      // à l'arrêt, plus de glissade
     // contre une limite (file, assistance) : on se remet droit en douceur ; en demi-tour, le bord arrête seulement l'écart
     const relT = rel - derive;
     const fB = relT > 0 ? clamp((hiR - dR) / marge, 0, 1) : relT < 0 ? clamp((dR - loR) / marge, 0, 1) : 1;
-    if (!this.demiTour && !glisse && fB < 1) { const k = 1 - (1 - fB) * Math.min(1, dt * 6); rel *= k; derive *= k; p.rLacet *= k; }
+    // (la trajectoire ne s'y redresse pas plus vite que l'adhérence ne le permet : sinon, en sortie de glissade contre le bord, la voiture
+    // repartait d'un coup dans l'axe, plusieurs g de côté)
+    if (!this.demiTour && !glisse && fB < 1) {
+      const k = 1 - (1 - fB) * Math.min(1, dt * 6), cap0 = rel - derive, lim = 0.4 * aTraj / Math.max(avB, 0.5) * dt;      // (en plus de l'adhérence, qui tourne déjà la trajectoire)
+      rel += clamp(rel * (k - 1), -1.2 * dt, 1.2 * dt); p.rLacet *= k;      // le capot se remet dans l'axe à 70°/s au plus : pas de coup de raquette
+      const cap1 = cap0 + clamp(rel - derive * k - cap0, -lim, lim);
+      derive = clamp(rel - cap1, -1.0, 1.0); rel = cap1 + derive;
+    }
     // la glissade coûte de la vitesse (les pneus frottent de biais) ; le frein à main freine l'arrière
     { const perte = (Math.abs(Math.sin(derive)) * (glisse ? 12 : 8) + (input.hand > 0 && !recule ? 4.5 : 0)) * dt;
       p.v = p.v > 0 ? Math.max(0, p.v - perte) : Math.min(0, p.v + perte); }
@@ -1421,6 +1444,12 @@ export class World {
         const S = c.j * JCT, e = this.feu(c.j).tr, libre = this.crash && this.crash.on;
         const joueur = !libre && p.s > S - Math.max(90, p.v * 6) && p.s < S + 14;
         if ((e !== 2 && !(e === 1 && g < 4)) || joueur) { if (g + 7.5 < lead) { lead = Math.max(0.01, g + 7.5); vLead = 0; } }
+        // même au vert, on ne s'engage pas devant une voiture du boulevard qui arrive (feu grillé, police, retardataire)
+        else if (g + 7.5 < lead) for (const o of this.traffic) {
+          if (o.body) continue;
+          const ga = (c.s - o.s) * o.dir;                      // ce qu'il lui reste avant notre traversée
+          if (ga > -4 && ga < 6 + o.cur * 2.2 && o.cur > 0.8) { lead = Math.max(0.01, g + 7.5); vLead = 0; break; }
+        }
       }
       // une épave ou la voiture du joueur en travers de la voie : on freine
       // >>> CARAMBOLAGE ceux qui traversent ne s'arrêtent plus net devant une épave : ils la voient plus ou moins tard (crash.attention)
@@ -1434,6 +1463,17 @@ export class World {
         };
         for (const b of epaves) obst(b);
         if (this.crash.playerDyn) obst(this.crash.pb);
+      }
+      // déjà engagée ou pas : une voiture du boulevard dont le capot est dans sa voie (à moins de 3,4 m de son axe : arrêtée trop loin, feu
+      // grillé, police) a la priorité, elle passe et celle-ci l'attend (la même règle, vue de l'autre côté, dans stepTraffic : jamais les deux
+      // ne s'attendent, jamais les deux ne passent)
+      for (const o of this.traffic) {
+        if (o.body || Math.abs(o.s - c.s) > 3.4) continue;
+        const g2 = (o.d - c.d) * c.dir;
+        if (g2 > 0 && g2 < 40 && Math.max(0.01, g2 - 3.4) + 7.5 < lead) {
+          if (this.crash && this.crash.on && Math.abs(c.s - p.s) < 240 && !this.crash.attention(c, g2, 0)) continue;
+          lead = Math.max(0.01, g2 - 3.4) + 7.5; vLead = 0;
+        }
       }
       const cible = lead < 45 ? Math.min(c.v, Math.max(0, vLead + (lead - 7.5) * 0.7)) : c.v;
       c.cur += (cible - c.cur) * (1 - Math.exp(-dt * 2.2));
@@ -1473,8 +1513,10 @@ export class World {
       if (c.body) continue;
       // <<< CRASH
       let lead = 1e9, vLead = c.v;
+      // la voiture de devant : toute voiture de notre sens qui déborde sur notre trajectoire, pas seulement celle « de notre file » (une
+      // voiture à cheval sur deux files, la police qui change de file, étaient invisibles : on leur passait au travers)
       for (const o of T) {
-        if (o === c || o.lane !== c.lane) continue;
+        if (o === c || o.body || o.dir !== c.dir || Math.abs(o.d - c.d) > 1.9) continue;
         const gap = (o.s - c.s) * c.dir;
         if (gap > 0 && gap < lead) { lead = gap; vLead = o.cur; }
       }
@@ -1490,8 +1532,22 @@ export class World {
           if (g > 0 && g < 90 && (e === 0 || (e === 1 && g > c.cur * 1.1)) && g + 9.5 < lead) { lead = g + 9.5; vLead = 0; }
         }
       }
+      // une voiture qui traverse le carrefour devant soi (déjà engagée, ou qui arrive) : on la laisse passer au lieu de lui passer au travers
+      for (const x of this.cross) {
+        if (x.body) continue;
+        const g = (x.s - c.s) * c.dir;
+        if (g > 70 || g + 3.5 >= lead) continue;
+        const dx = (c.d - x.d) * x.dir;                       // > 0 : notre file est encore devant elle
+        if (dx < -2.4) continue;                               // elle a déjà dégagé notre file
+        if (g < 3.4 && dx > 0) continue;      // déjà le capot dans sa voie, et elle n'y est pas encore : on dégage, c'est elle qui attend
+        const engagee = Math.abs(x.d) < 8.6;
+        if (!engagee && !(x.cur > 1 && dx < 2.4 + x.cur * 2.0)) continue;      // arrêtée à sa ligne : elle attend, nous passons
+        if (this.crash && this.crash.on && Math.abs(c.s - p.s) < 240 && !this.crash.attention(c, g, 0)) continue;   // en mode crash, il arrive qu'on ne la voie pas (seulement là où les chocs existent)
+        lead = g + 3.5; vLead = 0;      // (arrêt à 6 m de son axe : le capot reste hors de sa voie)
+      }
       // <<< CARREFOUR
       // >>> CRASH les conducteurs freinent devant une épave ou une voiture à contresens
+      const leadVu = lead, vLeadVu = vLead;      // ce qui est vraiment devant (le conducteur distrait de leadFor peut l'ignorer, la butée non)
       const cur0 = c.cur, cb = this.crash && this.crash.on ? this.crash.leadFor(c, lead) : null;
       if (cb) { lead = cb.gap; vLead = cb.v; }
       // <<< CRASH
@@ -1504,9 +1560,9 @@ export class World {
       // <<< CRASH
       c.s += c.cur * c.dir * dt;
       // >>> CRASH en mode crash, plus de garde-fou : les voitures peuvent se toucher
-      const sansChoc = !(this.crash && this.crash.on);
+      const sansChoc = !(this.crash && this.crash.on) || Math.abs(c.s - p.s) > 250;      // (au-delà de 250 m, le module de crash ne teste plus les chocs : la butée reprend, sinon les files d'attente se chevauchaient)
       // <<< CRASH
-      if (sansChoc && lead < 5.25 && lead > 0) { c.s -= (5.25 - lead) * c.dir * Math.min(1, dt * 20); c.cur = Math.min(c.cur, vLead); }
+      if (sansChoc && leadVu < 5.25 && leadVu > 0) { c.s -= (5.25 - leadVu) * c.dir * Math.min(1, dt * 20); c.cur = Math.min(c.cur, vLeadVu); }
       if (sansChoc && Math.abs(p.d - c.d) < 1.92 && (p.s - c.s) * c.dir > 0 && (p.s - c.s) * c.dir < 4.96 && p.v * Math.cos(p.yaw) * c.dir > -1) { c.s = p.s - 4.96 * c.dir; c.cur = Math.min(c.cur, Math.max(0, p.v * Math.cos(p.yaw) * c.dir)); }
       c.wheel += c.cur / 0.335 * dt;
       // CAP une voiture qui change de file (ou que la police déplace) tourne dans le sens où elle va : plus de pas de côté en crabe.

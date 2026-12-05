@@ -143,6 +143,7 @@ export class CarMesh {
     const lots = { opaque: Array.from({ length: NG }, () => []), verre: Array.from({ length: NG }, () => []), roues: [] };
     let nv = 0;
     const inconnues = new Set();
+    const copies = new Map();                      // sommet de la coque recopié dans un groupe : (indice × 16 + groupe) → indice
     for (const pc of pieces) {
       const roue = /^wheel_/.test(pc.name), M = pc.M;
       const grp = (GROUPES.find(g => pc.name.startsWith(g[0])) || [0, 0])[1];
@@ -173,6 +174,18 @@ export class CarMesh {
             const cx = (V[a * 8] + V[b * 8] + V[c * 8]) / 3, cy = (V[a * 8 + 1] + V[b * 8 + 1] + V[c * 8 + 1]) / 3, cz = (V[a * 8 + 2] + V[b * 8 + 2] + V[c * 8 + 2]) / 3;
             g = groupeDansCoque(cx, cy, cz, (V[a * 8 + 3] + V[b * 8 + 3] + V[c * 8 + 3]) / 3, (V[a * 8 + 4] + V[b * 8 + 4] + V[c * 8 + 4]) / 3);
             if (verre && g < 7) g = 0;                     // seules les vitres de porte suivent leur pièce
+            // le triangle change de groupe : ses sommets aussi (copiés, une fois par groupe), pour que le nuanceur sache quelle pièce il
+            // dessine (capot et portes pivotent sur leur charnière quand leur serrure a lâché)
+            if (g) {
+              const dup = (i) => {
+                const key = i * 16 + g;
+                let j = copies.get(key);
+                if (j === undefined) { j = nv++; copies.set(key, j); for (let q = 0; q < 8; q++) V.push(V[i * 8 + q]); V[j * 8 + 6] = mi + 32 * g; }
+                return j;
+              };
+              (verre ? lots.verre : lots.opaque)[g].push(dup(a), dup(b), dup(c));
+              continue;
+            }
           }
           (roue ? (verre ? wVe : wOp) : (verre ? lots.verre : lots.opaque)[g]).push(a, b, c);
         }

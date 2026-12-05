@@ -2,6 +2,10 @@
 // Le menu ne connaît pas le jeu : l'hôte lui donne ses actions (host.*) et la galerie se dessine elle-même dans son onglet.
 
 import { RUBRIQUES } from './settings.js';
+import { UPDATES } from './notes.js';
+// NOTES : la dernière note de mise à jour lue (localStorage) ; tant qu'elle n'est pas la plus récente, une pastille signale la nouveauté
+const NOTES_CLE = 'lowsun.notesVues';
+const notesVues = () => { try { return localStorage.getItem(NOTES_CLE); } catch (e) { return null; } };
 
 const OPTS = {
   preset: [['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['extreme', 'Extreme']],
@@ -70,6 +74,7 @@ export class Menu {
     btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
     btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.toggle(); });
     document.body.appendChild(btn);
+    btn.classList.toggle('neuf', notesVues() !== UPDATES[0].id);      // NOTES : une mise à jour pas encore lue
 
     const root = this.root = document.createElement('div');
     root.id = 'menu'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Menu');
@@ -163,6 +168,7 @@ export class Menu {
       if (b.dataset.act === 'close') return this.toggle(false);
       if (b.dataset.act === 'reset') return this.cfg.reset(RUBRIQUES[this.sub]);
       if (b.dataset.play) return this.action(b.dataset.play, b.dataset.v);
+      if (b.dataset.notes) { this.notesOuvert = b.dataset.notes === 'ouvrir' ? !this.notesOuvert : this.notesOuvert; if (b.dataset.notes === 'tout') this.notesTout = !this.notesTout; this.lireNotes(); return this.dessinerPlay(); }
       const g = b.closest('[data-k]'); if (!g) return;
       const k = g.dataset.k;
       if (g.classList.contains('gx-tog')) return this.cfg.set(k, !this.cfg.s[k]);
@@ -198,9 +204,30 @@ export class Menu {
     else if (a === 'dailytop') { this.toggle(false); h.dailyTop(); }
   }
 
+  // NOTES : la dernière note est lue dès qu'on l'ouvre
+  lireNotes() {
+    if (!this.notesOuvert) return;
+    try { localStorage.setItem(NOTES_CLE, UPDATES[0].id); } catch (e) { /* navigation privée */ }
+    this.btn.classList.remove('neuf');
+  }
+  notesHtml() {
+    const neuf = notesVues() !== UPDATES[0].id, u = UPDATES[0];
+    const liste = (n) => `<ul>${n.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    return `
+      <section class="mn-notes${this.notesOuvert ? ' ouvert' : ''}">
+        <button class="mn-nh" data-notes="ouvrir" aria-expanded="${!!this.notesOuvert}">
+          <span class="mn-k">What's new</span>${neuf ? '<i class="mn-new">New</i>' : ''}
+          <b>${esc(u.title)}</b><span class="mn-nd">${esc(u.date)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        ${this.notesOuvert ? `${liste(u)}
+          ${this.notesTout ? UPDATES.slice(1).map(n => `<div class="mn-old"><b>${esc(n.title)}</b><span class="mn-nd">${esc(n.date)}</span>${liste(n)}</div>`).join('') : ''}
+          <button class="mn-more" data-notes="tout">${this.notesTout ? 'Hide older updates' : 'Older updates'}</button>` : ''}
+      </section>`;
+  }
+
   dessinerPlay() {
     const el = this.root.querySelector('.mn-play'), h = this.host, m = h.mode(), d = h.dailyInfo();
-    el.innerHTML = `
+    el.innerHTML = this.notesHtml() + `
       <section class="mn-daily">
         <div class="mn-dh"><span class="mn-k">Daily challenge #${d.num}</span><span class="mn-streak">${d.streak > 1 ? `🔥 ${d.streak}-day streak` : d.streak === 1 ? '🔥 1 day' : ''}</span></div>
         <div class="mn-dt">${esc(d.titre)}</div>
@@ -264,6 +291,22 @@ const STYLE = `
 .hudbtn svg { display: block; width: 100%; height: 100%; }
 .hudbtn.on { opacity: 1; color: #ffff00; background: rgba(0,0,0,.45); }
 #menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 48px); }
+#menubtn.neuf::after { content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #ffff00; box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
+#menu .mn-notes { padding-top: 10px; padding-bottom: 10px; }
+#menu .mn-nh { width: 100%; display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 4px 8px; border: 0; background: none; padding: 4px 0; text-align: left; color: inherit; }
+#menu .mn-nh .mn-k { grid-column: 1; }
+#menu .mn-nh .mn-new { grid-column: 2; font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #100d0a; background: #ffff00; border-radius: 4px; padding: 2px 5px; }
+#menu .mn-nh b { grid-column: 1 / 4; grid-row: 2; font-size: 15px; font-weight: 600; }
+#menu .mn-nh .mn-nd, #menu .mn-old .mn-nd { font-size: 12px; opacity: .55; }
+#menu .mn-nh .mn-nd { grid-column: 4; grid-row: 2; }
+#menu .mn-nh svg { grid-column: 5; grid-row: 1 / 3; width: 18px; height: 18px; opacity: .6; transition: transform .2s; }
+#menu .mn-notes.ouvert .mn-nh svg { transform: rotate(180deg); }
+#menu .mn-notes ul { margin: 8px 0 4px; padding-left: 18px; font-size: 13px; line-height: 1.45; opacity: .88; }
+#menu .mn-notes li + li { margin-top: 4px; }
+#menu .mn-old { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.08); }
+#menu .mn-old b { font-size: 14px; font-weight: 600; margin-right: 8px; }
+#menu .mn-more { border: 0; background: none; padding: 6px 0 2px; font-size: 13px; font-weight: 600; color: #ffff00; opacity: .85; }
+#menu .mn-more:hover { opacity: 1; }
 html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
   background: rgba(0,0,0,.42); opacity: 0; visibility: hidden; transition: opacity .22s, visibility 0s .22s, background .3s;

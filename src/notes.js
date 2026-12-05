@@ -1,0 +1,44 @@
+// Low Sun : notes de mise à jour, affichées dans le menu (onglet Play, « What's new »). La plus récente d'abord.
+// À chaque mise à jour : ajouter une entrée en tête (id unique, date lisible, titre, points) et la reporter dans CHANGELOG.md.
+// Le menu signale une nouveauté (pastille sur le bouton du menu) tant que le joueur n'a pas ouvert la dernière note.
+
+export const UPDATES = [
+  {
+    id: '2026-12-05b', date: 'Dec 5, 2026', title: 'Wrecks, manners and a calmer Murphy',
+    items: [
+      'Cars dent where they are hit, and dents keep building through a pile-up (up to 12 per car).',
+      'Windows break one at a time: a side hit takes that side, a front hit cracks the windshield.',
+      'Headlights shatter and go dark in front hits.',
+      'Doors spring open in side hits and swing as the car spins; only the hardest hits tear them off.',
+      'Hoods pop up, flap in the wind and can fly off at speed.',
+      'Grinding along walls or other cars leaves scrape marks down to bare metal.',
+      'Traffic no longer drives through other cars, at the lights or around police: they brake, and in Crash mode they crash.',
+      'Handbrake fixed at high speed: no more spinning in circles or getting flung sideways.',
+      'Murphy talks less often, so his lines land better.',
+    ],
+  },
+  {
+    id: '2026-12-05a', date: 'Dec 5, 2026', title: 'Murphy finds his voice',
+    items: [
+      'Every Murphy line is voiced, with over 200 new, ruder lines so he rarely repeats himself.',
+      'Graphics settings menu cleaned up.',
+      'The engine stays in place when the hood flies off.',
+    ],
+  },
+  {
+    id: '2026-12-04', date: 'Dec 4, 2026', title: 'Real driving and a living city',
+    items: [
+      'Drive both ways down the boulevard, with a five-speed gearbox and a speedometer.',
+      'Real steering, handbrake slides, exhaust smoke and more explosions.',
+      'People in cars, who drive off after a crash; fairer police with better lights; look-back camera.',
+      'Leaderboards for the day, month and year; chain scoring; better shadows.',
+    ],
+  },
+  {
+    id: '2026-12-03', date: 'Dec 3, 2026', title: 'Low Sun launches',
+    items: [
+      'Cruise, Crash and Near Miss modes on a sunset coastal boulevard.',
+      'Daily challenge, Party mode, Photo mode, replays and the Top 100.',
+    ],
+  },
+];

@@ -158,6 +158,35 @@ float verrePile(vec2 u, float graine, out float trou){
   float des = max(raies((w.x + 0.4 * w.y) / 0.011, 0.18, 0.011), raies((w.y - 0.3 * w.x) / 0.012, 0.18, 0.012));
   return sat(max(0.26 + 0.42 * des + 0.26 * vnoise(u * 90.0), 0.95 - abs(bl - 0.50) / 0.03));
 }
+// rayures de tôle qui a frotté (crash.js rayure()) : par bande, côté × hauteur, début et fin en z, force
+uniform vec4 uScr[4];
+float rayures(vec3 p){
+  float r = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 S = uScr[i];
+    if (S.w <= 0.0 || S.x * p.x <= 0.0 || abs(p.x) < 0.55) continue;
+    float band = 1.0 - smoothstep(0.05 + 0.03 * vnoise(vec2(p.z * 3.0, float(i) * 7.0)), 0.13 + 0.05 * vnoise(vec2(p.z * 4.0, float(i) * 7.0 + 3.0)), abs(p.y - abs(S.x)));
+    float zz = smoothstep(S.y - 0.14, S.y + 0.10, p.z) * (1.0 - smoothstep(S.z - 0.10, S.z + 0.14, p.z));
+    r = max(r, band * zz * S.w);
+  }
+  return r;
+}
+// la bande frottée : vernis terni et apprêt gris par plages, longues rayures jusqu'au métal dans le sens du frottement
+vec3 rayer(vec3 col, vec3 p, vec3 lum, vec3 env){
+  float k = rayures(p);
+  if (k <= 0.0) return col;
+  float kk = min(1.0, k * 1.6);
+  // le vernis arraché par plages : la tôle devient mate et sombre (relatif à la peinture : ça se lit au soleil comme à l'ombre)
+  float plage = 0.70 + 0.30 * smoothstep(0.20, 0.45, vnoise(vec2(p.z * 2.2, p.y * 7.0)) * 0.65 + vnoise(vec2(p.z * 9.0, p.y * 26.0)) * 0.35);
+  col = mix(col, col * 0.26 + vec3(0.02, 0.019, 0.018) * lum, kk * plage);
+  // longues rayures jusqu'au métal, qui brillent ; quelques sillons sombres
+  float fin = 1.0 - smoothstep(0.0015, 0.005, gPx);                // de loin, les traits fins se fondent en une teinte moyenne
+  float r = smoothstep(0.52, 0.72, vnoise(vec2(p.z * 1.1 + p.y * 0.4, p.y * 240.0))) * smoothstep(0.15, 0.45, vnoise(vec2(p.z * 2.3 + 5.0, p.y * 17.0)));
+  float sil = smoothstep(0.70, 0.85, vnoise(vec2(p.z * 0.8 - 3.0, p.y * 330.0)));
+  r = mix(0.06, r, fin); sil = mix(0.08, sil, fin);
+  col = mix(col, col * 1.6 + vec3(0.10, 0.10, 0.11) * lum + env * 0.30, r * kk * 0.85);
+  return mix(col, col * 0.2, sil * kk * 0.7);
+}
 `;
 // <<< DÉTAIL
 
@@ -180,11 +209,26 @@ uniform float uEnvOn;
 uniform float uPolice;    // POLICE : 1 = voiture de police (livrée noir et blanc, étoile sur les portières)
 uniform float uOcc3d;     // OCCUPANTS : 1 = les occupants sont des personnages en volume (pietons3d), dessinés avant la voiture
 uniform float uDmgOn;     // 0 : voiture intacte, rien de ce qui suit n'est lu
-uniform vec4 uDmgA;       // quatre enfoncements : position locale, profondeur
-uniform vec4 uDmgB;
-uniform vec4 uDmgC;
-uniform vec4 uDmgD;
-uniform vec4 uDmgR;       // leur étalement (1 / m²)
+uniform vec4 uDents[12];  // enfoncements : position locale, profondeur (MAX_DENTS dans crash.js)
+uniform vec4 uDentR[3];   // leur étalement (1 / m²), quatre par vecteur
+uniform float uDentN;     // groupes de quatre utilisés (les autres sont vides : on ne les lit pas)
+uniform vec4 uGlass;      // chaque vitre (0 intacte, 1 étoilée, 2 tombée) : pare-brise, lunette, côté gauche, côté droit
+uniform vec4 uOuvre;      // portes déverrouillées (angle, rad) gauche, droite ; capot levé (angle)
+// Les enfoncements autour de p, quatre par quatre. k : facteur sur l'étalement. Renvoie le creux total ; pente : de quoi réduire le pas.
+float dents(vec3 p, float k, out float pente, out float arete) {
+  float creux = 0.0; pente = 0.0; arete = 0.0;
+  for (int j = 0; j < 3; j++) {
+    if (float(j) >= uDentN) break;
+    vec4 A = uDents[j * 4], B = uDents[j * 4 + 1], C = uDents[j * 4 + 2], D = uDents[j * 4 + 3];
+    vec3 qa = p - A.xyz, qb = p - B.xyz, qc = p - C.xyz, qd = p - D.xyz;
+    vec4 r = uDentR[j], dq = vec4(dot(qa, qa), dot(qb, qb), dot(qc, qc), dot(qd, qd)) * r * k, dw = vec4(A.w, B.w, C.w, D.w);
+    vec4 e4 = exp(-dq * dq), bord = e4 * (1.0 - e4);
+    creux += dot(dw, e4);
+    pente += dot(dw * sqrt(r), 6.6 * bord);
+    arete += dot(step(vec4(0.03), dw), bord);
+  }
+  return creux;
+}
 uniform vec4 uCrush;      // raccourcissement avant, arrière ; décalage du choc avant, arrière (-1 gauche … 1 droite)
 uniform vec4 uCrush2;     // pavillon affaissé, capot gondolé, coffre gondolé
 uniform vec4 uWheel;      // roue pliée : AVG, AVD, ARG, ARD
@@ -193,7 +237,7 @@ uniform vec4 uCrashD;     // feux de détresse, côté du pare-chocs avant qui p
 uniform vec4 uParts;      // pièces parties : capot, coffre, portière gauche, portière droite
 uniform vec4 uParts2;     // rétroviseur gauche, rétroviseur droit
 uniform vec4 uWheelOff;   // roue arrachée : AVG, AVD, ARG, ARD
-float gWz = 0.0, gShF = 0.0, gShR = 0.0, gStep = 1.0, gZo = 0.0, gYo = 0.0, gTrou = 0.0;
+float gWz = 0.0, gShF = 0.0, gShR = 0.0, gStep = 1.0, gZo = 0.0, gYo = 0.0, gTrou = 0.0, gPiece = 0.0;
 // <<< CRASH
 float gEnvLod = 0.0;      // 0 fastback, 1 berline à coffre, 2 break ; hauteur en plus
 out vec4 o;
@@ -345,15 +389,15 @@ float map(vec3 p){
   ex = 1e3;
   if (ex < d) { d = ex; gMat = 3.0; }
   // >>> CRASH tôle enfoncée, plis des zones froissées, capot et coffre qui gondolent ; ouvertures laissées par les pièces parties
-  gTrou = 0.0;
-  if (uDmgOn > 0.5 && uParts.x + uParts.y + uParts.z + uParts.w > 0.5) {
+  gTrou = 0.0; gPiece = 0.0;
+  if (uDmgOn > 0.5 && (uParts.x + uParts.y + uParts.z + uParts.w > 0.5 || uOuvre.x + uOuvre.y + uOuvre.z > 0.0)) {
     // capot parti : la baie moteur à nu, avec le bloc au fond ; coffre parti : la malle ouverte ; portière partie : l'habitacle béant
     float trou = 1e3;
-    if (uParts.x > 0.5) trou = sdBox3(vec3(p.x, p.y - 1.02, p.z - 1.66), vec3(0.70, 0.34, 0.50), 0.09);
+    if (uParts.x > 0.5 || uOuvre.z > 0.0) trou = sdBox3(vec3(p.x, p.y - 1.02, p.z - 1.66), vec3(0.70, 0.34, 0.50), 0.09);
     if (uParts.y > 0.5) trou = min(trou, sdBox3(vec3(p.x, p.y - 1.04, p.z + 2.02), vec3(0.66, 0.26, 0.26), 0.08));
-    if ((p.x < 0.0 ? uParts.z : uParts.w) > 0.5) trou = min(trou, sdBox3(vec3(abs(p.x) - 1.02, p.y - 0.80, p.z + 0.02), vec3(0.30, 0.42, 0.52), 0.09));
+    if ((p.x < 0.0 ? uParts.z + uOuvre.x : uParts.w + uOuvre.y) > 0.0) trou = min(trou, sdBox3(vec3(abs(p.x) - 1.02, p.y - 0.80, p.z + 0.02), vec3(0.30, 0.42, 0.52), 0.09));
     if (-trou > d) { d = -trou; gMat = 1.0; gTrou = 1.0; }
-    if (uParts.x > 0.5) {
+    if (uParts.x > 0.5 || uOuvre.z > 0.0) {
       float bloc = min(sdBox3(vec3(p.x, p.y - 0.70, p.z - 1.62), vec3(0.30, 0.10, 0.28), 0.04), sdBox3(vec3(abs(p.x) - 0.47, p.y - 0.72, p.z - 1.50), vec3(0.07, 0.07, 0.16), 0.05));
       // >>> DÉTAIL moteur à nu : filtre à air rond et deux cache-culbuteurs en relief (évalués seulement quand le capot est parti)
       bloc = min(bloc, max(length(vec2(p.x, p.z - 1.60)) - 0.165, abs(p.y - 0.835) - 0.034) - 0.008);
@@ -361,16 +405,30 @@ float map(vec3 p){
       // <<< DÉTAIL
       if (bloc < d) { d = bloc; gMat = 3.0; gTrou = 0.0; }
     }
+    // portes et capot déverrouillés : la pièce, en dalle, pivote sur sa charnière (porte : à l'avant ; capot : au pied du pare-brise)
+    float aP = p.x < 0.0 ? uOuvre.x : uOuvre.y;
+    if (aP > 0.0) {
+      float sd = sign(p.x), c = cos(aP), s = sin(aP);
+      vec2 q = vec2(p.x - sd * 0.92, p.z - 0.70);
+      vec2 f = vec2(q.x * c + q.y * s * sd, q.y * c - q.x * s * sd);          // le point dans le repère de la porte fermée
+      float porte = sdBox3(vec3(f.x, p.y - 0.615, f.y + 0.56), vec3(0.028, 0.315, 0.56), 0.018);
+      if (porte < d) { d = porte; gMat = 1.0; gTrou = 0.0; gPiece = sd; }
+    }
+    if (uOuvre.z > 0.0) {
+      float c = cos(uOuvre.z), s = sin(uOuvre.z);
+      vec2 q = vec2(p.y - 0.86, p.z - 1.00);
+      vec2 f = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+      float capot = sdBox3(vec3(p.x, f.x - 0.012, f.y - 0.585), vec3(0.76, 0.022, 0.585), 0.02);
+      if (capot < d) { d = capot; gMat = 1.0; gTrou = 0.0; gPiece = 2.0; }
+    }
   }
   // loin de la tôle, pas besoin du détail des dégâts : on retire seulement ce que les plis et le capot soulevé peuvent ajouter,
   // AVANT de réduire le pas (sinon une fausse coque apparaît autour des zones froissées)
   if (uDmgOn > 0.5 && d > 0.18) d = (d - 0.07 * (uCrush2.y + uCrush2.z) - 0.035) * gStep;
   else if (uDmgOn > 0.5) {
-    vec3 qa = p - uDmgA.xyz, qb = p - uDmgB.xyz, qc = p - uDmgC.xyz, qd = p - uDmgD.xyz;
-    vec4 dq = vec4(dot(qa, qa), dot(qb, qb), dot(qc, qc), dot(qd, qd)) * uDmgR, dw = vec4(uDmgA.w, uDmgB.w, uDmgC.w, uDmgD.w);
     // une cuvette de tôle : fond plat, bord franc (même loi que la forme de collision, pour que les caisses s'emboîtent)
-    vec4 e4 = exp(-dq * dq);
-    float creux = dot(dw, e4);
+    float pente, arD;
+    float creux = dents(p, 1.0, pente, arD);
     // plis à arêtes vives : en travers des zones froissées, en facettes dans les cuvettes. Ce sont eux qui cassent les reflets.
     float zf2 = smoothstep(1.10, 1.36, p.z) * uCrush.x, zr2 = smoothstep(-1.68, -1.90, p.z) * uCrush.y * 1.6, fr = zf2 + zr2;
     // des plis irréguliers : espacement et relief changent d'un endroit à l'autre, comme de la tôle chiffonnée et non un soufflet
@@ -382,7 +440,7 @@ float map(vec3 p){
     float top = smoothstep(0.74, 0.86, p.y) * (1.0 - smoothstep(0.55, 0.95, abs(p.x)));
     d -= top * (uCrush2.y * 0.070 * exp(-pow((p.z - 1.55) / 0.26, 2.0)) + uCrush2.z * 0.060 * exp(-pow((p.z + 1.95) / 0.22, 2.0)));
     // pas de marche réduit seulement là où la tôle est déformée, à la mesure de sa pente : ailleurs la distance reste exacte
-    d *= gStep / (1.0 + dot(dw * sqrt(uDmgR), 6.6 * e4 * (1.0 - e4)) + 1.3 * creux + 2.2 * fr + 0.4 * (uCrush2.y + uCrush2.z) * top);
+    d *= gStep / (1.0 + pente + 1.3 * creux + 2.2 * fr + 0.4 * (uCrush2.y + uCrush2.z) * top);
   }
   // <<< CRASH
   return d * 0.9;
@@ -679,6 +737,11 @@ void main(){
       cn = min(c0, c1); cf = max(c0, c1); tB = vec2(max(max(cn.x, cn.y), max(cn.z, 0.0)), min(min(cf.x, cf.y), cf.z));
       if (tB.x < tB.y) tA = vec2(min(tA.x, tB.x), max(tA.y, tB.y));
     }
+    if (uDmgOn > 0.5 && uOuvre.z > 0.0) {      // capot levé : il dépasse au-dessus de la caisse
+      c0 = (vec3(-0.85, 0.70, 0.90) - ro) * inv; c1 = (vec3(0.85, 0.96 + 1.17 * sin(uOuvre.z), 2.40) - ro) * inv;
+      cn = min(c0, c1); cf = max(c0, c1); tB = vec2(max(max(cn.x, cn.y), max(cn.z, 0.0)), min(min(cf.x, cf.y), cf.z));
+      if (tB.x < tB.y) tA = vec2(min(tA.x, tB.x), max(tA.y, tB.y));
+    }
     if (tA.x >= tA.y) discard;
     tN = tA.x; tF = tA.y;
   }
@@ -701,7 +764,7 @@ void main(){
   // <<< DÉTAIL
   float m = gMat;
   // >>> CRASH ce que la forme sait du point touché : intérieur d'une ouverture, position dans la voiture intacte
-  float mTrou = gTrou, mZo = gZo, mYo = gYo;
+  float mTrou = gTrou, mZo = gZo, mYo = gYo, mPiece = gPiece;
   // <<< CRASH
   // >>> DÉTAIL normale par différences avant, à partir de la distance déjà connue
   vec3 n = normalize(vec3(map(p + vec3(0.0022, 0.0, 0.0)), map(p + vec3(0.0, 0.0022, 0.0)), map(p + vec3(0.0, 0.0, 0.0022))) - dHit);
@@ -984,6 +1047,12 @@ void main(){
         lampe = mix(lampe, vec3(0.025) + bol * 0.30, bord((0.17 - length(lp)) * 0.07));               // cache de l'ampoule
         lampe += vec3(0.90, 0.85, 0.70) * 0.12 * (1.0 - rl);
         lampe += envCar(RG) * FG * 0.9 + SUN_E * (pow(sG, 500.0) * 30.0 + pow(sG, 40.0) * 0.6) * vis;
+        // >>> CRASH phare cassé : la glace a volé en éclats (il en reste dans le cerclage), le bol est noir
+        if (uDmgOn > 0.5 && mod(floor(uCrashC.z / (p.x < 0.0 ? 4.0 : 8.0)), 2.0) > 0.5) {
+          float ec = hash21(floor(lp * 7.0 + gCarId * 13.0 + sg * 3.0));
+          lampe = vec3(0.016, 0.016, 0.017) * lumF * (0.6 + 0.8 * ec) + envCar(RG) * FG * 0.45 * step(0.62, ec) * smoothstep(0.55, 0.85, rl);
+        }
+        // <<< CRASH
         col = mix(col, lampe, bord(-dL));
         col = mix(col, chr, trait(dL - 0.0065, 0.0065));
       }
@@ -1019,9 +1088,8 @@ void main(){
     }
     // >>> CRASH tôle froissée et rayée, vitres étoilées ou tombées
     if (uDmgOn > 0.5) {
-      vec3 qa = p - uDmgA.xyz, qb = p - uDmgB.xyz, qc = p - uDmgC.xyz, qd = p - uDmgD.xyz;
-      vec4 dq = vec4(dot(qa, qa), dot(qb, qb), dot(qc, qc), dot(qd, qd)) * uDmgR * 0.75;
-      float dz = dot(vec4(uDmgA.w, uDmgB.w, uDmgC.w, uDmgD.w), exp(-dq * dq));
+      float penteS, areteS;
+      float dz = dents(p, 0.75, penteS, areteS);
       dz += 0.22 * (smoothstep(1.12, 1.5, p.z) * uCrush.x + smoothstep(-1.70, -1.95, p.z) * uCrush.y * 1.6);
       // là où la tôle a travaillé, le vernis a sauté : peinture ternie, quelques griffures jusqu'au métal. Pas de motif plaqué :
       // c'est la forme pliée qui se lit, par ses reflets cassés.
@@ -1041,8 +1109,7 @@ void main(){
         float pliP = abs(fract(p.z * 3.0 + 0.85 * sin(p.x * 2.3 + p.y * 3.7 + 1.3) + 0.45 * sin(p.z * 7.1 + p.x * 5.0)) - 0.5) * 2.0;
         float frP = smoothstep(1.10, 1.36, p.z) * uCrush.x + smoothstep(-1.68, -1.90, p.z) * uCrush.y * 1.6;
         arete = max(arete, (1.0 - smoothstep(0.02, 0.17, min(pliP, 1.0 - pliP))) * sat(frP / 0.30));
-        vec4 e4s = exp(-dq * dq);
-        arete = max(arete, sat(5.0 * dot(step(vec4(0.03), vec4(uDmgA.w, uDmgB.w, uDmgC.w, uDmgD.w)), e4s * (1.0 - e4s)) - 0.55)) * use;
+        arete = max(arete, sat(5.0 * areteS - 0.55)) * use;
         float ecaille = smoothstep(0.30, 0.62, vnoise(vec2(p.x * 31.0 + p.y * 17.0, p.z * 29.0 - p.y * 11.0)) * 0.6 + vnoise(vec2(p.x * 97.0 - p.y * 61.0, p.z * 89.0 + p.y * 43.0)) * 0.4);
         col = mix(col, vec3(0.20, 0.19, 0.18) * lum, arete * 0.65 * (0.35 + 0.65 * ecaille));
         col = mix(col, vec3(0.40, 0.41, 0.43) * lum + env * 0.32, arete * smoothstep(0.45, 0.85, ecaille) * 0.80);
@@ -1096,23 +1163,33 @@ void main(){
       }
       // verre brisé (remplace le pavage régulier) : toile de fêlures autour d'un point de choc, verre pilé, trou qui laisse voir l'habitacle ;
       // vitres latérales tombées : il en reste des dents dans le joint
-      if (uCrashC.y > 0.5 && gl > 0.5) {
-        bool lat = side >= max(rwin, wsh);
+      bool lat = side >= max(rwin, wsh);
+      float gv = lat ? (p.x < 0.0 ? uGlass.z : uGlass.w) : (wsh >= rwin ? uGlass.x : uGlass.y);       // chaque vitre a son état
+      bool sansPorte = lat && (p.x < 0.0 ? uParts.z + uOuvre.x : uParts.w + uOuvre.y) > 0.0 && p.z > zP2 - 0.03;
+      if ((gv > 0.5 || sansPorte) && gl > 0.5) {
         vec3 lumV = ambient(nW) + SUN_E * (0.25 + ndl * vis);
-        if (lat && (p.x < 0.0 ? uParts.z : uParts.w) > 0.5 && p.z > zP2 - 0.03) col = habV;       // la porte est partie avec sa vitre
-        else if (lat && uCrashC.y > 1.5) {
+        if (sansPorte) col = habV;       // la porte est partie, ou ouverte, avec sa vitre
+        else if (lat && gv > 1.5) {
           float kd = p.z * 34.0 + 2.0 * vnoise(vec2(p.z * 9.0, 3.0));
           float reste = min(min(p.y - 0.955, 1.225 + uShape.y - p.y), abs(p.z - zB) - 0.03) - (1.0 - 2.0 * abs(fract(kd) - 0.5)) * (0.004 + 0.075 * pow(hash11(floor(kd) + 7.0 * sign(p.x)), 3.0));
           col = mix(habV, vec3(0.80, 0.86, 0.84) * lumV * (0.30 + 0.45 * vnoise(p.zy * 300.0)), bord(-reste) * 0.85);
         } else {
           vec2 uv = lat ? vec2(p.z - (p.z > zB ? 0.18 : -0.74), p.y - 1.09) : (wsh >= rwin ? vec2(p.x, (p.y - 1.10) * 1.9) : vec2(p.x, uShape.x < 0.5 ? p.z + 1.08 : (p.y - 1.10 - 0.5 * uShape.y) * 1.6));
-          float trouV, grV = gCarId + (lat ? 0.37 + 0.11 * sign(p.x) + (p.z > zB ? 0.0 : 0.23) : (wsh >= rwin ? 0.0 : 0.71)) + fract(uDmgA.x * 3.1 + uDmgA.z * 1.7);
+          float trouV, grV = gCarId + (lat ? 0.37 + 0.11 * sign(p.x) + (p.z > zB ? 0.0 : 0.23) : (wsh >= rwin ? 0.0 : 0.71)) + fract(uDents[0].x * 3.1 + uDents[0].z * 1.7);
           float fel = lat ? verrePile(uv, grV, trouV) : verreBrise(uv, grV, trouV);
           col = mix(col, vec3(0.80, 0.86, 0.84) * lumV * 0.62 + SUN_E * pow(max(dot(R, uSunDir), 0.0), 14.0) * 0.5 * vis, fel);
           col = mix(col, habV, trouV);
         }
       }
       // <<< DÉTAIL
+    }
+    // <<< CRASH
+    // >>> CRASH bandes rayées là où la tôle a frotté ; face intérieure d'une porte ouverte, dessous d'un capot levé
+    if (uDmgOn > 0.5 && mTrou < 0.5 && mPiece == 0.0) col = rayer(col, p, SUN_E * ndl * vis + ambient(nW) * aoY, env);
+    if (mPiece != 0.0) {
+      float aO = mPiece > 1.5 ? uOuvre.z : (mPiece < 0.0 ? uOuvre.x : uOuvre.y);
+      vec3 dehors = mPiece > 1.5 ? vec3(0.0, cos(aO), -sin(aO)) : vec3(mPiece * cos(aO), 0.0, sin(aO));
+      if (dot(n, dehors) < -0.3) col = vec3(0.032, 0.030, 0.028) * (SUN_E * ndl * vis + ambient(nW)) * (0.85 + 0.3 * vnoise(vec2(p.z * 5.0, p.y * 5.0))) * 0.8 + env * 0.03;
     }
     // <<< CRASH
     // >>> DÉTAIL dessous de caisse en relief : ligne d'échappement et silencieux, arbre de transmission, pont, longerons, carter, réservoir

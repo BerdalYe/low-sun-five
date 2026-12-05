@@ -1,0 +1,33 @@
+# Changelog
+
+What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
+
+## Dec 5, 2026: Wrecks, manners and a calmer Murphy
+
+- Cars dent where they are hit, and dents keep building through a pile-up (up to 12 per car).
+- Windows break one at a time: a side hit takes that side, a front hit cracks the windshield.
+- Headlights shatter and go dark in front hits.
+- Doors spring open in side hits and swing as the car spins; only the hardest hits tear them off.
+- Hoods pop up, flap in the wind and can fly off at speed.
+- Grinding along walls or other cars leaves scrape marks down to bare metal.
+- Traffic no longer drives through other cars, at the lights or around police: they brake, and in Crash mode they crash.
+- Handbrake fixed at high speed: no more spinning in circles or getting flung sideways.
+- Murphy talks less often, so his lines land better.
+
+## Dec 5, 2026: Murphy finds his voice
+
+- Every Murphy line is voiced, with over 200 new, ruder lines so he rarely repeats himself.
+- Graphics settings menu cleaned up.
+- The engine stays in place when the hood flies off.
+
+## Dec 4, 2026: Real driving and a living city
+
+- Drive both ways down the boulevard, with a five-speed gearbox and a speedometer.
+- Real steering, handbrake slides, exhaust smoke and more explosions.
+- People in cars, who drive off after a crash; fairer police with better lights; look-back camera.
+- Leaderboards for the day, month and year; chain scoring; better shadows.
+
+## Dec 3, 2026: Low Sun launches
+
+- Cruise, Crash and Near Miss modes on a sunset coastal boulevard.
+- Daily challenge, Party mode, Photo mode, replays and the Top 100.

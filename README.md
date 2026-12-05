@@ -96,6 +96,10 @@ Debug options go in the URL. For example `?fps` shows the frame rate, `?mode=nor
 
 Pushing to `main` deploys automatically to Cloudflare. [DEPLOY.md](DEPLOY.md) covers the setup, the scores API and how to clear the leaderboards.
 
+## What's new
+
+Every update is listed in [CHANGELOG.md](CHANGELOG.md), and in the game under **Play → What's new**.
+
 ## Murphy
 
 Murphy only says lines that have a recording. More lines are written but stay silent until someone records them: [MURPHY.md](MURPHY.md) lists every one with the file name to save it under. Add the file to `sons/voix/` and to `sons/sons.json`, and Murphy starts using it.

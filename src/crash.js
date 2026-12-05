@@ -17,6 +17,7 @@ const GRP = [4, 0, 0, 3, 3, 0, 4, 2, 1];
 const FUM_MAX = [60, 85, 110, 150];              // bouffées permises selon la priorité : pneus et poussière, vapeur, fumée noire, boule de feu
 const FLAMMES_MAX = 120;                         // flammes à la fois
 const COUV_MAX = 3.4;                            // recouvrement de la fumée toléré, en écrans pleins : au-delà les bouffées s'éclaircissent
+const MAX_DENTS = 12;                           // enfoncements gardés par voiture (les nuanceurs en lisent autant : uDents, uDentR)
 const P_BOUM = 0.45, P_FEU = 0.66;              // (un peu plus d'explosions qu'à l'origine : 0,30 et 0,52)              // sort d'un accident, tiré à son début : en dessous de P_BOUM il peut finir en explosion, en dessous de P_FEU en simple incendie
 const ORANGE = [1.0, 0.30, 0.03], ROUGE = [0.80, 0.035, 0.02], CHROME = [0.55, 0.56, 0.58], NOIR = [0.035, 0.035, 0.04], APPRET = [0.40, 0.40, 0.38];
 // <<< EFFETS
@@ -32,9 +33,13 @@ const mkDamage = () => ({
   fBias: 0, rBias: 0,           // -1 choc décalé à gauche … +1 à droite
   roof: 0,                      // affaissement du pavillon (m)
   hood: 0, trunk: 0,            // capot et coffre qui gondolent, 0 à 1
-  dents: [],                    // jusqu'à 4 enfoncements { x, y, z, w profondeur (m), r étalement (m²) }
-  glass: 0,                     // 0 intactes, 1 étoilées, 2 vitres latérales tombées
-  lamps: 0,                     // feux arrière cassés : 1 gauche, 2 droit
+  dents: [],                    // jusqu'à MAX_DENTS enfoncements { x, y, z, w profondeur (m), r étalement (m²) }
+  glass: 0,                     // la pire des vitres (0 intactes, 1 étoilées, 2 tombées) ; le détail est dans win
+  win: [0, 0, 0, 0],            // chaque vitre : pare-brise, lunette, vitres gauches, vitres droites (mêmes valeurs)
+  lamps: 0,                     // optiques cassées : 1 feu arrière gauche, 2 droit, 4 phare gauche, 8 droit
+  // ouvrants dont la serrure a lâché : angle (rad) et vitesse angulaire. Portes (charnière à l'avant), capot (charnière au pare-brise)
+  porte: [0, 0], porteW: [0, 0], porteOn: [0, 0], capot: 0, capotW: 0, capotOn: 0,
+  ray: [],                      // rayures de tôle qui a frotté : { s côté (-1, 1), y hauteur, z0, z1 étendue, k force 0 à 1 }, au plus quatre
   bumpF: 0, bumpR: 0,           // pare-chocs : 0 en place, 0 à 1 il pend, 2 arraché
   hangF: 1, hangR: 1,           // côté qui pend : -1 gauche, +1 droit
   tF: 0, tR: 0,                 // temps avant qu'un pare-chocs qui pend ne tombe
@@ -486,6 +491,7 @@ export class Crash {
     if (b.tWall > 0) b.tWall -= dt;
     else if (b.wallHit > 2.5) { this.curbHit(b, b.wallHit); b.tWall = 0.25; }
     this.trails(b, dt);
+    this.ouvrants(b, dt);
     // pare-chocs qui pend : il finit par tomber
     if (dm.bumpF > 0 && dm.bumpF < 1.5) { dm.tF -= dt * (0.3 + Math.min(1, Math.hypot(b.vs, b.vd) / 8)); if (dm.tF <= 0) this.dropBumper(b, 1); }
     if (dm.bumpR > 0 && dm.bumpR < 1.5) { dm.tR -= dt * (0.3 + Math.min(1, Math.hypot(b.vs, b.vd) / 8)); if (dm.tR <= 0) this.dropBumper(b, -1); }
@@ -684,7 +690,9 @@ export class Crash {
       const a = this.toWorld(b.scrS, b.scrD, this._b), v = this.velWorld(a.th, b.vs, b.vd, this._v);
       while (b.eSp > 1) { b.eSp -= 1; this.spark(a.x + (this.rnd() - 0.5) * 0.5, b.scrY + 0.02, a.z + (this.rnd() - 0.5) * 0.5, v.vx * 0.6, v.vz * 0.6, 2.5 + b.scr * 0.12); }
       this.scrapeLvl = Math.max(this.scrapeLvl, Math.min(1, b.scr / 22));
-      if (b.upY < 0.2) { dm.roof = Math.min(0.24, dm.roof + dt * b.scr * 0.004); dm.any = true; if (dm.glass < 2 && b.scr > 6) { dm.glass = 2; this.glassBurst(a.x, 0.5, a.z, v.vx, v.vz, 40, 3); } }
+      if (b.upY < 0.2) { dm.roof = Math.min(0.24, dm.roof + dt * b.scr * 0.004); dm.any = true; if (dm.glass < 2 && b.scr > 6) { this.vitresAuSol(b); this.glassBurst(a.x, 0.5, a.z, v.vx, v.vz, 40, 3); } }
+      // la tôle qui frotte le sol ou un mur se raye
+      { const q = this.local(b, b.scrD, b.scrY, b.scrS, this._loc || (this._loc = [0, 0, 0])); this.rayure(b, q[0], q[1], q[2], 0.35, dt * b.scr * 0.05); }
     }
     // fuite : un filet sombre tant que ça roule, une flaque qui s'étale à l'arrêt
     if (dm.leak > 0 && !b.air && b.upY > 0.3) {
@@ -804,9 +812,10 @@ export class Crash {
         if (c.body || Math.abs(c.s - pb.s) > 260) continue;
         for (let k = i + 1; k < T.length; k++) {
           const o = T[k];
-          if (o.body || o.dir !== c.dir || Math.abs(o.s - c.s) > 4.95 || Math.abs(o.d - c.d) > 1.7) continue;
+          if (o.body || o.dir !== c.dir || Math.abs(o.s - c.s) > 4.95 || Math.abs(o.d - c.d) > 1.9) continue;
           const derriere = (c.s - o.s) * c.dir > 0 ? o : c, devant = derriere === o ? c : o;
-          if (accident && derriere.cur - devant.cur >= 1.5) {
+          // (hors accident aussi : une voiture qui en emboutit une autre franchement, la police qui se rabat, ça fait un vrai choc)
+          if ((accident && derriere.cur - devant.cur >= 1.5) || derriere.cur - devant.cur >= 3) {
             const K1 = this.kinOf(derriere), K2 = this.kinOf(devant); this.kinN -= 2;
             if (!obb(K1, K2, h) || !this.touch(K1, K2)) continue;
             this.impact(this.bodyOf(derriere), this.bodyOf(devant), h);
@@ -816,6 +825,19 @@ export class Crash {
           // (dans la même file seulement, et sans saut visible : la voiture de derrière recule de quelques centimètres par pas)
           if (Math.abs(o.d - c.d) < 1.0) { derriere.s -= Math.min(4.95 - Math.abs(o.s - c.s), 8 * this.dtCur) * derriere.dir; derriere.cur = Math.min(derriere.cur, devant.cur); }
         }
+      }
+    }
+    // une voiture du boulevard et une qui traverse se rencontrent au carrefour (l'une n'a pas vu l'autre) : c'est un choc, pas une traversée
+    for (const x of w.cross) {
+      if (x.body || Math.abs(x.s - pb.s) > 260) continue;
+      for (const c of w.traffic) {
+        if (c.body || Math.abs(c.s - x.s) > 4.4 || Math.abs(c.d - x.d) > 4.4) continue;
+        const K1 = this.kinOf(c), K2 = this.kin(this.kinN++), f = x.dir > 0 ? 1 : -1; this.kinN -= 2;
+        K2.cs = K2.s = x.s; K2.cd = K2.d = x.d; K2.yaw = x.yaw; K2.vs = 0; K2.vd = 0; K2.shape = x.shape; K2.R[0] = K2.R[8] = 0; K2.R[2] = f; K2.R[6] = -f;
+        if (!obb(K1, K2, h) || !this.touch(K1, K2)) continue;
+        this.impact(this.bodyOf(c), this.bodyOfCross(x), h);
+        this.stats.carambolages++;
+        break;
       }
     }
     // une voiture qui traverse le carrefour n'a pas pu s'arrêter : elle percute une épave immobile, ou la voiture du joueur à l'arrêt
@@ -894,7 +916,9 @@ export class Crash {
       for (let i = 0; i < n; i++) this.spark(a.x, 0.45 + this.rnd() * 0.35, a.z, v.vx * 0.6, v.vz * 0.6, 3 + s);
       this.shakeReq = Math.max(this.shakeReq, 0.012 + s * 0.006);
       const c0 = Math.cos(pb.yaw), s0 = Math.sin(pb.yaw);
-      this.dent(pb, clamp(-(h.px - pb.s) * s0 + (h.py - pb.d) * c0, -0.95, 0.95), 0.62, clamp((h.px - pb.s) * c0 + (h.py - pb.d) * s0, -2.3, 2.3), 0.010 + s * 0.005, 0.30, 0.07);
+      const lxS = clamp(-(h.px - pb.s) * s0 + (h.py - pb.d) * c0, -0.95, 0.95), lzS = clamp((h.px - pb.s) * c0 + (h.py - pb.d) * s0, -2.3, 2.3);
+      this.dent(pb, lxS, 0.62, lzS, 0.010 + s * 0.005, 0.30, 0.07);
+      this.rayure(pb, lxS >= 0 ? 0.95 : -0.95, 0.50 + this.rnd() * 0.25, lzS, 0.6 + p.v * 0.02, 0.15 + s * 0.08);
       this.scrapeLvl = Math.max(this.scrapeLvl, 0.35 + s * 0.1);
     }
   }
@@ -961,6 +985,13 @@ export class Crash {
     const near = Math.abs(A.s - pb.s) < 60;
     this.stats.chocs++; this.stats.maxSev = Math.max(this.stats.maxSev, sev);
     if (this.onImpact) this.onImpact(A, B, sev, near);                      // POINTS
+    // les tôles glissent l'une contre l'autre : des rayures sur les deux, aussi longues que la glissade
+    { const vn = rvd * c.nx + (B.vy - A.vy) * c.ny + rvs * c.nz, td = rvd - vn * c.nx, ty = (B.vy - A.vy) - vn * c.ny, ts = rvs - vn * c.nz, vt = Math.hypot(td, ty, ts);
+      if (vt > 2.5) {
+        const q = this._loc || (this._loc = [0, 0, 0]), len = clamp(vt * 0.06, 0.3, 1.6), k = clamp(vt * 0.035, 0.08, 0.6);
+        this.local(A, c.px, c.py, c.pz, q); this.rayure(A, q[0] >= 0 ? 0.95 : -0.95, q[1], q[2], len, k);
+        this.local(B, c.px, c.py, c.pz, q); this.rayure(B, q[0] >= 0 ? 0.95 : -0.95, q[1], q[2], len, k);
+      } }
     if (sev < 1.2) return;
     A.crashT = 0; B.crashT = 0;
     A.nDes = 0; B.nDes = 0;      // CARAMBOLAGE : un vrai choc, le garde-fou de repos (desserre) repart de zéro
@@ -1033,15 +1064,19 @@ export class Crash {
 
   paintOf(b) { return b === this.pb ? [0.004, 0.165, 0.155] : (CAR_PAINTS[b.paint] || [0.2, 0.2, 0.2]); }
 
-  // Enfoncement local (repère de la voiture) : au plus quatre, les plus proches fusionnent.
+  // Enfoncement local (repère de la voiture) : au plus MAX_DENTS ; un coup qui tombe dans une cuvette existante (à la mesure de leurs
+  // tailles) la creuse, ailleurs il en fait une nouvelle. Pleine, la liste perd la moins profonde.
   dent(X, lx, ly, lz, depth, r, cap = 0.36) {
     const dm = X.dm;
-    let hit = null;
-    for (const d of dm.dents) if (Math.hypot(d.x - lx, d.z - lz) < 0.8 && Math.abs(d.y - ly) < 0.5) hit = d;
+    let hit = null, best = 1e9;
+    for (const d of dm.dents) {
+      const g = Math.hypot(d.x - lx, d.z - lz), lim = 0.45 * (Math.sqrt(d.r) + Math.sqrt(r));
+      if (g < lim && Math.abs(d.y - ly) < 0.5 && g / lim < best) { best = g / lim; hit = d; }
+    }
     if (hit) { hit.w = Math.min(cap, Math.max(hit.w, depth) + depth * 0.3); hit.x = (hit.x + lx) * 0.5; hit.z = (hit.z + lz) * 0.5; hit.r = Math.max(hit.r, r); }
     else {
       dm.dents.push({ x: lx, y: ly, z: lz, w: Math.min(cap, depth), r });
-      if (dm.dents.length > 4) { dm.dents.sort((u, v) => v.w - u.w); dm.dents.length = 4; }
+      if (dm.dents.length > MAX_DENTS) { dm.dents.sort((u, v) => v.w - u.w); dm.dents.length = MAX_DENTS; }
     }
     dm.any = true;
   }
@@ -1050,6 +1085,96 @@ export class Crash {
   dentAt(X, px, py, pz, depth) {
     const R = X.R, dx = px - X.d, dy = py - X.y, dz = pz - X.s;
     this.dent(X, clamp(R[0] * dx + R[3] * dy + R[6] * dz, -0.95, 0.95), clamp(R[1] * dx + R[4] * dy + R[7] * dz + HC, 0.2, 1.3), clamp(R[2] * dx + R[5] * dy + R[8] * dz, -2.3, 2.3), depth, 0.14, 0.14);
+  }
+  // Point P (repère de la route : d, y, s) dans le repère de la voiture X (origine au sol sous son centre).
+  local(X, px, py, pz, out) {
+    const R = X.R, dx = px - X.d, dy = py - X.y, dz = pz - X.s;
+    out[0] = R[0] * dx + R[3] * dy + R[6] * dz; out[1] = R[1] * dx + R[4] * dy + R[7] * dz + HC; out[2] = R[2] * dx + R[5] * dy + R[8] * dz;
+    return out;
+  }
+  // Vitre i (0 pare-brise, 1 lunette, 2 gauches, 3 droites) au moins au niveau n ; vitres() : toutes.
+  vitre(dm, i, n) { if (dm.win[i] < n) dm.win[i] = n; if (dm.glass < n) dm.glass = n; dm.any = true; }
+  vitres(dm, n) { for (let i = 0; i < 4; i++) this.vitre(dm, i, n); }
+  // Une voiture couchée ou retournée qui touche le sol : les vitres du côté qui frotte tombent, toutes se fendent.
+  vitresAuSol(X) {
+    const dm = X.dm, up = X.R[3];            // composante verticale de l'axe latéral : couchée sur le flanc si elle est grande
+    if (Math.abs(up) > 0.65) { this.vitre(dm, up < 0 ? 3 : 2, 2); this.vitre(dm, 0, 1); this.vitre(dm, 1, 1); }
+    else { this.vitres(dm, 1); this.vitre(dm, 2, 2); this.vitre(dm, 3, 2); }
+  }
+  // La serrure d'une portière (0 gauche, 1 droite) lâche : la porte s'entrouvre et part avec l'élan de la caisse.
+  ouvrePorte(X, i, w) {
+    const dm = X.dm;
+    if (dm.parts.doors[i] || dm.porteOn[i]) return;
+    dm.porteOn[i] = 1; dm.porte[i] = 0.04; dm.porteW[i] = w; dm.any = true;
+  }
+  // Le capot se déverrouille : son nez se soulève, le vent et les cahots le font battre.
+  ouvreCapot(X, w) {
+    const dm = X.dm;
+    if (dm.parts.hood || dm.capotOn) return;
+    dm.capotOn = 1; dm.capot = 0.03; dm.capotW = w; dm.any = true;
+  }
+  // Portes et capot déverrouillés : chacun pivote sur sa charnière sous l'effet de ce que subit la caisse (freinage, choc, virage,
+  // toupie, pesanteur selon qu'elle est droite ou couchée) et, pour le capot, du vent de la course. Une porte qui claque en butée trop fort
+  // s'arrache ; un capot qui bat à grande vitesse finit par s'envoler.
+  ouvrants(b, dt) {
+    const dm = b.dm;
+    if (!dm.porteOn[0] && !dm.porteOn[1] && !dm.capotOn) { b.pv0 = b.vd; b.pv1 = b.vy; b.pv2 = b.vs; return; }
+    const R = b.R, idt = dt > 1e-5 ? 1 / dt : 0;
+    // accélération de la caisse (repère de la route), puis force ressentie par une pièce libre : -accélération + pesanteur
+    const ad = ((b.vd - (b.pv0 ?? b.vd)) * idt), ay = ((b.vy - (b.pv1 ?? b.vy)) * idt), as = ((b.vs - (b.pv2 ?? b.vs)) * idt);
+    b.pv0 = b.vd; b.pv1 = b.vy; b.pv2 = b.vs;
+    const fd = clamp(-ad, -150, 150), fy = clamp(-ay - G, -150, 150), fs = clamp(-as, -150, 150);
+    const fx = R[0] * fd + R[3] * fy + R[6] * fs, fyl = R[1] * fd + R[4] * fy + R[7] * fs, fz = R[2] * fd + R[5] * fy + R[8] * fs;
+    const wy = R[1] * b.w[0] + R[4] * b.w[1] + R[7] * b.w[2];            // lacet dans le repère de la voiture : la toupie projette les portes
+    const sp = Math.hypot(b.vs, b.vd), u = Math.max(0, R[2] * b.vd + R[5] * b.vy + R[8] * b.vs);   // vitesse vers l'avant de la voiture
+    for (let i = 0; i < 2; i++) {
+      if (!dm.porteOn[i]) continue;
+      if (dm.parts.doors[i]) { dm.porteOn[i] = 0; continue; }
+      const sd = i ? 1 : -1, a = dm.porte[i], ca = Math.cos(a), sa = Math.sin(a);
+      // centre de la porte (0,56 m de la charnière) ; tangente du sens d'ouverture
+      const rx = sd * (0.92 + 0.56 * sa), rz = 0.70 - 0.56 * ca;
+      const ft = (fx + wy * wy * rx) * sd * ca + (fz + wy * wy * rz) * sa;
+      let w = dm.porteW[i] + (ft * 1.34 - dm.porteW[i] * 1.6 + (sp > 2 ? (this.rnd() - 0.5) * 3 : 0)) * dt;
+      let na = a + w * dt;
+      if (na < 0) { na = 0; w = -w * 0.25; }
+      if (na > 1.25) {
+        na = 1.25;
+        if (w > 7.5 && this.rnd() < 0.5) { this.detach(b, 4, i); dm.porteOn[i] = 0; dm.porte[i] = 0; continue; }
+        w = -w * 0.3;
+      }
+      dm.porte[i] = na; dm.porteW[i] = w;
+    }
+    if (dm.capotOn) {
+      if (dm.parts.hood) dm.capotOn = 0;
+      else {
+        const a = dm.capot, ca = Math.cos(a), sa = Math.sin(a);
+        // le vent s'engouffre sous le nez ouvert ; la turbulence le fait battre
+        const air = u * u * (0.012 + 0.06 * sa) * ca + (u > 6 ? (this.rnd() - 0.5) * u * u * 0.05 : 0);
+        const ft = fyl * ca - fz * sa;
+        let w = dm.capotW + (ft * 1.29 + air - dm.capotW * 1.2) * dt;
+        let na = a + w * dt;
+        if (na < 0) { na = 0; w = -w * 0.35; }
+        if (na > 1.1) {
+          na = 1.1;
+          if (w > 5 && u > 14 && this.rnd() < 0.35) { this.detach(b, 2, 0); dm.capotOn = 0; dm.capot = 0; }
+          w = -w * 0.3;
+        }
+        if (dm.capotOn) { dm.capot = na; dm.capotW = w; }
+      }
+    }
+  }
+  // La tôle frotte au point local (lx, ly, lz) d'un flanc : une bande de rayures, qui s'allonge tant que ça frotte.
+  rayure(X, lx, ly, lz, len, k) {
+    if (Math.abs(lx) < 0.6 || ly < 0.25 || ly > 0.93 || !(k > 0)) return;
+    const dm = X.dm, s = lx > 0 ? 1 : -1, z0 = clamp(lz - len * 0.5, -2.4, 2.4), z1 = clamp(lz + len * 0.5, -2.4, 2.4);
+    let h = null;
+    for (const r of dm.ray) if (r.s === s && Math.abs(r.y - ly) < 0.14 && z0 < r.z1 + 0.4 && z1 > r.z0 - 0.4) h = r;
+    if (h) { h.z0 = Math.min(h.z0, z0); h.z1 = Math.max(h.z1, z1); h.k = Math.min(1, h.k + k); h.y += (ly - h.y) * 0.15; }
+    else {
+      dm.ray.push({ s, y: ly, z0, z1, k: Math.min(1, k) });
+      if (dm.ray.length > 4) { dm.ray.sort((a, b) => b.k * (b.z1 - b.z0) - a.k * (a.z1 - a.z0)); dm.ray.length = 4; }
+    }
+    dm.any = true;
   }
   // L'énergie E (joules) absorbée par la voiture X, frappée au point P dans la direction (fx, fy, fz).
   // Renvoie le raccourcissement gagné le long de son axe (pour rapprocher les caisses).
@@ -1070,6 +1195,8 @@ export class Crash {
         if (dm.front > 0.20) dm.steam = Math.max(dm.steam, 7 + this.rnd() * 7);
         if (dm.front > 0.13) dm.leak = Math.max(dm.leak, 14);
         if (dm.front > 0.45) X.smoke = Math.max(X.smoke, 8 + this.rnd() * 6);
+        if (sev > 3) dm.lamps |= lx < -0.25 ? 4 : lx > 0.25 ? 8 : 12;            // les phares du côté du choc
+        if (dm.front > 0.09 && this.rnd() < 0.6) this.ouvreCapot(X, 1.5 + this.rnd() * 3 + sev * 0.12);
       } else {
         const r0 = dm.rear;
         dm.rear = Math.min(0.34, Math.sqrt(r0 * r0 + 2 * E / KR));
@@ -1094,16 +1221,35 @@ export class Crash {
     // un coup local en plus, pour le détail
     if (sev > 2.5) this.dent(X, lx, ly, lz, clamp(sev * 0.005, 0.02, 0.11), 0.16, 0.16);
     for (let i = 0; i < 4; i++) if (sev > 8 && Math.hypot(lx - WHEELS[i][0], lz - WHEELS[i][1]) < 0.85) dm.wheels[i] = Math.max(dm.wheels[i], clamp((sev - 8) / 13, 0.25, 1));
-    if (sev > 7) dm.glass = Math.max(dm.glass, 1);
-    if (sev > 19 && dm.glass < 2) dm.glass = 2;
+    // les vitres cassent là où ça tape : un flanc perd les siennes, un nez fend le pare-brise, un arrière la lunette ; les très gros chocs
+    // tordent la caisse et fendent tout
+    if (sev > 7) {
+      const sd = lx >= 0 ? 3 : 2;
+      if (Math.abs(lx) > 0.6 && Math.abs(lz) < 1.8) this.vitre(dm, sd, sev > 13 ? 2 : 1);
+      if (lz > 0.9 || (ly > 0.95 && lz > -0.2)) this.vitre(dm, 0, 1);
+      if (lz < -1.2 || (ly > 0.95 && lz < 0.2)) this.vitre(dm, 1, 1);
+      if (sev > 19) { this.vitres(dm, 1); if (Math.abs(lx) > 0.6) this.vitre(dm, sd, 2); }
+      if (sev > 28) this.vitres(dm, 2);
+    }
     if (sev > 6.5 && lz > 1.7 && dm.bumpF === 0) { dm.bumpF = clamp(0.3 + sev * 0.03, 0.4, 1); dm.hangF = lx >= 0 ? 1 : -1; dm.tF = 0.5 + this.rnd() * 2.4; if (sev > 20) this.dropBumper(X, 1); }
     // ce qui part pour de bon : une roue prise dans le choc, le capot d'un nez enfoncé, le coffre, une portière, un rétroviseur
     { const P = dm.parts, lat = Math.abs(nlx) > 0.6 && Math.abs(nlz) <= 0.55;
       if (sev > 11) for (let i = 0; i < 4; i++) if (!P.wheels[i] && Math.hypot(lx - WHEELS[i][0], lz - WHEELS[i][1]) < 1.0 && this.rnd() < clamp((sev - 11) / 24, 0.12, 0.7)) this.detach(X, 1, i);
       if (lz > 1.2 && dm.front > 0.28 && !P.hood && this.rnd() < 0.5) this.detach(X, 2, 0);
       if (lz < -1.2 && dm.rear > 0.17 && !P.trunk && this.rnd() < 0.45) this.detach(X, 3, 0);
-      if (lat) { const sd = lx >= 0 ? 1 : 0; if (sev > 8.5 && Math.abs(lz) < 1.2 && this.rnd() < 0.5) this.detach(X, 4, sd); if (sev > 2.5 && this.rnd() < 0.7) this.detach(X, 6, sd); }
-      else if (sev > 14 && this.rnd() < 0.35) this.detach(X, 6, this.rnd() < 0.5 ? 0 : 1); }
+      // portière : un coup franc la défonce et la serrure lâche (elle s'ouvre et bat) ; seul un coup très violent l'arrache
+      if (lat) {
+        const sd = lx >= 0 ? 1 : 0;
+        if (sev > 6 && Math.abs(lz) < 1.4) {
+          if (sev > 16 && this.rnd() < 0.4) this.detach(X, 4, sd);
+          else if (this.rnd() < 0.65) this.ouvrePorte(X, sd, (this.rnd() - 0.3) * 2);
+        }
+        if (sev > 2.5 && this.rnd() < 0.7) this.detach(X, 6, sd);
+      } else {
+        if (sev > 14 && this.rnd() < 0.35) this.detach(X, 6, this.rnd() < 0.5 ? 0 : 1);
+        // un gros choc de face ou par l'arrière voile la caisse : une porte peut se débloquer
+        if (sev > 11 && this.rnd() < 0.3) this.ouvrePorte(X, this.rnd() < 0.5 ? 0 : 1, 0.5 + this.rnd() * 1.5);
+      } }
     if (sev > 6.5 && lz < -1.7 && dm.bumpR === 0) { dm.bumpR = clamp(0.3 + sev * 0.03, 0.4, 1); dm.hangR = lx >= 0 ? 1 : -1; dm.tR = 0.5 + this.rnd() * 2.4; if (sev > 20) this.dropBumper(X, -1); }
     // >>> EFFETS un moteur enfoncé ou un réservoir écrasé peut prendre feu (voir allume())
     this.allume(X, sev, lz);
@@ -1200,7 +1346,7 @@ export class Crash {
       this.ecailles(b, a.x, g0 + 0.3, a.z, bvx * 0.6, bvz * 0.6, Math.floor(clamp(vin * 2, 4, 20)), 2 + vin * 0.2); }
     // <<< EFFETS
     if (b.upY < 0.5) {
-      dm.any = true; dm.glass = 2;
+      this.vitresAuSol(b);
       if (b.upY < 0) dm.roof = Math.min(0.24, dm.roof + vin * 0.022);
       else this.dent(b, b.R[3] < 0 ? 0.95 : -0.95, 0.75, 0, clamp(vin * 0.03, 0.05, 0.22), 0.6);
       this.glassBurst(a.x, g0 + 0.4, a.z, v.vx, v.vz, Math.floor(clamp(vin * 9, 16, 70)), 2 + vin * 0.3);
@@ -1926,7 +2072,7 @@ export class Crash {
     X.w[0] += (this.fr() - 0.5) * 3.0; X.w[2] += (this.fr() - 0.5) * 3.4; X.w[1] += (this.fr() - 0.5) * 1.4;
     X.vs += (this.fr() - 0.5) * 2; X.vd += (this.fr() - 0.5) * 2;
     // plus une vitre, plus un feu ; capot, coffre, portières et parfois une roue sont soufflés, en flammes
-    dm.any = true; dm.glass = 2; dm.lamps = 3; dm.hood = 1; dm.trunk = Math.max(dm.trunk, 0.7); dm.steam = 0; dm.leak = 0;
+    this.vitres(dm, 2); dm.lamps = 15; dm.hood = 1; dm.trunk = Math.max(dm.trunk, 0.7); dm.steam = 0; dm.leak = 0;
     const part = (kind, idx, up, out) => {
       this._dp = -1; this.detach(X, kind, idx);
       const j = this._dp;
@@ -2006,7 +2152,7 @@ export class Crash {
       b.sleep = false; b.still = 0; b.gele = false; b.nDes = 0;
       b.vs += us * f; b.vd += ud * f; b.vy = Math.min(4.5, Math.max(b.vy, 0) + f * 0.28);
       b.w[1] += (this.fr() - 0.5) * f * 0.35; b.w[2] += (this.fr() - 0.5) * f * 0.25;
-      if (k > 0.3) { b.dm.any = true; b.dm.glass = Math.max(b.dm.glass, k > 0.55 ? 2 : 1); }
+      if (k > 0.3) this.vitres(b.dm, k > 0.55 ? 2 : 1);
       // une voisine déjà en feu saute à son tour, une fois sur deux ; une voisine très abîmée prend feu
       if (b !== pb && !b.explose && k > 0.45 && this.boum !== '0') {
         if (b.feuDur > 0 && b.meche === 0 && this.fr() < 0.5) b.meche = 0.5 + this.fr() * 0.7;
@@ -2444,11 +2590,20 @@ export class Crash {
   }
   // Dégâts d'une voiture, prêts pour un shader : voir mkDamage() pour le sens de chaque champ.
   damageOf(X) {
-    const dm = X.dm, o = this._dmg || (this._dmg = { dents: new Float32Array(16), spread: new Float32Array(4), crush: new Float32Array(4), crush2: new Float32Array(4), wheels: new Float32Array(4), flags: new Float32Array(4), flags2: new Float32Array(4) });
-    for (let i = 0; i < 4; i++) {
+    const dm = X.dm, o = this._dmg || (this._dmg = { dents: new Float32Array(MAX_DENTS * 4), spread: new Float32Array(MAX_DENTS), crush: new Float32Array(4), crush2: new Float32Array(4), wheels: new Float32Array(4), flags: new Float32Array(4), flags2: new Float32Array(4) });
+    for (let i = 0; i < MAX_DENTS; i++) {
       const d = dm.dents[i];
       o.dents[i * 4] = d ? d.x : 0; o.dents[i * 4 + 1] = d ? d.y : 0; o.dents[i * 4 + 2] = d ? d.z : 0; o.dents[i * 4 + 3] = d ? d.w : 0;
-      o.spread[i] = d ? 1 / d.r : 1; o.wheels[i] = dm.wheels[i];
+      o.spread[i] = d ? 1 / d.r : 1;
+    }
+    o.nDents = Math.ceil(Math.min(dm.dents.length, MAX_DENTS) / 4);      // groupes de quatre que les nuanceurs doivent lire
+    for (let i = 0; i < 4; i++) o.wheels[i] = dm.wheels[i];
+    if (!o.glass4) { o.glass4 = new Float32Array(4); o.ouvre = new Float32Array(4); o.scr = new Float32Array(16); }
+    for (let i = 0; i < 4; i++) o.glass4[i] = dm.win[i];
+    o.ouvre[0] = dm.porteOn[0] ? dm.porte[0] : 0; o.ouvre[1] = dm.porteOn[1] ? dm.porte[1] : 0; o.ouvre[2] = dm.capotOn ? dm.capot : 0; o.ouvre[3] = 0;
+    for (let i = 0; i < 4; i++) {
+      const r = dm.ray[i];
+      o.scr[i * 4] = r ? r.s * r.y : 0; o.scr[i * 4 + 1] = r ? r.z0 : 0; o.scr[i * 4 + 2] = r ? r.z1 : 0; o.scr[i * 4 + 3] = r ? r.k : 0;
     }
     o.crush[0] = dm.front; o.crush[1] = dm.rear; o.crush[2] = dm.fBias; o.crush[3] = dm.rBias;
     o.crush2[0] = dm.roof; o.crush2[1] = dm.hood; o.crush2[2] = dm.trunk; o.crush2[3] = 0;
@@ -2473,12 +2628,17 @@ export class Crash {
       prog.set('uCarRot', o.rot);
       prog.set('uCarPos', o.pos[0], o.pos[1], o.pos[2]);
     }
+    // boîte de la voiture tracée au rayon : élargie pour une porte ouverte, rehaussée pour un capot levé
+    const dmB = X && X.dm, oL = dmB && dmB.porteOn[0] ? dmB.porte[0] : 0, oR = dmB && dmB.porteOn[1] ? dmB.porte[1] : 0, oC = dmB && dmB.capotOn ? dmB.capot : 0;
+    if (oL || oR || oC) {
+      const hx = Math.max(1.09, 1.0 + 1.12 * Math.sin(Math.max(oL, oR))), top = Math.max(1.58, 0.94 + 1.17 * Math.sin(oC));
+      prog.set('uBoxC', 0, (top - 0.02) * 0.5, 0); prog.set('uBoxH', hx, (top + 0.02) * 0.5, 2.50);
+    } else { prog.set('uBoxC', 0, 0.78, 0); prog.set('uBoxH', 1.09, 0.80, 2.50); }
     if (!X || !(X.dm.any || (X !== this.pb && X.age > 1.0))) { prog.set('uDmgOn', 0); return; }
-    const o = this.damageOf(X), D = o.dents;
+    const o = this.damageOf(X);
     prog.set('uDmgOn', 1);
-    prog.set('uDmgA', D[0], D[1], D[2], D[3]); prog.set('uDmgB', D[4], D[5], D[6], D[7]);
-    prog.set('uDmgC', D[8], D[9], D[10], D[11]); prog.set('uDmgD', D[12], D[13], D[14], D[15]);
-    prog.set('uDmgR', o.spread[0], o.spread[1], o.spread[2], o.spread[3]);
+    prog.set('uGlass', o.glass4); prog.set('uOuvre', o.ouvre); prog.set('uScr', o.scr);
+    prog.set('uDents', o.dents); prog.set('uDentR', o.spread); prog.set('uDentN', o.nDents);
     prog.set('uCrush', o.crush[0], o.crush[1], o.crush[2], o.crush[3]);
     prog.set('uCrush2', o.crush2[0], o.crush2[1], o.crush2[2], o.crush2[3]);
     prog.set('uWheel', o.wheels[0], o.wheels[1], o.wheels[2], o.wheels[3]);

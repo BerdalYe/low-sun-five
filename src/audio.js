@@ -7,6 +7,12 @@ import { LIGNES } from './murphy.js';
 const MOTEURS = ['moteur_bas', 'moteur_moyen', 'moteur_haut'];
 const HAUTEUR = { moteur_ralenti: 112, moteur_bas: 112, moteur_moyen: 84, moteur_haut: 243 };     // grave dominant de chaque boucle, en Hz (secours)
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+// MURPHY : son rythme. Après une réplique : MURPHY_ECART s de silence avant le bavardage ordinaire, MURPHY_ECART_FORCE s avant même un
+// évènement marquant ; une même sorte de réplique se repose MURPHY_REPOS s ; et les évènements courants ne le font parler qu'une fois sur
+// MURPHY_CHANCE. Les moments uniques (accueil, défi du jour, fantôme, record…) passent toujours.
+const MURPHY_ECART = 20, MURPHY_ECART_FORCE = 6, MURPHY_REPOS = 40;
+const MURPHY_CHANCE = { choc_leger: 0.3, choc_fort: 0.6, frole: 0.4, combo: 0.7, combo_perdu: 0.45, cascade: 0.6, remise: 0.5, recul: 0.5, frein: 0.5, tonneau: 0.8, carambolage: 0.85, vitesse: 0.8, calme: 1 };
+const MURPHY_TOUJOURS = new Set(['debut', 'daily_debut', 'daily_fin', 'fantome', 'gagnant', 'fete', 'record']);
 // La radio de bord : morceaux originaux, lus en flux.
 // Dix morceaux gardés après écoute par un modèle audio : vrai funk et disco d'époque (les séries jugées « trop pop » par Lovis sont retirées).
 // RADIO trois stations, rangées par genre d'après les titres : funk, disco, et un son plus calme
@@ -26,7 +32,7 @@ export class Sound {
     this.world = null; this.onSub = null; this.voixOn = true;
     this.rpm = 900; this.charge = 0; this.rapport = 0;
     this.actifs = [];
-    this.voixLibre = 0; this.voixProchaine = 0; this.derniereVoix = 0; this.attente = 22; this.aParle = false;
+    this.voixLibre = 0; this.voixProchaine = 0; this.derniereVoix = 0; this.attente = 40; this.aParle = false; this.catProchaine = {};
     this.parFichier = {}; this.file = [];      // MURPHY : répliques enregistrées par nom de fichier ; répliques en attente (défis, didacticiel)
     // MURPHY : les nouvelles répliques (murphy.js) sont là d'emblée, en sous-titre seul tant que leur fichier n'est pas enregistré
     for (const cat of Object.keys(LIGNES)) this.voix[cat] = LIGNES[cat].map(l => ({ b: null, t: l.t, f: l.f }));
@@ -223,7 +229,9 @@ export class Sound {
     } else if (libre('leger', 0.12)) this.play(this.un('choc_leger', 2), { gain: 0.4 + 1.2 * k, rate: r, pan });
   }
 
-  // Une réplique de l'IA de bord. force : passe devant le délai de bavardage (jamais par-dessus une autre réplique).
+  // Une réplique de l'IA de bord. force : passe devant le délai de bavardage (jamais par-dessus une autre réplique), mais attend tout de même
+  // quelques secondes après la précédente. Chaque sorte de réplique a son temps de repos, et les évènements courants ne la font parler
+  // qu'une fois sur deux ou trois : Murphy commente, il ne récite pas.
   say(cat, force = false) {
     const ctx = this.ctx;
     if (!this.pret || !this.voixOn || !ctx || ctx.state !== 'running') return false;
@@ -234,6 +242,13 @@ export class Sound {
     const t = ctx.currentTime;
     if (t < this.voixLibre || (!force && t < this.voixProchaine)) return false;
     if (!this.aParle && cat !== 'debut') return false;            // le mot d'accueil d'abord
+    const rare = MURPHY_TOUJOURS.has(cat);
+    if (!rare) {
+      if (t < this.voixLibre + MURPHY_ECART_FORCE) return false;           // même pressé, il souffle entre deux répliques
+      if (t < (this.catProchaine[cat] || 0)) return false;                 // il vient déjà de le dire
+      const ch = MURPHY_CHANCE[cat];
+      if (ch !== undefined && Math.random() > ch) { this.catProchaine[cat] = t + 4; return false; }   // pas cette fois (et pas de nouveau tirage avant 4 s)
+    }
     let sac = this.sacs[cat];
     if (!sac || !sac.length || sac.n !== L.length) { sac = this.sacs[cat] = L.map((_, i) => i).sort(() => Math.random() - 0.5); sac.n = L.length; }
     const l = L[sac.pop() % L.length];
@@ -241,7 +256,8 @@ export class Sound {
     const s = ctx.createBufferSource(); s.buffer = l.b; s.connect(this.voixIn); s.start(t + 0.42);
     const dur = l.b.duration;
     this.voixFin = t + 0.42 + dur;
-    this.voixLibre = t + 0.42 + dur + 2.2; this.voixProchaine = this.voixLibre + 8; this.derniereVoix = this.voixLibre;
+    this.voixLibre = t + 0.42 + dur + 2.2; this.voixProchaine = this.voixLibre + MURPHY_ECART; this.derniereVoix = this.voixLibre;
+    if (!rare) this.catProchaine[cat] = this.voixLibre + MURPHY_REPOS;
     // le monde se fait discret pendant qu'elle parle
     this.monde.gain.cancelScheduledValues(t);
     this.monde.gain.setTargetAtTime(0.5, t + 0.2, 0.12);
@@ -255,16 +271,18 @@ export class Sound {
     const dur = Math.min(8, Math.max(2.2, txt.split(/\s+/).length / 2.6 + 0.6));
     this.play('carillon', { gain: 0.35, sortie: 'film' });
     this.voixFin = t + 0.3 + dur;
-    this.voixLibre = t + 0.3 + dur + 1.6; this.voixProchaine = this.voixLibre + 8; this.derniereVoix = this.voixLibre;
+    this.voixLibre = t + 0.3 + dur + 1.6; this.voixProchaine = this.voixLibre + MURPHY_ECART; this.derniereVoix = this.voixLibre;
     if (this.onSub) setTimeout(() => this.onSub(txt, dur + 0.4), 300);
     return true;
   }
   // MURPHY : une réplique précise (texte libre, ou { t, f } dite à voix haute si son fichier existe), mise en file si Murphy parle déjà
   dire(ligne, prio = false) {
     if (!this.voixOn) return;
-    const l = typeof ligne === 'string' ? { t: ligne } : ligne;
-    if (prio) this.file.unshift(l); else this.file.push(l);
-    if (this.file.length > 3) this.file.length = 3;
+    const l = { ...(typeof ligne === 'string' ? { t: ligne } : ligne), prio, quand: performance.now() };
+    if (prio) this.file.unshift(l);
+    else if (this.file.some(x => !x.prio)) return;            // une réplique ordinaire en attente suffit
+    else this.file.push(l);
+    if (this.file.length > 2) this.file.length = 2;
     this.aParle = true;
   }
   direFile() {
@@ -272,11 +290,16 @@ export class Sound {
     if (!this.file.length || !ctx || ctx.state !== 'running' || this.pauseKind) return;
     const t = ctx.currentTime;
     if (t < this.voixFin + 0.4) return;
+    // une réplique ordinaire laisse respirer après la précédente, et se perd si elle a trop attendu (elle ne colle plus à ce qui se passe)
+    if (!this.file[0].prio) {
+      if (performance.now() - this.file[0].quand > 12000) { this.file.shift(); return; }
+      if (t < this.voixLibre + MURPHY_ECART_FORCE) return;
+    }
     const l = this.file.shift(), b = l.f && this.parFichier[l.f];
     if (!b) return;      // MURPHY : pas d'enregistrement, rien (plus de sous-titre seul)
     this.play('carillon', { gain: 0.35, sortie: 'film' });
     const s = ctx.createBufferSource(); s.buffer = b; s.connect(this.voixIn); s.start(t + 0.42);
-    this.voixFin = t + 0.42 + b.duration; this.voixLibre = this.voixFin + 2.2; this.voixProchaine = this.voixLibre + 8; this.derniereVoix = this.voixLibre;
+    this.voixFin = t + 0.42 + b.duration; this.voixLibre = this.voixFin + 2.2; this.voixProchaine = this.voixLibre + MURPHY_ECART; this.derniereVoix = this.voixLibre;
     this.monde.gain.cancelScheduledValues(t); this.monde.gain.setTargetAtTime(0.5, t + 0.2, 0.12); this.monde.gain.setTargetAtTime(1, this.voixFin, 0.35);
     if (this.onSub) setTimeout(() => this.onSub(l.t, b.duration + 0.5), 380);
   }
@@ -370,7 +393,7 @@ export class Sound {
       if (v > 55.5 && this.vPrec <= 55.5 && t - this.tV200 > 45) { if (this.say('vitesse')) this.tV200 = t; }
       if (v > 28) this.vHaut = t;
       if (v < 1.5 && brake > 0.5 && t - this.vHaut < 3.5) { this.vHaut = -1e9; this.say('frein'); }
-      if (v > 8 && this.slowVu > 0.95 && t - this.derniereVoix > this.attente) { if (this.say('calme')) this.attente = 26 + Math.random() * 20; }
+      if (v > 8 && this.slowVu > 0.95 && t - this.derniereVoix > this.attente) { if (this.say('calme')) this.attente = 55 + Math.random() * 35; }
     }
     this.vPrec = v;
   }
