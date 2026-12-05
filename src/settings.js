@@ -4,14 +4,16 @@
 const CLE = 'lowsun.reglages.v2', ANCIENNE = 'lowsun.gfx.v1';
 
 // Ce que les préréglages graphiques règlent : ce qui coûte. Le « rendu » (halo, flou, grain…) est un goût, ils n'y touchent pas.
-export const PERF = ['scale', 'maxRes', 'refl', 'cars', 'shadows', 'shadowDist', 'peds', 'aa', 'dof'];
+// post : les passes d'après-rendu (halo, rayons, flou de vitesse) ; coupées en « minimum », pour un ordinateur qui dessine sans carte graphique
+export const PERF = ['scale', 'maxRes', 'refl', 'cars', 'shadows', 'shadowDist', 'peds', 'aa', 'dof', 'post'];
 export const PRESETS = {
-  lowest: { scale: 0.5,  maxRes: 1280, refl: 0, cars: 4,  shadows: false, shadowDist: 40, peds: false, aa: false, dof: false },
-  low:    { scale: 0.6,  maxRes: 1920, refl: 0, cars: 8,  shadows: false, shadowDist: 40, peds: false, aa: true, dof: false },
-  medium: { scale: 0,    maxRes: 1920, refl: 1, cars: 14, shadows: true,  shadowDist: 70, peds: true,  aa: true, dof: true },
-  high:   { scale: 0,    maxRes: 1920, refl: 3, cars: 18, shadows: true,  shadowDist: 170, peds: true,  aa: true, dof: true },
-  ultra:  { scale: 1,    maxRes: 2560, refl: 4, cars: 26, shadows: true,  shadowDist: 400, peds: true,  aa: true, dof: true },
-  extreme: { scale: 1.5, maxRes: 3840, refl: 5, cars: 40, shadows: true,  shadowDist: 600, peds: true,  aa: true, dof: true },      // rendu au-dessus de la résolution de l'écran
+  minimum: { scale: 0.5, maxRes: 640,  refl: 0, cars: 2,  shadows: false, shadowDist: 40, peds: false, aa: false, dof: false, post: false },      // 320 × 180 agrandi
+  lowest: { scale: 0.5,  maxRes: 1280, refl: 0, cars: 4,  shadows: false, shadowDist: 40, peds: false, aa: false, dof: false, post: true },
+  low:    { scale: 0.6,  maxRes: 1920, refl: 0, cars: 8,  shadows: false, shadowDist: 40, peds: false, aa: true, dof: false, post: true },
+  medium: { scale: 0,    maxRes: 1920, refl: 1, cars: 14, shadows: true,  shadowDist: 70, peds: true,  aa: true, dof: true, post: true },
+  high:   { scale: 0,    maxRes: 1920, refl: 3, cars: 18, shadows: true,  shadowDist: 170, peds: true,  aa: true, dof: true, post: true },
+  ultra:  { scale: 1,    maxRes: 2560, refl: 4, cars: 26, shadows: true,  shadowDist: 400, peds: true,  aa: true, dof: true, post: true },
+  extreme: { scale: 1.5, maxRes: 3840, refl: 5, cars: 40, shadows: true,  shadowDist: 600, peds: true,  aa: true, dof: true, post: true },      // rendu au-dessus de la résolution de l'écran
 };
 // Reflets : taille du cube, faces redessinées par image (moitié = 3 sur 6), palmiers dans le reflet.
 export const REFL = [
@@ -23,7 +25,7 @@ export const REFL = [
   { size: 1024, half: false, palms: true },
 ];
 const LOOK = { bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, fov: 1, fps: false };
-const SON = { vol: 1, music: 1, sfx: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, normal, chatty
+const SON = { vol: 1, music: 1, sfx: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, some, normal, chatty
 const COMMANDES = { steer: 1, tilt: 1, haptics: true, touchSteer: 'auto' };      // touchSteer : auto (inclinaison si le téléphone la donne), tilt, buttons, swipe
 const CONFORT = { shake: 1, slowmo: true, crashCam: true, reduceMotion: false, hud: 1, contrast: false, speedo: true, autoFs: false };      // autoFs : plein écran au premier toucher
 const REPLAYS = { record: true };

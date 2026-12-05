@@ -4,6 +4,21 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-05e', date: 'Dec 5, 2026', title: 'Runs on old laptops, cleaner phone HUD, accurate rev counter',
+    items: [
+      'Old laptops: if your browser is drawing the game without the graphics card, Low Sun now tells you and shows how to turn hardware acceleration back on in your browser.',
+      'New Min graphics preset for very weak computers: tiny resolution, no glow or blur, two detailed cars. It switches on by itself when there’s no graphics card in use.',
+      'If the game runs under 20 fps, graphics drop one step at a time until it’s smooth (unless you picked a preset yourself).',
+      'New Post effects switch in Settings → Graphics: bloom, sun rays and motion blur off for a big speed boost.',
+      'Phone HUD fixed at every HUD size: the steering pad no longer runs into BRAKE, the radio title stays clear of the pad, and the speedometer, subtitles and hints never overlap.',
+      'On small screens the HUD size is limited so everything still fits.',
+      'Murphy has a new Some setting, between Quiet and Normal.',
+      'The rev counter is accurate now: numbered 0 to 7 (×1000 rpm) with the red zone from 6000, and the needle follows the engine you hear, including revving at a standstill and the dip when the gearbox shifts.',
+      'The instant replay card no longer sits on the steering pad on phones (tapping it while steering opened the replay): it now pops up at the top left.',
+      'The police WANTED box no longer covers the speedometer on phones: it moves below it, or beside it when the phone is sideways.',
+    ],
+  },
+  {
     id: '2026-12-05d', date: 'Dec 5, 2026', title: 'Install the app, real fire and a better phone layout',
     items: [
       'Install Low Sun as an app: Play → Get the app. It gets its own icon, opens fullscreen and plays offline once loaded.',

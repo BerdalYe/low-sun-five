@@ -123,18 +123,18 @@ void main(){
     }
   }
   // <<< PROFONDEUR
-  col += dec(texture(uBloom, uv).rgb) * uBloomK;
+  if (uBloomK > 0.0) col += dec(texture(uBloom, uv).rgb) * uBloomK;      // (coupé : on ne lit rien, ni ne calcule les rayons)
 
   // rayons du soleil entre les palmiers
   vec2 toSun = uSunUv.xy - uv;
   vec3 rays = vec3(0.0);
-  float wr = 0.0;
-  for (int i = 1; i <= 10; i++) {
+  float wr = 1.0;
+  if (uRays > 0.0) { wr = 0.0; for (int i = 1; i <= 10; i++) {
     float f = float(i) / 10.0;
     float w = 1.0 - f * 0.65;
     rays += min(dec(texture(uBloom, uv + toSun * f * 0.92).rgb), vec3(2.5)) * w;
     wr += w;
-  }
+  } }
   col += rays / wr * uRays * uSunUv.z * smoothstep(1.1, 0.10, length(toSun * vec2(uAspect, 1.0)));
 
   // voile et reflets d'objectif du soleil

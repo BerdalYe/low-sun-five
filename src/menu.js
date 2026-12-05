@@ -10,20 +10,21 @@ const NOTES_CLE = 'lowsun.notesVues';
 const notesVues = () => { try { return localStorage.getItem(NOTES_CLE); } catch (e) { return null; } };
 
 const OPTS = {
-  preset: [['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['extreme', 'Extreme']],
+  preset: [['minimum', 'Min'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['extreme', 'Extreme']],
   scale: [[0, 'Auto'], [0.5, '50%'], [0.72, '72%'], [0.85, '85%'], [1, '100%'], [1.25, '125%'], [1.5, '150%']],
-  maxRes: [[1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']],
+  maxRes: [[640, '360p'], [1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']],
   refl: [[0, 'Off'], [1, 'Low'], [2, 'Med'], [3, 'High'], [4, 'Ultra'], [5, 'Max']],
-  cars: [[4, '4'], [8, '8'], [14, '14'], [18, '18'], [26, '26'], [40, '40']],
+  cars: [[2, '2'], [4, '4'], [8, '8'], [14, '14'], [18, '18'], [26, '26'], [40, '40']],
   shadowDist: [[40, '40 m'], [70, '70 m'], [110, '110 m'], [170, '170 m'], [250, '250 m'], [400, '400 m'], [600, '600 m']],
   subSize: [[0.85, 'S'], [1, 'M'], [1.25, 'L'], [1.5, 'XL']],
   hud: [[0.85, 'S'], [1, 'M'], [1.2, 'L'], [1.4, 'XL']],
   station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
   touchSteer: [['auto', 'Auto'], ['tilt', 'Tilt'], ['buttons', 'Buttons'], ['swipe', 'Swipe']],
-  murphy: [['quiet', 'Quiet'], ['normal', 'Normal'], ['chatty', 'Chatty']],
+  murphy: [['quiet', 'Quiet'], ['some', 'Some'], ['normal', 'Normal'], ['chatty', 'Chatty']],
 };
 const NOTES = {
-  lowest: 'Lowest: as light as it gets, at 720p. For very old devices or saving battery.',
+  minimum: 'Min: for computers with no working graphics card. Tiny resolution, no glow or blur, two detailed cars.',
+  lowest: 'Lowest: light, at 720p. For very old devices or saving battery.',
   extreme: 'Extreme: renders above screen resolution (150%) with max reflections and 40 detailed cars. For high-end GPUs only.',
   low: 'Low: the fastest. For older phones and laptops.', medium: 'Medium: balanced. Good on most phones.',
   high: 'High: the full picture at a steady frame rate.', ultra: 'Ultra: full resolution, sharper reflections, more detailed traffic. Needs a strong GPU.',
@@ -114,6 +115,7 @@ export class Menu {
               ${row('3D pedestrians', tog('peds'))}
               ${row('Anti-aliasing', tog('aa'))}
               ${row('Crash-cam depth of field', tog('dof'))}
+              ${row('Post effects', tog('post'), 'Bloom, sun rays and motion blur. Off is much faster on a weak computer')}
             </section>
             <section><h3>Look</h3>
               ${row('Bloom', rng('bloom', 0, 2, 0.05))}
@@ -387,6 +389,7 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .gx-seg button.on { background: #ffff00; color: #111; opacity: 1; }
 #menu .gx-presets { display: flex; width: 100%; box-sizing: border-box; padding: 4px; border-radius: 12px; }
 #menu .gx-presets button { flex: 1; min-width: 0; padding: 11px 2px; font-size: 13px; letter-spacing: .02em; }
+@media (max-width: 560px) { #menu .gx-presets { flex-wrap: wrap; row-gap: 4px; } #menu .gx-presets button { flex: 1 0 calc(25% - 4px); } }      /* sept préréglages : deux rangées sur un téléphone */
 #menu .gx-tog { position: relative; flex-shrink: 0; width: 46px; height: 28px; border: 0; border-radius: 14px; padding: 0; background: rgba(255,255,255,.16); transition: background .18s; }
 #menu .gx-tog i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .2s cubic-bezier(.3,.7,.3,1.2); }
 #menu .gx-tog.on { background: #ffff00; }

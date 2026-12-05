@@ -101,7 +101,8 @@ html.framed #fsbtn { top: calc(50% - 72px); }
 #pave { display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 3; pointer-events: none; zoom: var(--hud, 1); }
 html.pad-buttons #pave { display: block; }
 #pave .pv-dir, #pave button { pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-#pave .pv-dir { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px)); width: min(42vw, 230px); height: 84px;
+#pave .pv-dir { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px)); box-sizing: border-box; height: 84px;
+  width: clamp(120px, calc(100vw / var(--hud, 1) - 214px), 230px);      /* (dans un élément agrandi, vw l'est aussi : on divise par la taille du HUD, sinon la barre passait sous FREIN) */
   border-radius: 42px; background: rgba(0,0,0,.34); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; color: rgba(255,255,255,.7); font: 600 34px/1 Focal, system-ui, sans-serif; }
 #pave .pv-dir i { position: absolute; left: calc(50% - 22px); top: 20px; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.22); box-shadow: 0 0 0 1px rgba(255,255,255,.25); transition: transform .06s linear; }
 #pave .pv-dir.g .pv-g, #pave .pv-dir.d .pv-d { color: #ffff00; }
@@ -115,19 +116,24 @@ html.pad-buttons #pave { display: block; }
 #pave .pv-ga b, #pave .pv-fr b { font-weight: 700; }
 /* TÉLÉPHONE : un HUD plus compact, et rien sous les pouces. L'aide passe en haut, sous le score (en bas elle chevauchait le compteur). */
 html.touch-ui #speedo { transform: scale(.8); transform-origin: right bottom; }
-html.touch-ui #hint { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 64px); left: 64px; right: 64px; font-size: 13px; }
+html.touch-ui #hint { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 92px); left: 64px; right: 64px; font-size: 13px; }
 html.pad-buttons #speedo { top: calc(max(10px, env(safe-area-inset-top)) + 54px); bottom: auto; transform: scale(.62); transform-origin: right top; }      /* les pédales prennent le bas : compteur en haut à droite */
 html.pad-buttons #hint { left: 96px; right: 96px; }
+html.touch-ui #fps { right: auto; left: max(16px, env(safe-area-inset-left)); bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 44px); font-size: 11px; opacity: .8; }      /* sous le bouton du mode : en bas il tombait sur les pédales */
+html.pad-buttons #radio { bottom: calc(max(18px, calc(env(safe-area-inset-bottom) + 8px)) + 96px); max-width: max(140px, calc(100vw / var(--hud, 1) - 226px)); }      /* au-dessus de la barre de direction, pas sous les pédales */
+html.pad-buttons #radio em { max-width: none; }
 html.pad-buttons #sub { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 184px); max-width: calc(100vw - 28px); }
 html.pad-buttons #resetbtn { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 112px); }
 /* téléphone en paysage : peu de hauteur. Compteur en haut à droite quand les pédales prennent le bas, sous-titres et « Reset car »
    entre la barre de direction et les pédales, pédales un peu moins hautes */
 @media (orientation: landscape) and (max-height: 520px) {
   html.touch-ui #speedo { transform: scale(.66); }
-  html.touch-ui #hint { top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
-  html.touch-ui #sub { bottom: max(12px, env(safe-area-inset-bottom)); }
+  html.touch-ui #hint { top: calc(max(10px, env(safe-area-inset-top)) + 88px); }
+  html.touch-ui #sub { bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * var(--hud, 1) * 124px); }      /* entre le bouton « regarder derrière » et le compteur */
+  html.touch-ui #radio { left: calc(max(14px, env(safe-area-inset-left)) + 62px); }      /* à droite des boutons du bord gauche : la radio peut monter sans les toucher */
   html.pad-buttons #speedo { top: calc(max(10px, env(safe-area-inset-top)) + 52px); bottom: auto; transform: scale(.6); transform-origin: right top; }
-  html.pad-buttons #sub { bottom: max(14px, env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * (min(42vw, 230px) + 46px)); }
+  html.pad-buttons #sub { bottom: max(14px, env(safe-area-inset-bottom)); max-width: max(260px, calc(100vw - 2 * var(--hud, 1) * 258px)); }      /* entre la barre et les pédales ; s'il n'y tient pas, il monte au-dessus (hudplace.js) */
+  html.pad-buttons #radio { max-width: 320px; }
   html.pad-buttons #resetbtn { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); }
   #pave .pv-dir { height: 76px; border-radius: 38px; }
   #pave .pv-dir i { top: 16px; }

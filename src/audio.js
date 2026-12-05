@@ -14,6 +14,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // ordinaire (min, plage). La table MURPHY_CHANCE est celle du mode calme ; normal et bavard multiplient ces chances.
 const RYTHMES = {
   quiet:  { ecart: 20, force: 6, repos: 40, chance: 1,   calme: [55, 35] },
+  some:   { ecart: 15, force: 5, repos: 31, chance: 1.2, calme: [42, 28] },      // entre les deux
   normal: { ecart: 11, force: 4, repos: 24, chance: 1.5, calme: [32, 22] },
   chatty: { ecart: 5,  force: 2.5, repos: 12, chance: 3, calme: [18, 12] },
 };

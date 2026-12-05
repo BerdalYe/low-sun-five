@@ -36,6 +36,8 @@ import { Tuto } from './tuto.js';
 import { Party } from './party.js';
 import { Occupants } from './occupants.js';
 import { DJ, TUTO } from './murphy.js';
+import { hudEffectif, placerHud } from './hudplace.js';
+import { detecterLogiciel, Lenteur } from './lent.js';
 // <<< GRAPHISMES
 
 const Q = new URLSearchParams(location.search);
@@ -46,7 +48,8 @@ const hint = document.getElementById('hint');
 const errBox = document.getElementById('err');
 const fail = (msg) => { errBox.textContent = msg; errBox.style.display = 'block'; console.error(msg); };
 
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: CAP });
+const GL_OPTS = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: CAP };
+const gl = canvas.getContext('webgl2', GL_OPTS);
 if (!gl) { fail('WebGL2 indisponible sur cet appareil.'); throw new Error('no webgl2'); }
 
 let LDR = Q.has('ldr') || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
@@ -265,6 +268,10 @@ demarrerAppli({ actif: !Q.has('cap') });      // APPLI : installable, jouable ho
 const tactile = new Tactile({ cfg, isTouch, visible: Q.get('hud') !== '0' && !Q.has('cap'), geste: () => gesture(),
   buzz: (ms) => { if (!cfg.s.haptics) return; try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) { /* rien */ } } });
 let fixedScale = cfg.s.scale;
+// LENT : sans carte graphique (rendu logiciel), on le dit et on passe au minimum ; trop lent, les graphismes descendent d'un cran (?soft=1 : essai)
+const rendu = detecterLogiciel(gl, GL_OPTS);
+const lenteur = new Lenteur({ cfg, logiciel: rendu.logiciel || Q.get('soft') === '1', nom: rendu.nom, actif: !CAP && Q.get('hud') !== '0',
+  resPeutBaisser: () => fixedScale <= 0 && scaleIdx < SCALES.length - 1 });
 // <<< GRAPHISMES
 let scaleIdx = isTouch ? 2 : 1;
 const T = { scene: null, ldr: null, down: [], up: [] };
@@ -285,12 +292,16 @@ function allocTargets() {
     T.up.push(makeTarget(gl, bw, bh, hdrFmt()));
   }
 }
+let hudVu = -1;
+setInterval(() => placerHud(Math.max(hudVu, 0.5)), 200);      // HUD : les textes de passage s'écartent des commandes
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, num('dpr', 2));
   let w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   const m = Math.max(w, h), cap = cfg.s.maxRes;      // GRAPHISMES : 1080p, 1440p ou 4K
   if (m > cap) { w = Math.round(w * cap / m); h = Math.round(h * cap / m); }
   w = Math.max(2, w); h = Math.max(2, h);
+  const hv = hudEffectif(cfg.s.hud);      // HUD : plafonné sur un petit écran
+  if (hv !== hudVu) { hudVu = hv; document.documentElement.style.setProperty('--hud', hv); }
   if (canvas.width !== w || canvas.height !== h || !T.scene) { canvas.width = w; canvas.height = h; allocTargets(); }
 }
 
@@ -1000,7 +1011,8 @@ function render() {
   // halo lumineux
   gl.bindVertexArray(emptyVao);
   let src = S;
-  for (let i = 0; i < NB; i++) {
+  const POST = cfg.s.post !== false;      // GRAPHISMES : sans passes d'après-rendu (minimum), le halo n'est pas calculé
+  if (POST) for (let i = 0; i < NB; i++) {
     const d = T.down[i];
     fsPass(P.down, d, d.w, d.h).set('uTex', 0).set('uTexel', 0.5 / src.w, 0.5 / src.h).set('uFirst', i === 0 ? 1 : 0);
     tex(0, src.tex);
@@ -1008,7 +1020,7 @@ function render() {
     src = d;
   }
   let low = T.down[NB - 1];
-  for (let i = NB - 2; i >= 0; i--) {
+  if (POST) for (let i = NB - 2; i >= 0; i--) {
     const u = T.up[i];
     fsPass(P.up, u, u.w, u.h).set('uTex', 0).set('uTex2', 1).set('uTexel', 1 / low.w, 1 / low.h).set('uSpread', 0.92);
     tex(0, low.tex); tex(1, T.down[i].tex);
@@ -1027,12 +1039,13 @@ function render() {
   // >>> CRASH fondu de remise sur la route, flou réduit pendant le ralenti
   pr.set('uExposure', P_EXPOSURE * crash.expo).set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1)) * crash.blurK);
   if (photo.on) pr.set('uBlur', photo.v.vitesse * 0.125);      // PHOTO : flou de vitesse au choix
+  if (!POST && !photo.on) pr.set('uBloomK', 0).set('uRays', 0).set('uBlur', 0);
   // <<< CRASH
   // >>> PROFONDEUR de champ pendant les plans de crash : la mise au point suit le sujet de la caméra. Ouverture d'un objectif de cinéma
   // (capteur de 24 mm, f/1,8) : les plans serrés en longue focale ont peu de profondeur, les plans larges restent nets.
   { const cc = crash.cam, on = cc.on && cfg.s.dof && cfg.crashCam;
     const zf = on ? Math.max(1.5, Math.hypot(cc.ps - cc.fs, cc.pd - cc.fd, cc.py - cc.fy)) : 10;
-    pr.set('uDepth', 2).set('uDof', zf, on ? num('dof', 1) * 0.024 / (4 * 1.8 * cam.tanY * cam.tanY) : 0, 0.017);
+    pr.set('uDepth', 2).set('uDof', zf, on && POST ? num('dof', 1) * 0.024 / (4 * 1.8 * cam.tanY * cam.tanY) : 0, 0.017);
     if (photo.on) pr.set('uDof', photoFocus, photo.v.flou * 0.05 / (4 * 1.8 * cam.tanY * cam.tanY), 0.022);      // PHOTO : mise au point sur la voiture
     tex(2, S.depthTex); }
   // <<< PROFONDEUR
@@ -1040,7 +1053,7 @@ function render() {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   const fp = fsPass(P.final, null, canvas.width, canvas.height);
   fp.set('uTex', 0).set('uTexel', 1 / T.ldr.w, 1 / T.ldr.h).set('uTime', time).set('uAspect', aspect);
-  fp.set('uOpt', cfg.s.aa ? 1 : 0, cfg.s.sharpen, cfg.s.chroma ? 1 : 0, photo.on ? photo.v.grain : cfg.s.grain).set('uVig', photo.on ? photo.v.vig : cfg.s.vignette ? 1 : 0);      // GRAPHISMES
+  fp.set('uOpt', cfg.s.aa ? 1 : 0, POST ? cfg.s.sharpen : 0, cfg.s.chroma && POST ? 1 : 0, photo.on ? photo.v.grain : POST ? cfg.s.grain : 0).set('uVig', photo.on ? photo.v.vig : cfg.s.vignette ? 1 : 0);      // GRAPHISMES
   const gr = photo.on ? photo.grade : GRADE0;
   fp.set('uGrade', gr[0], gr[1], gr[2], gr[3]).set('uBars', photo.on && photo.v.bandes ? Math.min(0.13, Math.max(0.06, 0.5 - 0.5 * (canvas.width / canvas.height) / 2.39)) : 0);      // PHOTO
   tex(0, T.ldr.tex);
@@ -1091,7 +1104,7 @@ function tick(dt) {
   if (crash.stats.remises !== remisesVues) { remisesVues = crash.stats.remises; sound.say('remise', true); }
   // <<< SONS
   if (hintTimer > 0) { hintTimer -= dt; if (hintTimer <= 0) hint.classList.remove('on'); }
-  majCompteur();      // BOÎTE
+  majCompteur(dtReel);      // BOÎTE
   majRemise();       // REMISE
   render();
 }
@@ -1124,6 +1137,7 @@ function loop(now) {
   // >>> PAUSE menu, mode photo, visionneuse, compte à rebours et bilan du défi : le jeu se fige, l'image reste vivante
   if (daily.frame(dtR, !enPause(), Math.min(0.25, ms / 1000))) score.finDePartie();
   const P = enPause();
+  lenteur.frame(ms, !P);      // LENT
   if (P !== pauseVue) { pauseVue = P; document.documentElement.classList.toggle('paused', P); keys.clear(); pointers.clear(); tactile.relacher(); }
   sound.pause(!P ? false : (replay.ouvert || daily.compte > 0) ? 'silence' : 'lobby');      // PAUSE : musique du menu, ou silence (visionneuse, compte à rebours)
   if (P) {
@@ -1169,7 +1183,7 @@ function appliquer(s) {
   if (s.station !== sound.station) { if (sound.radioEl) sound.stationSuivante(s.station); else sound.station = s.station; }      // RADIO
   crash.sansRalenti = !s.slowmo;
   const html = document.documentElement;
-  html.style.setProperty('--hud', s.hud); html.style.setProperty('--sub', s.subSize);
+  html.style.setProperty('--sub', s.subSize);      // (--hud : dans resize, la taille dépend de l'écran)
   html.classList.toggle('contrast', s.contrast);
   if (!s.subs && subBox) subBox.classList.remove('on');
   resize();
@@ -1366,13 +1380,19 @@ const ARC = 'M24.6 95.4 A50 50 0 1 1 95.4 95.4';
 if (compteur) {
   compteur.id = 'speedo';
   let gr = '';
-  for (let i = 0; i <= 7; i++) { const a = (135 + i * 270 / 7) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); gr += `<line x1="${(60 + c * 41).toFixed(1)}" y1="${(60 + s * 41).toFixed(1)}" x2="${(60 + c * 45).toFixed(1)}" y2="${(60 + s * 45).toFixed(1)}"${i >= 6 ? ' class="r"' : ''}/>`; }
+  // le cadran va de 0 à 7 000 tr/min : une graduation chiffrée tous les 1 000, une petite tous les 500, la zone rouge de 6 000 à 7 000
+  for (let i = 0; i <= 14; i++) {
+    const a = (135 + i * 270 / 14) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), grand = i % 2 === 0, r = i >= 12 ? ' class="r"' : '';
+    gr += `<line x1="${(60 + c * (grand ? 41.5 : 43)).toFixed(1)}" y1="${(60 + s * (grand ? 41.5 : 43)).toFixed(1)}" x2="${(60 + c * 45).toFixed(1)}" y2="${(60 + s * 45).toFixed(1)}"${r}/>`;
+    if (grand) gr += `<text x="${(60 + c * 37).toFixed(1)}" y="${(60 + s * 37).toFixed(1)}"${r}>${i / 2}</text>`;
+  }
   compteur.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle class="sp-fond" cx="60" cy="60" r="57"/><path class="sp-piste" d="${ARC}" pathLength="100"/><path class="sp-zone" d="${ARC}" pathLength="100"/><path class="sp-tr" d="${ARC}" pathLength="100"/><g class="sp-gr">${gr}</g></svg>` +
     '<div class="sp-mil"><span class="sp-v">0</span><small>km/h</small></div><b class="sp-g">1</b>';
   document.body.appendChild(compteur);
 }
-const cpt = compteur ? { v: compteur.querySelector('.sp-v'), g: compteur.querySelector('.sp-g'), r: compteur.querySelector('.sp-tr'), vu: '' } : null;
-function majCompteur() {
+const cpt = compteur ? { v: compteur.querySelector('.sp-v'), g: compteur.querySelector('.sp-g'), r: compteur.querySelector('.sp-tr'), vu: '', rpm: 900 } : null;
+const RPM_MAX = 7000;
+function majCompteur(dt = 1 / 60) {
   if (!compteur) return;
   const on = cfg.s.speedo && !demo.on && !crash.playerDyn;
   if (compteur.classList.contains('on') !== on) compteur.classList.toggle('on', on);
@@ -1380,8 +1400,12 @@ function majCompteur() {
   const p = world.p, kmh = String(Math.round(Math.abs(p.v) * 3.6)), g = p.gear === 0 ? 'R' : String(p.gear || 1);
   if (cpt.v.textContent !== kmh) cpt.v.textContent = kmh;
   if (cpt.g.textContent !== g) cpt.g.textContent = g;
-  const k = Math.max(0, Math.min(1, ((p.rpm || 900) - 900) / 6100));
-  cpt.r.style.strokeDasharray = `${(k * 100).toFixed(1)} 100`; compteur.classList.toggle('rouge', k > 0.9);
+  // le régime qu'on entend (même calcul que le son du moteur) : il monte à vide quand on accélère à l'arrêt, plonge au passage d'un rapport,
+  // et suit la boîte sinon. L'aiguille est donc juste sur les chiffres du cadran (0 à 7 000), ralenti à 900 compris.
+  const gas = input.gas || 0, cible = Math.min(RPM_MAX, Math.abs(p.v) < 0.8 ? 880 + gas * 2600 : (p.rpm || 900) + gas * 120);
+  cpt.rpm += (cible - cpt.rpm) * (1 - Math.exp(-dt * (cible < cpt.rpm ? (p.shiftT > 0 ? 16 : 7) : 11)));
+  const k = Math.max(0, Math.min(1, cpt.rpm / RPM_MAX));
+  cpt.r.style.strokeDasharray = `${(k * 100).toFixed(1)} 100`; compteur.classList.toggle('rouge', cpt.rpm > 6000);
   compteur.classList.toggle('shift', p.shiftT > 0);
 }
 // <<< BOÎTE
@@ -1420,6 +1444,7 @@ world.build(0);
 uploadWorld();
 cam.heading = world.road.at(world.p.s, tA).th;
 window.game = { world, cam, gl, T, get time() { return time; }, input };
+window.game.lent = lenteur; window.game.rendu = rendu;      // LENT (essais)
 // >>> CRASH
 window.game.crash = crash;
 window.game.score = score;

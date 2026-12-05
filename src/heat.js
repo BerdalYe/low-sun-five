@@ -165,6 +165,7 @@ const STYLE = `
 #heat b i { font-style: normal; color: rgba(255,255,255,.22); }
 #heat span { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; opacity: .85; font-variant-numeric: tabular-nums; }
 html.contrast #heat { background: rgba(0,0,0,.8); }
+html.touch-ui #heat span { max-width: 150px; margin-left: auto; }      /* plus étroit sur un téléphone : il tient à côté du compteur (hudplace.js) */
 html.photo #heat { visibility: hidden; }
 html.framed #heat { top: calc(max(10px, env(safe-area-inset-top)) + 120px); }
 `;

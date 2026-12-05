@@ -308,6 +308,13 @@ const STYLE = `
 #rtoast .rt-l span { display: block; font-size: 10px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: #ffff00; }
 #rtoast .rt-l b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 html.paused #rtoast, html.photo #rtoast { opacity: 0; pointer-events: none; }
+/* TÉLÉPHONE : en haut à gauche, sous le bouton du mode. En bas à gauche il était sur la barre de direction (et au-dessus d'elle :
+   il prenait le pouce, et un coup de volant ouvrait le replay) */
+html.touch-ui #rtoast { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 46px); width: min(40vw, 190px); transform: translateY(-12px); }
+html.touch-ui #rtoast.on { transform: none; }
+html.touch-ui #rtoast .rt-l { padding: 14px 8px 5px; }
+html.touch-ui #rtoast .rt-l b { font-size: 13px; }
+@media (orientation: landscape) and (max-height: 520px) { html.touch-ui #rtoast { left: calc(max(14px, env(safe-area-inset-left)) + 62px); width: min(28vw, 180px); } }      /* à droite des boutons du bord gauche */
 #viewer { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
   background: rgba(0,0,0,.82); font-family: Focal, system-ui, sans-serif; color: #fff; }
 #viewer.on { display: flex; }
