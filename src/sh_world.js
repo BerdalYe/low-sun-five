@@ -48,8 +48,7 @@ export const ROAD_FS = HEAD + COMMON + `
 in vec3 vPos;
 in vec3 vSDT;
 in float vSl;
-uniform vec4 uHero;
-out vec4 o;
+out vec4 o;      // (uHero est déclaré dans COMMON)
 float lineAA(float x, float hw, float fw){ return 1.0 - smoothstep(hw - fw, hw + fw, abs(x)); }
 float rectAA(vec2 p, vec2 h, vec2 fw){ vec2 a = 1.0 - smoothstep(h - fw, h + fw, abs(p)); return a.x * a.y; }
 void main(){
@@ -134,6 +133,7 @@ void main(){
   vec3 N = normalize(vec3((grain - 0.5) * 0.09, 1.0, (grain2 - 0.5) * 0.09));
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 col = alb * (SUN_E * ndl * vis + ambient(N) * ao * (1.0 - 0.38 * shC));
+  col += alb * (lampes(vec2(s, d), 0.0, N) + phares(vec2(s, d), 0.0)) * (0.6 + 0.4 * ao);      // HEURE : lampadaires et phares, la nuit
 
   // reflet rasant : le soleil et le ciel devant, les immeubles sombres côté ville
   float ndv = max(dot(N, V), 0.0);
@@ -327,6 +327,7 @@ void main(){
   float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);      // CASSE : ombre de la voiture du joueur sur le trottoir
   float ndl = max(dot(Ng, uSunDir), 0.0);
   vec3 col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
+  col += alb * (lampes(vec2(s, d), vPos.y, Ng) + phares(vec2(s, d), vPos.y));      // HEURE
   o = enc(applyHaze(col, I, dist), 1.0);
 }
 `;

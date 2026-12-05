@@ -984,7 +984,7 @@ void main(){
       vec3 lens = vec3(0.17, 0.009, 0.009) * (0.5 + 0.5 * smoothstep(0.084, 0.0, lr)) * (ambient(nW) + SUN_E * 0.3);
       lens *= 0.62 + 0.38 * mix(step(0.5, fract(lr * 46.0)), 0.5, sat(fwidth(lr * 46.0) * 1.3));
       lens += vec3(0.50, 0.03, 0.02) * (1.0 - smoothstep(0.0, 0.014, length(vec2(lr - 0.045, 0.0)))) * 0.10;
-      lens += vec3(1.0, 0.07, 0.03) * (0.012 + 9.0 * uCarState.x) * (0.6 + 0.4 * smoothstep(0.084, 0.02, lr));
+      lens += vec3(1.0, 0.07, 0.03) * (0.012 + 1.4 * uCielK.z + 9.0 * uCarState.x) * (0.6 + 0.4 * smoothstep(0.084, 0.02, lr));
       float lcx = length(vec2(ax - 0.600, p.y - 0.70)) < length(vec2(ax - 0.385, p.y - 0.70)) ? 0.600 : 0.385;
       lens += vec3(1.0, 0.85, 0.75) * (1.0 - smoothstep(0.004, 0.016, length(vec2(ax - lcx - 0.024, p.y - 0.728)))) * 0.9;
       col = mix(col, lens + env * 0.10, lamp);
@@ -1047,6 +1047,7 @@ void main(){
         lampe = mix(lampe, vec3(0.025) + bol * 0.30, bord((0.17 - length(lp)) * 0.07));               // cache de l'ampoule
         lampe += vec3(0.90, 0.85, 0.70) * 0.12 * (1.0 - rl);
         lampe += envCar(RG) * FG * 0.9 + SUN_E * (pow(sG, 500.0) * 30.0 + pow(sG, 40.0) * 0.6) * vis;
+        lampe += vec3(1.0, 0.94, 0.80) * 6.0 * uCielK.z * (1.0 - 0.5 * rl);      // HEURE : phares allumés la nuit
         // >>> CRASH phare cassé : la glace a volé en éclats (il en reste dans le cerclage), le bol est noir
         if (uDmgOn > 0.5 && mod(floor(uCrashC.z / (p.x < 0.0 ? 4.0 : 8.0)), 2.0) > 0.5) {
           float ec = hash21(floor(lp * 7.0 + gCarId * 13.0 + sg * 3.0));
@@ -1323,7 +1324,7 @@ void main(){
     vec3 env = envCar(R);
     float rings = mix(step(0.5, fract(lr * 46.0)), 0.5, sat(fwidth(lr * 46.0) * 1.3));
     col = vec3(0.19, 0.010, 0.010) * (0.55 + 0.45 * rings) * (ambient(nW) + SUN_E * (0.25 + ndl * vis));
-    col += vec3(1.0, 0.045, 0.02) * (0.015 + 5.5 * uCarState.x) * (0.55 + 0.45 * smoothstep(0.08, 0.01, lr));
+    col += vec3(1.0, 0.045, 0.02) * (0.015 + 0.9 * uCielK.z + 5.5 * uCarState.x) * (0.55 + 0.45 * smoothstep(0.08, 0.01, lr));
     // >>> DÉTAIL verre des feux : stries rayonnantes au centre, couronne de catadioptre ; au feu intérieur, un centre blanc de recul (orange sur le break)
     {
       float ray = raies(atan(lc.y, lc.x + 1e-6) * 26.0 / 6.2832, 0.5, 6.2832 * max(lr, 0.008) / 26.0);

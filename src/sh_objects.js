@@ -257,7 +257,17 @@ void main(){
   if (ndl > 0.0 && vSD.y < 8.0) vis = 1.0 - palmShadow(vSD, vPos.y, sunL, tEl);
   float aoG = mix(0.78, 1.0, smoothstep(0.0, 2.5, vPos.y));
   vec3 col = alb * (SUN_E * ndl * vis * occ + ambient(N) * aoG * mix(0.7, 1.0, occ));
+  col += alb * lampes(vSD, vPos.y, N) * occ;      // HEURE : la nuit, les lampadaires éclairent façades et mobilier
   col = mix(col, gcol, sat(glass));
+  // HEURE la nuit : environ une fenêtre sur deux est allumée (chaude, parfois la lueur bleue d'un écran), et la tête des lampadaires brille
+  if (uCielK.z > 0.01 && style != 5) {
+    if (glass > 0.05) {
+      float hw = hash21(floor(vec2(u / 3.2, y / 3.3)) + seed * 113.0);
+      vec3 wc = mix(vec3(1.0, 0.70, 0.40), vec3(0.62, 0.74, 1.0), step(0.82, hw)) * (0.6 + 0.8 * fract(hw * 37.0));
+      col += wc * 1.5 * step(0.48, hw) * sat(glass) * uCielK.z;
+    }
+    if (vPos.y > 7.2 && abs(vSD.y + 6.55) < 0.4 && base.r > 0.4 && vNL.y < -0.5) col += vec3(1.0, 0.72, 0.38) * 16.0 * uCielK.z;
+  }
   if (style == 5) {
     col = base * 5.0;
     // >>> CARREFOUR feu tricolore vivant (vPar.x = 1 : feu du boulevard, 2 : feu de la rue transversale)

@@ -4,6 +4,25 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-05g', date: 'Dec 5, 2026', title: 'Time of day, real exhaust and engine sounds',
+    items: [
+      'Time of day: choose Dawn, Morning, Noon, Afternoon, Sunset, Dusk or Night in Settings → Graphics. Sun, sky, shadows, haze and colours all change; Sunset is the original look.',
+      'Dynamic time: the sun moves on from the time you picked, a full day and night in 20 minutes.',
+      'Nights have stars and moonlight, street lamps throw orange pools of light, about half the windows are lit, and every car turns on its headlights and taillights; your headlights light the road ahead.',
+      'Exhaust behaves like the real thing: the smoke forms just behind the pipes, rises and hangs in the air as the car pulls away, swelling and fading. Still clearly visible: a thick cloud at launch, and two smoky trails while you accelerate, even at top speed (the smoke gets caught in the car’s wake behind the bumper, like the real thing).',
+      'Dark smoke is thickest when you stab the throttle (darkest at low revs) and at gear shifts, and stays smoky while you accelerate. Easing off clears it to a light grey; a cold engine puffs white vapour.',
+      'Every backfire flame now has its bang: louder backfire sound with a sharp crack on top, and the engine ducks for a split second so you hear it.',
+      'Engine start: the starter cranks and the engine catches with a rev flare and a cough of smoke the first time you play.',
+      'Lift off the throttle at high revs and the exhaust crackles and pops for a second, with little flames on the loudest pops.',
+      'A mechanical clunk on every gear change, and the rev limiter stutters when you hold it flat out at top speed.',
+      'Floor it from a standstill and the rear tyres spin for a moment: tyre smoke, black marks and a squeal.',
+      'Traffic sounds alive: you hear the engines of nearby cars, panned to their side, and they puff a little exhaust, more when they pull away from a stop.',
+      'New Engine volume slider in Settings → Audio (up to 150%) for the engine, exhaust pops and backfires.',
+      'Min and Lowest graphics now use simple shapes for flying car parts and less smoke, so old computers stay smooth.',
+      'Graphics no longer drop by themselves during a big crash: the game must be slow for ten seconds outside slow-motion shots, and it never goes below Low on its own (it suggests Lowest or Min instead).',
+    ],
+  },
+  {
     id: '2026-12-05f', date: 'Dec 5, 2026', title: 'Smooth road, real car parts, better exhaust',
     items: [
       'Fixed the road texture racing under the car when you change speed, even at 1 km/h. The fine asphalt grain is also sharper and no longer blocky.',

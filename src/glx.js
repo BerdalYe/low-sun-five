@@ -19,6 +19,9 @@ function compile(gl, type, src, name) {
 }
 
 export class Program {
+  static globals = {};
+  static gver = 1;
+  static global(k, a, b, c, d) { Program.globals[k] = [a, b, c, d]; Program.gver++; }
   constructor(gl, vs, fs, name) {
     this.gl = gl;
     this.name = name;
@@ -36,7 +39,12 @@ export class Program {
       this.u[base] = { loc: gl.getUniformLocation(p, info.name), type: info.type, size: info.size };
     }
   }
-  use() { this.gl.useProgram(this.p); return this; }
+  // HEURE : des réglages communs à tous les nuanceurs (l'éclairage de l'heure du jour). Posés une fois par programme à chaque changement.
+  use() {
+    this.gl.useProgram(this.p);
+    if (this.gver !== Program.gver) { this.gver = Program.gver; for (const k in Program.globals) if (this.u[k]) { const v = Program.globals[k]; this.set(k, v[0], v[1], v[2], v[3]); } }
+    return this;
+  }
   has(name) { return !!this.u[name]; }
   set(name, a, b, c, d) {
     const u = this.u[name];

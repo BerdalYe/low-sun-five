@@ -311,7 +311,7 @@ void main(){
     // verre rouge des feux arrière : s'allume au freinage
     col = vec3(0.19, 0.010, 0.010) * (ambient(nW) + SUN_E * (0.25 + ndl * vis));
     float feu = step(p.z, -2.10) * step(ax, 0.75);
-    col += vec3(1.0, 0.045, 0.02) * (0.015 + 5.5 * uCarState.x) * feu;
+    col += vec3(1.0, 0.045, 0.02) * (0.015 + 0.9 * uCielK.z + 5.5 * uCarState.x) * feu;
     col += doux(envAt(R, 0.0), 0.3) * (0.02 + 0.30 * pow(1.0 - ndv, 4.0)) + SUN_E * sunSpec * vis * 0.6;
     if (feu > 0.5 && uDmgOn > 0.5 && mod(floor(uCrashC.z / (p.x < 0.0 ? 1.0 : 2.0)), 2.0) > 0.5)
       col = vec3(0.020, 0.012, 0.012) * (ambient(nW) + SUN_E * ndl) * (0.5 + 0.8 * hash21(floor(p.xy * 60.0)));
@@ -321,6 +321,7 @@ void main(){
   } else if (m < 8.5) {
     // bol de réflecteur ; phare cassé : noirci, éteint
     col = envAt(R, 2.0) * 0.72 * aoR + vec3(0.90, 0.84, 0.70) * 0.22 + SUN_E * sunSpec * vis * 0.3;
+    if (p.z > 1.5) col += vec3(1.0, 0.94, 0.80) * 6.0 * uCielK.z;      // HEURE : phares allumés la nuit
     if (uDmgOn > 0.5 && p.z > 1.5 && mod(floor(uCrashC.z / (p.x < 0.0 ? 4.0 : 8.0)), 2.0) > 0.5) col = vec3(0.012) * (sun + amb) + envAt(R, 3.0) * 0.06 * aoR;
   } else if (m < 9.5) {
     // cuir fauve

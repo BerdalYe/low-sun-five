@@ -21,7 +21,13 @@ uniform float uLdr;
 uniform float uSunDisk;
 
 const float PI = 3.14159265;
-const vec3 SUN_E = vec3(1.95, 1.36, 0.88);
+// >>> HEURE l'éclairage vient de l'heure du jour (ciel.js) ; les valeurs d'origine sont celles de l'heure dorée
+uniform vec3 uSunE;        // la lumière principale : le soleil, ou la lune la nuit
+uniform vec3 uGlowDir;     // le soleil lui-même, même couché : la lueur du ciel reste à sa place
+uniform vec3 uSkyZen, uSkyHor, uHazeC, uAmbSky, uAmbGrd;
+uniform vec4 uCielK;       // halo du soleil, nuages, nuit (lampes, fenêtres, phares), étoiles
+#define SUN_E uSunE
+// <<< HEURE
 
 float hash11(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float hash21(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -44,12 +50,10 @@ float sat(float x){ return clamp(x, 0.0, 1.0); }
 
 // --- ciel ---
 vec3 skyBase(vec3 d){
-  float mu = max(dot(d, uSunDir), 0.0);
+  float mu = max(dot(d, uGlowDir), 0.0);
   float y = max(d.y, 0.0);
-  vec3 zen = vec3(0.36, 0.47, 0.68);
-  vec3 hor = vec3(0.70, 0.66, 0.63);
-  vec3 c = mix(hor, zen, 1.0 - exp(-y * 2.2));
-  c += vec3(2.3, 1.85, 1.25) * pow(mu, 8.0) + vec3(8.5, 6.6, 4.3) * pow(mu, 40.0) + vec3(26.0, 21.0, 15.0) * pow(mu, 300.0);
+  vec3 c = mix(uSkyHor, uSkyZen, 1.0 - exp(-y * 2.2));
+  c += (vec3(2.3, 1.85, 1.25) * pow(mu, 8.0) + vec3(8.5, 6.6, 4.3) * pow(mu, 40.0) + vec3(26.0, 21.0, 15.0) * pow(mu, 300.0) * step(0.0, uGlowDir.y)) * uCielK.x;
   return c;
 }
 float cloudField(vec2 uv){
@@ -58,7 +62,13 @@ float cloudField(vec2 uv){
 }
 vec3 skyFull(vec3 d){
   vec3 c = skyBase(d);
-  float mu = max(dot(d, uSunDir), 0.0);
+  float mu = max(dot(d, uGlowDir), 0.0);
+  // HEURE la nuit : des étoiles (une grille sur la sphère, une étoile par case, qui scintille un peu)
+  if (uCielK.w > 0.01 && d.y > 0.02) {
+    vec3 q = d * 160.0, cq = floor(q), f = fract(q) - 0.5;
+    float h = hash21(cq.xy + cq.z * 17.31), st = step(0.965, h) * (1.0 - smoothstep(0.04, 0.16, length(f + (hash32(cq.xz) - 0.5) * 0.5)));
+    c += vec3(0.9, 0.95, 1.1) * st * (0.25 + 0.75 * fract(h * 91.7)) * uCielK.w * smoothstep(0.02, 0.25, d.y) * (0.8 + 0.2 * sin(uTime * 3.0 + h * 50.0)) * 0.6;
+  }
   if (d.y > 0.0) {
     vec2 uv = d.xz / (d.y + 0.20) * 0.75 + vec2(uTime * 0.003, 3.7);
     vec2 wv = vec2(fbm2(uv * 0.7), fbm2(uv * 0.7 + 9.0)) - 0.5;
@@ -68,18 +78,18 @@ vec3 skyFull(vec3 d){
     float dens = smoothstep(0.50, 0.80, n);
     float nl = fbm(q + normalize(uSunDir.xz) * 0.11);
     float lit = sat(0.5 + (n - nl) * 5.0);
-    vec3 bright = vec3(1.08, 1.00, 0.93) + vec3(3.0, 2.4, 1.7) * pow(mu, 5.0) + vec3(8.0, 6.4, 4.6) * pow(mu, 30.0);
-    vec3 dark = vec3(0.33, 0.32, 0.37) + vec3(0.8, 0.62, 0.45) * pow(mu, 6.0);
+    vec3 bright = (vec3(1.08, 1.00, 0.93) * uCielK.y + (vec3(3.0, 2.4, 1.7) * pow(mu, 5.0) + vec3(8.0, 6.4, 4.6) * pow(mu, 30.0)) * uCielK.x);
+    vec3 dark = vec3(0.33, 0.32, 0.37) * uCielK.y + vec3(0.8, 0.62, 0.45) * pow(mu, 6.0) * uCielK.x;
     c = mix(c, mix(dark, bright, lit * (1.0 - dens * 0.55)), cov * 0.95);
   }
-  c += vec3(90.0, 80.0, 62.0) * smoothstep(0.99990, 0.99997, dot(d, uSunDir)) * uSunDisk;
+  c += vec3(90.0, 80.0, 62.0) * smoothstep(0.99990, 0.99997, dot(d, uSunDir)) * uSunDisk;      // (la nuit, uSunDir est la lune)
   return c;
 }
 
 // --- brume ---
 vec3 hazeColor(vec3 v){
-  float mu = max(dot(v, uSunDir), 0.0);
-  return vec3(0.56, 0.55, 0.57) + vec3(0.85, 0.66, 0.42) * pow(mu, 8.0) + vec3(2.5, 1.95, 1.3) * pow(mu, 40.0);
+  float mu = max(dot(v, uGlowDir), 0.0);
+  return uHazeC + (vec3(0.85, 0.66, 0.42) * pow(mu, 8.0) + vec3(2.5, 1.95, 1.3) * pow(mu, 40.0)) * uCielK.x;
 }
 vec3 applyHaze(vec3 col, vec3 toFrag, float dist){
   float f = 1.0 - exp(-dist * 0.00105);
@@ -89,10 +99,40 @@ vec3 applyHaze(vec3 col, vec3 toFrag, float dist){
 
 // --- lumière diffuse commune ---
 vec3 ambient(vec3 n){
-  vec3 skyA = vec3(0.35, 0.37, 0.43);
-  vec3 grdA = vec3(0.30, 0.25, 0.21);
-  return mix(grdA, skyA, n.y * 0.5 + 0.5);
+  return mix(uAmbGrd, uAmbSky, n.y * 0.5 + 0.5);
 }
+// >>> HEURE la nuit : les lampadaires côté ville (tous les 40 m, tête à d = -6,55, à 7,4 m de haut ; pas dans les carrefours) éclairent
+// en cône vers le bas, d'un orange de sodium. sd : (s, d) du point, y : sa hauteur, n : sa normale. Rend la lumière reçue.
+vec3 lampes(vec2 sd, float y, vec3 n){
+  if (uCielK.z < 0.01) return vec3(0.0);
+  vec3 e = vec3(0.0);
+  float k0 = floor((sd.x - 6.0) / 40.0 + 0.5);
+  for (int j = -1; j <= 1; j++) {
+    float sk = (k0 + float(j)) * 40.0 + 6.0;
+    float cs = abs(mod(sk - 6.0 + 240.0, 480.0) - 240.0);
+    if (cs < 12.0) continue;
+    vec3 L = vec3(-6.55 - sd.y, 7.35 - y, sk - sd.x);      // (repère local : x = d, y = haut, z = s)
+    float d2 = dot(L, L), dd = sqrt(d2);
+    vec3 l = L / dd;
+    float cone = smoothstep(0.50, 0.93, l.y);              // la lumière tombe : une flaque sous chaque lampe, pas toute la rue
+    e += vec3(1.0, 0.62, 0.30) * 320.0 * cone * cone * max(dot(n, l), 0.0) / (d2 + 4.0);
+  }
+  return e * uCielK.z;
+}
+// les phares de la voiture du joueur sur ce qui est devant elle (uHero : s, d, lacet, frein)
+uniform vec4 uHero;
+vec3 phares(vec2 sd, float y){
+  if (uCielK.z < 0.01) return vec3(0.0);
+  vec2 f = vec2(cos(uHero.z), sin(uHero.z)), r = vec2(-f.y, f.x);
+  vec2 v = sd - (uHero.xy + f * 2.35);
+  float av = dot(v, f), lat = dot(v, r);
+  if (av < 0.0) return vec3(0.0);
+  float larg = 0.9 + av * 0.24;                            // le faisceau s'ouvre
+  float bord = exp(-pow(lat / larg, 2.0) * 2.0) + 0.5 * exp(-pow((lat - 0.62) / (0.5 + av * 0.12), 2.0)) + 0.5 * exp(-pow((lat + 0.62) / (0.5 + av * 0.12), 2.0));
+  float loin = 1.0 / (1.0 + pow(av / 22.0, 2.0)) * smoothstep(0.0, 1.5, av) * (1.0 - smoothstep(0.6, 1.8, y));
+  return vec3(1.0, 0.93, 0.78) * 2.4 * bord * loin * uCielK.z;
+}
+// <<< HEURE
 
 // --- ombres des palmiers, calculées dans le repère de la route ---
 // sd : abscisse le long de la route et écart latéral. y : hauteur du point.

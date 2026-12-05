@@ -20,6 +20,7 @@ const OPTS = {
   hud: [[0.85, 'S'], [1, 'M'], [1.2, 'L'], [1.4, 'XL']],
   station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
   touchSteer: [['auto', 'Auto'], ['tilt', 'Tilt'], ['buttons', 'Buttons'], ['swipe', 'Swipe']],
+  heure: [['aube', 'Dawn'], ['matin', 'Morning'], ['midi', 'Noon'], ['apres', 'Afternoon'], ['doree', 'Sunset'], ['crepuscule', 'Dusk'], ['nuit', 'Night']],
   murphy: [['quiet', 'Quiet'], ['some', 'Some'], ['normal', 'Normal'], ['chatty', 'Chatty']],
 };
 const NOTES = {
@@ -117,6 +118,10 @@ export class Menu {
               ${row('Crash-cam depth of field', tog('dof'))}
               ${row('Post effects', tog('post'), 'Bloom, sun rays and motion blur. Off is much faster on a weak computer')}
             </section>
+            <section><h3>Time of day</h3>
+              ${row('Time', seg('heure'))}
+              ${row('Dynamic time', tog('cycle'), 'The sun moves on from the time you picked: a full day and night in 20 minutes')}
+            </section>
             <section><h3>Look</h3>
               ${row('Bloom', rng('bloom', 0, 2, 0.05))}
               ${row('Sun rays', rng('rays', 0, 2, 0.05))}
@@ -135,6 +140,7 @@ export class Menu {
               ${row('Music', rng('music', 0, 1, 0.05), 'The car radio')}
               ${row('Radio station', seg('station'), 'Funk, disco or chill · T to switch')}
               ${row('Effects', rng('sfx', 0, 1, 0.05), 'Engine, road, crashes')}
+              ${row('Engine', rng('engine', 0, 1.5, 0.05), 'Engine, exhaust pops and backfires, on top of Effects')}
               ${row('Murphy', rng('voice', 0, 1, 0.05), 'Your co-driver')}
             </section>
             <section><h3>Voice</h3>
@@ -389,7 +395,8 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .gx-seg button.on { background: #ffff00; color: #111; opacity: 1; }
 #menu .gx-presets { display: flex; width: 100%; box-sizing: border-box; padding: 4px; border-radius: 12px; }
 #menu .gx-presets button { flex: 1; min-width: 0; padding: 11px 2px; font-size: 13px; letter-spacing: .02em; }
-@media (max-width: 560px) { #menu .gx-presets { flex-wrap: wrap; row-gap: 4px; } #menu .gx-presets button { flex: 1 0 calc(25% - 4px); } }      /* sept préréglages : deux rangées sur un téléphone */
+@media (max-width: 560px) { #menu .gx-presets { flex-wrap: wrap; row-gap: 4px; } #menu .gx-presets button { flex: 1 0 calc(25% - 4px); } }
+@media (max-width: 560px) { #menu .gx-seg[data-k="heure"] { flex-wrap: wrap; row-gap: 4px; } #menu .gx-seg[data-k="heure"] button { flex: 1 0 calc(25% - 4px); } }      /* sept heures : deux rangées */      /* sept préréglages : deux rangées sur un téléphone */
 #menu .gx-tog { position: relative; flex-shrink: 0; width: 46px; height: 28px; border: 0; border-radius: 14px; padding: 0; background: rgba(255,255,255,.16); transition: background .18s; }
 #menu .gx-tog i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .2s cubic-bezier(.3,.7,.3,1.2); }
 #menu .gx-tog.on { background: #ffff00; }

@@ -88,7 +88,8 @@ export class Crash {
     this._m9 = new Float32Array(9);
     const P = this.P = { n: 0 };
     for (const k of ['x', 'z']) P[k] = new Float64Array(MAXP);
-    P.ech = new Uint8Array(MAXP);      // 1 : fumée d'échappement (pleine dès sa naissance, pour sortir du tuyau sans trou)
+    P.ech = new Uint8Array(MAXP);
+    P.wkx = new Float32Array(MAXP); P.wkz = new Float32Array(MAXP);      // ÉCHAPPEMENT : la vitesse du sillage où la fumée se pose      // 1 : fumée d'échappement (pleine dès sa naissance, pour sortir du tuyau sans trou)
     for (const k of ['y', 'vx', 'vy', 'vz', 'life', 'max', 'size', 'r', 'g', 'b', 'a', 'rot', 'vrot', 'aux']) P[k] = new Float32Array(MAXP);
     P.kind = new Uint8Array(MAXP); P.hits = new Uint8Array(MAXP); P.gy = new Float32Array(MAXP);
     // >>> EFFETS sorte fine, chaleur et graine de chaque particule ; éclairs et lueurs des feux ; ce qu'un accident peut encore donner en feux
@@ -1383,85 +1384,68 @@ export class Crash {
     return out;
   }
   echappement(dt) {
-    const w = this.world, p = w.p, pb = this.pb, ent = this.entree || {};
+    const w = this.world, p = w.p, ent = this.entree || {};
     if (this.playerDyn || !Number.isFinite(p.s) || this.fadePhase) { this.eEch = 0; return; }
     const gas = ent.brake > 0 ? 0 : (ent.gas || 0), rpm = p.rpm || 900, av = Math.abs(p.v), kRpm = clamp((rpm - 900) / 6100, 0, 1);
-    // débit : des paires de bouffées par seconde (une par sortie), assez pour que les bouffées se chevauchent en un filet continu
-    let debit = 5 + gas * (8 + 10 * kRpm) + (gas > 0.5 && av < 12 ? 3 : 0);
-    // en roulant, la fumée reste en arrière à ~20 % de la vitesse : assez de bouffées pour qu'il n'y ait jamais plus de 25 cm entre deux
-    debit = Math.max(debit, av * 0.2 / 0.25 * (0.45 + 0.55 * gas));
-    // à l'arrêt ou au pas, la fumée ne part pas : elle reste à 4 m de la caméra, alors des bouffées plus petites, plus claires, moins nombreuses
-    const lent = 1 - clamp(av / 12, 0, 1), plafond = av < 6 ? 30 : 70, vite = clamp(av / 30, 0, 1);
-    if (p.passage !== this.passageEch) { if (this.passageEch !== undefined && gas > 0.4) this.boufEch = 0.16; this.passageEch = p.passage; }
-    if (this.boufEch > 0) { this.boufEch -= dt; debit += 22; }
-    const claque = false;      // (le claquement est la pétarade, déclenchée avec son bruit par audio.js : voir petarade())
-    this.gasEch = gas;
     this.tMoteur = (this.tMoteur || 0) + dt;
-    // ÉCHAPPEMENT fumée noire : un vieux V8 riche crache noir quand on écrase l'accélérateur, d'autant plus bas dans les tours ; un nuage
-    // au démarrage arrêté (pied au plancher d'un coup), une bouffée à chaque passage de rapport, un peu plus moteur froid
-    if (gas > 0.7 && (this.gasNoir || 0) < 0.35 && av < 6) this.tNoir = 0.8;
+    this.gasEch = gas;
+    // ÉCHAPPEMENT comme un vrai : les gaz sortent du tuyau en jet (d'autant plus vite que le moteur pousse et tourne vite), freinent dans l'air
+    // en moins d'un mètre, puis restent là où la voiture les a laissés, pris dans son sillage et la brise, en gonflant et en se dissipant.
+    // Moteur chaud, ils se voient à peine. Ce qui se voit : la vapeur blanche moteur froid, et les bouffées noires d'un moteur riche —
+    // un coup bref quand on écrase l'accélérateur (plus noir bas dans les tours) ou au passage d'un rapport, pas un panache continu.
+    const froid = clamp(1 - this.tMoteur / 60, 0, 1);
+    const dg = gas - (this.gasNoir === undefined ? gas : this.gasNoir);
     this.gasNoir = gas;
-    if (this.tNoir > 0) this.tNoir -= dt;
-    const froid0 = clamp(1 - this.tMoteur / 60, 0, 1);
-    const noir = clamp(gas * (0.55 + 0.45 * (1 - kRpm)) * 0.8 + (gas > 0.5 && av < 12 ? 0.3 : 0) + (this.boufEch > 0 ? 0.6 : 0) + (this.tNoir > 0 ? 0.9 : 0) + froid0 * gas * 0.2, 0, 0.94);
+    if (dg > 0.35) this.noirT = Math.max(this.noirT || 0, 0.55 + 0.45 * (1 - kRpm));
+    if (p.passage !== this.passageEch) { if (this.passageEch !== undefined && gas > 0.4) this.noirT = Math.max(this.noirT || 0, 0.5); this.passageEch = p.passage; }
+    this.noirT = (this.noirT || 0) * Math.exp(-dt * 2.6);
+    const lourd = gas * (0.32 + 0.28 * (1 - kRpm));      // pied au plancher : un vieux V8 riche fume sombre tant qu'on accélère (plus bas dans les tours)
+    const noir = clamp(this.noirT + lourd + froid * gas * 0.15, 0, 0.95);
     this.noirEch = noir;
-    debit += noir * 9;
+    // vitesse du jet à la sortie (m/s, par rapport à la voiture) ; cadence des bouffées, qui suit le moteur
+    const jet = 1.6 + gas * (1.6 + 2.6 * kRpm) + this.noirT * 1.6;      // (le jet chaud se mélange à l'air en 20 à 40 cm : c'est là que la fumée apparaît)
+    let debit = 7 + rpm / 450 * (0.4 + 0.6 * gas) + noir * 14;
+    debit = Math.max(debit, Math.min(46, av * 1.2));
+    if (this.leger) debit *= 0.55;      // (moins de bouffées, un peu plus grosses : même allure)      // en roulant : assez pour un filet continu derrière la voiture
+    const plafond = (av < 6 ? 36 : 52) * (this.leger ? 0.55 : 1);      // (la fumée des pneus garde sa place dans le même budget)
+    const kL = 1 / (1 + av / 30);      // (vite, la fumée est vite derrière la caméra : elle vit moins, et laisse la place aux nouvelles)
     this.eEch = (this.eEch || 0) + dt * debit;
-    if (this.eEch < 1 && !claque) return;
-    // la voiture telle que la conduite la place (en croisière, le module de crash ne la suit pas) : position, cap, vitesse, hauteur du sol
-    // les sorties du modèle (car/coupe.glb, maillage rear_exhausts) : 0,50 m de part et d'autre, 0,27 m du sol, bout à 2,38 m derrière le centre
-    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), lz = -2.40, hy = (w.casse ? w.casse.y : -1e9) + 0.27;
-    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
+    if (this.eEch < 1) return;
+    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * Math.cos(p.yaw), p.v * Math.sin(p.yaw), this._v), vcx = vc.vx, vcz = vc.vz;
     this.gNow = this.gAt(p.s, p.d);
-    const pot = (lx) => {      // une sortie d'échappement, exactement au bout du tuyau dessiné, et la vitesse du jet, vers l'arrière
-      const t = this.tuyau(lx, this._tu || (this._tu = {}));
-      // la fumée garde une bonne part de la vitesse de la voiture : elle reste un moment derrière le pare-chocs, là où la caméra la voit
-      return { x: t.x, y: Math.max(this.gNow + 0.06, t.y), z: t.z, vx: vcx * 0.8 + t.jx * 1.4, vz: vcz * 0.8 + t.jz * 1.4 };
-    };
-    const sorties = [pot(-0.50), pot(0.50)];
-    const depart = gas > 0.5 && av < 12 ? 1 : 0, k = 0.3 + 0.7 * gas;
-    // ÉCHAPPEMENT moteur froid : la première minute, une vapeur blanche plus épaisse (la condensation), qui s'éclaircit en chauffant
-    const froid = clamp(1 - (this.tMoteur || 0) / 60, 0, 1);
+    const T = [this.tuyau(-0.50, this._tu0 || (this._tu0 = {})), this.tuyau(0.50, this._tu1 || (this._tu1 = {}))];
+    // l'air derrière une voiture qui roule est entraîné avec elle : le sillage emporte la fumée à ~30 % de sa vitesse
+    // le sillage : juste derrière une voiture qui roule, l'air est entraîné presque à sa vitesse (la bulle de dépression derrière la
+    // caisse) ; la fumée y tourbillonne derrière le pare-chocs, puis le sillage s'essouffle et elle reste en arrière
+    const wkx = vcx * 0.92, wkz = vcz * 0.92;
     while (this.eEch >= 1) {
       this.eEch -= 1;
-      const u = this.eEch / debit;      // l'âge exact de cette paire : elle est née quand le compteur a passé l'entier
-      if (this.nSmoke >= plafond - 1) { this.eEch = 0; break; }      // une cinquantaine de bouffées au plus : la fumée des pneus garde sa place
-      // les deux sorties à la fois ; chaque paire est placée là où elle serait si elle était née à son instant exact, en arrière sur le chemin
-      // de la voiture : le filet ne fait pas de paquets, même à grande vitesse. Petites et légères une à une, elles s'additionnent.
-      const noir = this.noirEch;
+      if (this.nSmoke >= plafond - 1) { this.eEch = 0; break; }
+      const u = this.eEch / debit;      // l'âge exact de cette paire : on la place où elle serait, pour un filet sans paquets
       for (let si = 0; si < 2; si++) {
-        const e = sorties[si], cote = si ? 1 : -1;
-        // une part des bouffées est de la suie : sorte 4, dense et à bord net comme la fumée noire (sh_fx.js), mais qui file et monte
-        // doucement comme l'échappement (elle ne monte pas en colonne comme celle d'un incendie)
-        if (this.fr() < noir * 0.7) {
-          const gn = 0.085 + this.fr() * 0.05;      // (charbon : plus noir, elle disparaît sur l asphalte à l ombre de la voiture)
-          // elle s'écarte vers son côté (les deux sorties font deux panaches qui encadrent la voiture) et monte
-          // (elle garde presque la vitesse de la voiture : le nuage reste un moment derrière le pare-chocs, là où la caméra le voit)
-          const lat = cote * (0.3 + this.fr() * 0.5), lx = lat * Math.cos(a0.th + p.yaw), lz = -lat * Math.sin(a0.th + p.yaw);
-          const kv = 0.92 + 0.05 * vite, sx = vcx * kv + (e.vx - vcx * 0.8) * 0.4, sz = vcz * kv + (e.vz - vcz * 0.8) * 0.4;      // (plus vite, elle colle plus : sinon elle file sous la caméra)
-          const j = this.fum(4, 1, e.x + (sx - vcx) * u, e.y + (this.fr() - 0.5) * 0.02, e.z + (sz - vcz) * u,
-            sx + lx + (this.fr() - 0.5) * 0.5, 1.1 + this.fr() * 0.6 + gas * 0.3, sz + lz + (this.fr() - 0.5) * 0.5,
-            (2.0 + this.fr() * 1.2) * (1 - 0.65 * clamp(av / 14, 0, 1)), 0.16 + this.fr() * 0.07 + depart * 0.06, gn, gn * 0.96, gn * 0.92,
-            (0.7 + 0.25 * this.fr()) * (0.6 + 0.4 * noir), 0.55 + this.fr() * 0.35 + depart * 0.25);      // (elle gonfle de 0,5 à 0,9 m par seconde)
-          if (j >= 0) this.P.ech[j] = 1;
-          continue;
+        const t = T[si];
+        const sp = jet * (0.85 + 0.3 * this.fr()), ou = 0.10 * jet;      // un cône : le jet s'ouvre un peu
+        const vx = vcx + t.jx * sp + (this.fr() - 0.5) * ou, vy = t.jy * sp * 0.3 + 0.8 + this.fr() * 0.5, vz = vcz + t.jz * sp + (this.fr() - 0.5) * ou;
+        const x = t.x + (vx - vcx) * u * 0.6, y = Math.max(this.gNow + 0.05, t.y + vy * u * 0.6), z = t.z + (vz - vcz) * u * 0.6;      // (0,6 : le jet freine déjà)
+        let i;
+        if (this.fr() < noir * 0.8) {
+          // suie : dense, à bord net (sorte 4, voir sh_fx.js), elle gonfle vite à la sortie puis traîne
+          const gn = 0.075 + this.fr() * 0.05;
+          i = this.fum(4, 1, x, y, z, vx, vy, vz, (1.5 + this.fr() * 1.0) * kL, 0.06 + this.fr() * 0.03, gn, gn * 0.96, gn * 0.92,
+            (0.65 + 0.3 * this.fr()) * (0.55 + 0.45 * noir), 1.1 + this.fr() * 0.7 + noir * 0.6);
+        } else {
+          // les gaz : un voile gris léger au ralenti, plus épais quand le moteur pousse, une vapeur blanche moteur froid
+          const g = 0.60 + this.fr() * 0.12 + froid * 0.26;
+          const a = (0.12 + 0.22 * gas * (0.6 + 0.4 * kRpm) + froid * 0.24) * (0.7 + 0.6 * this.fr());
+          i = this.fum(0, 0, x, y, z, vx, vy, vz, (0.9 + this.fr() * 0.6 + gas * 0.4) * (1 + 0.6 * froid) * kL, 0.05 + this.fr() * 0.02, g * 0.96, g * 0.98, g,
+            Math.min(0.9, a), 0.8 + this.fr() * 0.6 + gas * 0.6 + froid * 0.4);
         }
-        const g = (0.60 + this.fr() * 0.14 - depart * 0.12 + froid * 0.24) * (1 - 0.45 * noir);      // le reste : gris, plus sombre sous la charge
-        const i = this.fum(0, 0, e.x + (e.vx - vcx) * u, e.y + (this.fr() - 0.5) * 0.02, e.z + (e.vz - vcz) * u,
-          e.vx + (this.fr() - 0.5) * 1.5, 0.25 + this.fr() * 0.55 + gas * 0.3 + froid * 0.15, e.vz + (this.fr() - 0.5) * 1.5,
-          (0.7 + this.fr() * 0.6 + gas * 0.5) * (1 - 0.35 * vite) * (1 + 0.4 * froid) * (1 + 0.5 * noir), (0.06 + this.fr() * 0.04 + depart * 0.04) * (1 + 0.45 * froid) * (1 + 0.4 * noir), g * 0.95, g * 0.97, g,
-          Math.min(0.95, (0.12 + 0.21 * k * (0.6 + 0.4 * kRpm) + depart * 0.10) * (0.6 + 0.6 * this.fr()) * (1 - 0.35 * lent) * (1 + 0.8 * froid) * (1 - 0.6 * noir)), (0.75 + 0.9 * gas + depart * 0.3 + this.fr() * 0.5) * (1 - 0.5 * lent) * (1 + 0.3 * froid) * (1 - 0.45 * noir));      // (quand la suie domine, le voile gris s'efface : sinon il l'éclaire)
-        if (i >= 0) this.P.ech[i] = 1;
-      }
-    }
-    if (claque) {
-      this.tClaque = this.tReal;
-      for (const lx of [-0.50, 0.50]) {
-        const e = pot(lx);
-        this.fum(3, 1, e.x, e.y, e.z, e.vx * 1.4, 0.4 + this.fr() * 0.3, e.vz * 1.4, 0.7 + this.fr() * 0.3, 0.09, 0.06, 0.055, 0.05, 0.55, 1.1, 1.4);
+        if (i >= 0) { this.P.ech[i] = 1; this.P.wkx[i] = wkx; this.P.wkz[i] = wkz; }
       }
     }
   }
+  // ÉCHAPPEMENT au démarrage du moteur : il tousse une bouffée riche et noire, puis la vapeur du moteur froid
+  allumage() { this.noirT = 1; this.tMoteur = 0; }
   // Pétarade : le son vient d'audio.js (lever de pied haut dans les tours, montée de rapport à fond) ; ici ce qu'on voit. Par chaque sortie, un
   // jet de flamme orange et bleu qui part vers l'arrière, une bouffée noire qui rougeoie, deux étincelles. k : 0,7 petite, 1 franche.
   petarade(k = 1, suite = true) {
@@ -1494,18 +1478,50 @@ export class Crash {
     this.tCrepite -= dt;
     if (this.tCrepite > 0) return;
     this.crepite--; this.tCrepite = 0.06 + this.fr() * 0.16;
-    this.petarade(0.3 + this.fr() * 0.3, false);
+    const k = 0.3 + this.fr() * 0.3;
+    this.petarade(k, false);
+    if (this.sound && this.sound.bang) this.sound.bang(k * 1.2);      // (chaque petite flamme a sa pétarade)
   }
   // <<< ÉCHAPPEMENT
   // >>> CONDUITE la voiture du joueur glisse (frein à main, dérapage) : les roues arrière laissent des traces noires et une fumée de gomme
+  // DÉPART : à l'arrêt, pied au plancher d'un coup : les roues arrière patinent une seconde (fumée de gomme, traces noires, crissement)
+  patinage(dt) {
+    const p = this.world.p, ent = this.entree || {}, gas = ent.brake > 0 ? 0 : (ent.gas || 0), av = Math.abs(p.v);
+    if (av < 1.5 && gas < 0.3) this.pretDepart = true;
+    if (this.pretDepart && gas > 0.75 && av < 2) { this.lance = 0.8 + this.fr() * 0.5; this.pretDepart = false; }
+    if (this.lance > 0 && gas > 0.5 && !this.playerDyn) { this.lance -= dt; this.patine = clamp(this.lance / 0.8, 0, 1) * clamp(1 - av / 15, 0, 1) * 0.9; }
+    else { this.lance = 0; this.patine = 0; }
+    if (this.sound) this.sound.patine = this.patine;
+  }
+  // TRAFIC : un filet d'échappement des voitures proches (une sortie, à droite derrière), plus épais quand elles repartent d'un arrêt
+  echTrafic(dt) {
+    const w = this.world, pb = w.p;
+    if (!w.traffic || this.nSmoke > 40 * (this.leger ? 0.6 : 1)) return;
+    let n = 0;
+    for (const c of w.traffic) {
+      if (c.body || c.s < -1e8 || Math.abs(c.s - pb.s) > 32 || Math.abs(c.d - pb.d) > 14) continue;
+      if (++n > 5) break;
+      const f = c.dir > 0 ? 1 : -1, cur = c.cur || 0, acc = clamp(((cur - (c._curEch === undefined ? cur : c._curEch)) / Math.max(dt, 1e-3)) / 3, 0, 1);
+      c._curEch = cur;
+      c._ech = (c._ech || 0) + dt * (3 + 7 * acc) * (this.leger ? 0.5 : 1);
+      if (c._ech < 1) continue;
+      c._ech -= 1;
+      const a = this.toWorld(c.s - f * 2.35, c.d + f * 0.45, this._b), v = this.velWorld(a.th, cur * f, 0, this._v);
+      const jx = -Math.sin(a.th) * f, jz = -Math.cos(a.th) * f, g = 0.6 + this.fr() * 0.12, gy = this.gAt(c.s, c.d);
+      const i = this.fum(0, 0, a.x, gy + 0.28, a.z, v.vx + jx * 1.8 + (this.fr() - 0.5) * 0.3, 0.7 + this.fr() * 0.4, v.vz + jz * 1.8 + (this.fr() - 0.5) * 0.3,
+        (0.7 + this.fr() * 0.4) / (1 + cur / 30), 0.045, g * 0.96, g * 0.98, g, (0.07 + 0.16 * acc) * (0.7 + 0.6 * this.fr()), 0.6 + this.fr() * 0.4 + acc * 0.4);
+      if (i >= 0) { this.P.ech[i] = 1; this.P.wkx[i] = v.vx * 0.92; this.P.wkz[i] = v.vz * 0.92; }
+    }
+  }
   gomme(dt) {
-    const w = this.world, p = w.p, gl = p.glisse || 0;
+    const w = this.world, p = w.p, gl = Math.max(p.glisse || 0, this.patine || 0);      // (DÉPART : un patinage laisse aussi gomme et fumée)
     if (this.playerDyn || this.fadePhase || !Number.isFinite(p.s) || gl < 0.12 || (w.casse && w.casse.air)) { this.gPrev = null; return; }
     const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), cap = p.yaw - (p.derive2 || 0);
     const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * Math.cos(cap), p.v * Math.sin(cap), this._v), vcx = vc.vx, vcz = vc.vz;
     this.gNow = this.gAt(p.s, p.d);
     const prev = this.gPrev || (this.gPrev = [null, null]);
-    this.eGom = (this.eGom || 0) + dt * 26 * gl;
+    const depart = (p.glisse || 0) < 0.12;      // DÉPART : un patinage sur place, pas une glissade (moins de fumée : à l'arrêt elle s'entasse devant la caméra)
+    this.eGom = (this.eGom || 0) + dt * (depart ? 9 : 26) * gl * (this.leger ? 0.6 : 1);
     const fume = this.eGom >= 1; if (fume) this.eGom -= Math.floor(this.eGom);
     [-0.8, 0.8].forEach((lx, i) => {
       const a = this.toWorld(p.s - cy * 1.38 - sy * lx, p.d - sy * 1.38 + cy * lx, this._b), q = prev[i];
@@ -1514,7 +1530,9 @@ export class Crash {
       } else prev[i] = [a.x, a.z];
       if (fume) {
         const g = 0.74 + this.fr() * 0.12;
-        this.fum(0, 0, a.x, this.gNow + 0.25, a.z, vcx * 0.3 + (this.fr() - 0.5) * 1.2, 0.4 + this.fr() * 0.5, vcz * 0.3 + (this.fr() - 0.5) * 1.2,
+        if (depart) this.fum(0, 0, a.x, this.gNow + 0.18, a.z, vcx * 0.2 + (this.fr() - 0.5) * 0.8, 0.3 + this.fr() * 0.3, vcz * 0.2 + (this.fr() - 0.5) * 0.8,
+          0.8 + this.fr() * 0.5, 0.14 + this.fr() * 0.08, g, g, g * 1.02, 0.07 + 0.08 * gl, 0.6 + this.fr() * 0.4);
+        else this.fum(0, 0, a.x, this.gNow + 0.25, a.z, vcx * 0.3 + (this.fr() - 0.5) * 1.2, 0.4 + this.fr() * 0.5, vcz * 0.3 + (this.fr() - 0.5) * 1.2,
           1.0 + this.fr() * 0.9, 0.22 + this.fr() * 0.14, g, g, g * 1.02, 0.16 + 0.16 * gl, 1.3 + this.fr() * 0.6);
       }
     });
@@ -1552,7 +1570,7 @@ export class Crash {
   // Une bouffée. typ : 0 fumée claire (gomme), 1 vapeur, 2 poussière, 3 fumée noire. prio : 0 à 3, voir FUM_MAX — ce qui compte le moins cède la place.
   // grow : vitesse à laquelle elle s'étale (m/s) ; heat : chaleur (elle rougeoie, monte plus vite, puis noircit).
   fum(typ, prio, x, y, z, vx, vy, vz, life, size, r, g, b, a, grow, heat = 0) {
-    if (this.nSmoke >= FUM_MAX[prio]) return -1;
+    if (this.nSmoke >= FUM_MAX[prio] * (this.leger ? 0.6 : 1)) return -1;      // LÉGER : moins de bouffées à la fois sur un appareil faible
     const i = this.fx(3, typ, x, y, z, vx, vy, vz, life, size, r, g, b, a, this.fr() * 6.283, (this.fr() - 0.5) * 1.6, grow, heat);
     if (i >= 0) this.nSmoke++;
     return i;
@@ -1648,12 +1666,20 @@ export class Crash {
       if (k === 3) {
         // >>> EFFETS chaque fumée a son allure : la noire monte en colonne, la vapeur file, la poussière reste au sol ; une bouffée chaude
         // freine vite, gonfle et s'élève (le champignon d'une explosion), puis refroidit ; toutes penchent avec la brise
-        const ty = P.typ[i], h = P.heat[i], dr = Math.exp(-dt * (h > 0.25 ? 3.0 : 1.3)), hk = clamp((P.y[i] - P.gy[i]) / 3.5, 0.12, 1);
-        P.vx[i] = wX * hk + (P.vx[i] - wX * hk) * dr; P.vz[i] = wZ * hk + (P.vz[i] - wZ * hk) * dr;
+        const ty = P.typ[i], h = P.heat[i], hk = clamp((P.y[i] - P.gy[i]) / 3.5, 0.12, 1);
+        if (P.ech[i]) {
+          // ÉCHAPPEMENT : le jet freine fort dans l'air (il s'arrête en moins d'un mètre), puis la fumée suit le sillage et la brise
+          const age = P.max[i] - P.life[i], de = Math.exp(-dt * (age < 0.25 ? 9 : 2)), tx = P.wkx[i] + wX * hk, tz = P.wkz[i] + wZ * hk;
+          P.vx[i] = tx + (P.vx[i] - tx) * de; P.vz[i] = tz + (P.vz[i] - tz) * de;
+          P.wkx[i] *= Math.exp(-dt * 0.9); P.wkz[i] *= Math.exp(-dt * 0.9);      // le sillage s'essouffle
+        } else {
+          const dr = Math.exp(-dt * (h > 0.25 ? 3.0 : 1.3));
+          P.vx[i] = wX * hk + (P.vx[i] - wX * hk) * dr; P.vz[i] = wZ * hk + (P.vz[i] - wZ * hk) * dr;
+        }
         // (la fumée noire monte en colonne : vite près du feu, puis elle ralentit et s'étale en haut — elle ne se couche plus vers la caméra)
         const haut = P.y[i] - P.gy[i];
-        const up = (ty === 3 ? 1.0 + 1.6 * clamp(1 - haut / 9, 0, 1) : ty === 4 ? 1.0 * clamp(1 - haut / 4, 0.3, 1) : ty === 1 ? 1.0 : ty === 2 ? 0.15 : 0.55 * P.aux[i] / 2) + h * 2.6;      // (4 : suie d'échappement, elle monte doucement puis traîne)
-        P.vy[i] += (up - P.vy[i]) * (1 - Math.exp(-dt * (h > 0.25 ? 2.4 : 1.2)));
+        const up = (ty === 3 ? 1.0 + 1.6 * clamp(1 - haut / 9, 0, 1) : ty === 4 ? 0.9 * clamp(1 - haut / 4, 0.3, 1) : ty === 1 ? 1.0 : ty === 2 ? 0.15 : 0.55 * P.aux[i] / 2) + h * 2.6;      // (4 : suie d'échappement, elle monte doucement puis traîne)
+        P.vy[i] += (up - P.vy[i]) * (1 - Math.exp(-dt * (h > 0.25 ? 2.4 : P.ech[i] ? 0.8 : 1.2)));      // (l'échappement garde son élan vers le haut un moment)
         if (h > 0) { P.heat[i] = h * Math.exp(-dt / 0.46); P.size[i] += h * 1.5 * dt; }
         // <<< EFFETS
         // >>> CAMÉRAS pendant un plan de crash les bouffées s'étalent deux fois moins : des panaches, pas une nappe qui noie l'image
@@ -2643,6 +2669,8 @@ export class Crash {
     fumee(pb);
     this.steamLvl = steam;
     this.echappement(dtReal); this.crepiter(dtReal);      // ÉCHAPPEMENT
+    this.echTrafic(dtReal);      // TRAFIC : les voitures proches fument un peu, surtout en repartant
+    this.patinage(dtReal);      // DÉPART : pied au plancher à l'arrêt, les roues arrière patinent
     this.gomme(dtReal);      // ÉCHAPPEMENT
     // >>> EFFETS incendies, mèches, explosions, lueurs
     this.feux(dt);
@@ -2946,27 +2974,30 @@ export class Crash {
     this.skVao = mk(8, 2);
     // FORMES : un cube découpé (5 × 5 carreaux par face) : le shader le plie en capot bombé et froissé, portière, pare-chocs qui s'enroule,
     // éclat de tôle déchiré. Position et normale de la face (la vraie normale est recalculée après pliage).
-    const cv = [], NQ = 5;
-    const F = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-    for (const n of F) {
-      const u = n[0] ? [0, 1, 0] : [1, 0, 0], v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
-      for (let ia = 0; ia < NQ; ia++) for (let ib = 0; ib < NQ; ib++) {
-        const a0 = -1 + 2 * ia / NQ, a1 = -1 + 2 * (ia + 1) / NQ, b0 = -1 + 2 * ib / NQ, b1 = -1 + 2 * (ib + 1) / NQ;
-        for (const [a, b] of [[a0, b0], [a1, b0], [a1, b1], [a0, b0], [a1, b1], [a0, b1]]) cv.push(n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b, n[0], n[1], n[2]);
+    const cube = (NQ) => {
+      const cv = [];
+      const F = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+      for (const n of F) {
+        const u = n[0] ? [0, 1, 0] : [1, 0, 0], v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+        for (let ia = 0; ia < NQ; ia++) for (let ib = 0; ib < NQ; ib++) {
+          const a0 = -1 + 2 * ia / NQ, a1 = -1 + 2 * (ia + 1) / NQ, b0 = -1 + 2 * ib / NQ, b1 = -1 + 2 * (ib + 1) / NQ;
+          for (const [a, b] of [[a0, b0], [a1, b0], [a1, b1], [a0, b0], [a1, b1], [a0, b1]]) cv.push(n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b, n[0], n[1], n[2]);
+        }
       }
-    }
-    this.dbN = cv.length / 6;
-    const va = gl.createVertexArray();
-    gl.bindVertexArray(va);
-    const cb = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cv), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    const ib = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, 64, gl.DYNAMIC_DRAW);
-    for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, DSTR * 4, i * 16); gl.vertexAttribDivisor(2 + i, 1); }
-    gl.bindVertexArray(null);
-    this.dbVao = { va, ib };
+      const va = gl.createVertexArray();
+      gl.bindVertexArray(va);
+      const cb = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, cb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cv), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      const ib = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, 64, gl.DYNAMIC_DRAW);
+      for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(2 + i); gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, DSTR * 4, i * 16); gl.vertexAttribDivisor(2 + i, 1); }
+      gl.bindVertexArray(null);
+      return { va, ib, n: cv.length / 6 };
+    };
+    this.dbVao = cube(5);      // FORMES : 900 sommets, pliés en vraies pièces par le shader
+    this.dbVaoS = cube(1);     // LÉGER (Min, Lowest) : une simple boîte de 36 sommets, le shader la plie quand même un peu
     // roue : un vrai cylindre d'axe x (24 pans), flancs et bande de roulement
     const wv = [], NS = 24;
     for (let i = 0; i < NS; i++) {
@@ -3059,10 +3090,10 @@ export class Crash {
         }
         if (!n) continue;
         if (!pret) { setCommon(this.pDb); pret = true; }
-        const V = pass ? this.whVao : this.dbVao;
+        const V = pass ? this.whVao : this.leger ? this.dbVaoS : this.dbVao;
         gl.bindVertexArray(V.va);
         gl.bindBuffer(gl.ARRAY_BUFFER, V.ib); gl.bufferData(gl.ARRAY_BUFFER, B.subarray(0, n * DSTR), gl.DYNAMIC_DRAW);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, pass ? this.whN : this.dbN, n);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, pass ? this.whN : V.n, n);
       }
     }
     // >>> EFFETS toutes les particules et les lueurs (voir drawFx())

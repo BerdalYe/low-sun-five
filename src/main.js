@@ -38,6 +38,7 @@ import { Occupants } from './occupants.js';
 import { DJ, TUTO } from './murphy.js';
 import { hudEffectif, placerHud } from './hudplace.js';
 import { detecterLogiciel, Lenteur } from './lent.js';
+import { Heure } from './ciel.js';
 // <<< GRAPHISMES
 
 const Q = new URLSearchParams(location.search);
@@ -66,6 +67,19 @@ world.p.d = num('d0', 1.95);
 world.cruise = num('cruise', 21);
 world.p.v = world.cruise;
 const sound = new Sound();
+// >>> HEURE l'heure du jour règle l'éclairage de tous les nuanceurs (réglages globaux des programmes) et la direction du soleil
+const heure = new Heure();
+function poserCiel() {
+  const L = heure.L;
+  world.sun[0] = L.sunDir[0]; world.sun[1] = L.sunDir[1]; world.sun[2] = L.sunDir[2];
+  Program.global('uSunE', L.sunE[0], L.sunE[1], L.sunE[2]);
+  Program.global('uGlowDir', L.glowDir[0], L.glowDir[1], L.glowDir[2]);
+  Program.global('uSkyZen', ...L.zen); Program.global('uSkyHor', ...L.hor); Program.global('uHazeC', ...L.haze);
+  Program.global('uAmbSky', ...L.ambS); Program.global('uAmbGrd', ...L.ambG);
+  Program.global('uCielK', L.glow, L.nuag, L.nuit, L.etoiles);
+}
+poserCiel();
+// <<< HEURE
 // >>> CRASH
 const crash = new Crash({ gl, world, sound, Q });
 // >>> POINTS
@@ -701,7 +715,7 @@ function setCommon(pr) {
   pr.set('uCars', carsA); pr.set('uCarsB', carsB); pr.set('uLdr', LDR ? 1 : 0); pr.set('uOmbreLoin', cfg.s.shadowDist || 110); pr.set('uNbOmbres', Math.max(4, Math.min(24, cfg.s.cars || 18)));      // OMBRES
   pr.set('uNoise', 0); pr.set('uPalmTex', 1);
   pr.set('uCamR', VIEW.r); pr.set('uCamU', VIEW.u); pr.set('uCamF', VIEW.f); pr.set('uTanFov', VIEW.tanX, VIEW.tanY);
-  pr.set('uBuildTime', world.builtT); pr.set('uHero', p.s, p.d, p.yaw, p.brake); pr.set('uSunDisk', VIEW.sunDisk);
+  pr.set('uBuildTime', world.builtT); pr.set('uHero', p.s, p.d, p.yaw, p.brake); pr.set('uSunDisk', VIEW.sunDisk * heure.L.disk);      // HEURE : la nuit, c'est la lune
   pr.set('uFeux', feux);       // CARREFOUR
   /* >>> CASSE hauteur de la voiture (ombre hors chaussée), trous des façades */ casse.communs(pr); /* <<< CASSE */
   // >>> MAILLAGE ombre de la vraie silhouette sur la route (unité 4), sauf quand la voiture part en tonneau
@@ -1034,10 +1048,10 @@ function render() {
   const aspect = canvas.width / canvas.height;
   const pr = fsPass(P.comp, T.ldr, T.ldr.w, T.ldr.h);
   pr.set('uScene', 0).set('uBloom', 1).set('uVP', vpt[2] > 0 ? vpt[0] : 0.5, vpt[2] > 0 ? vpt[1] : 0.6);
-  pr.set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? 1 : 0);
-  pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE).set('uBloomK', 0.09 * cfg.s.bloom).set('uTime', time).set('uRays', 0.045 * cfg.s.rays);
+  pr.set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? heure.L.jour : 0);      // HEURE : pas de reflets d'objectif ni de rayons la nuit
+  pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE * heure.L.expo).set('uBloomK', 0.09 * cfg.s.bloom).set('uTime', time).set('uRays', 0.045 * cfg.s.rays * heure.L.jour);
   // >>> CRASH fondu de remise sur la route, flou réduit pendant le ralenti
-  pr.set('uExposure', P_EXPOSURE * crash.expo).set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1)) * crash.blurK);
+  pr.set('uExposure', P_EXPOSURE * heure.L.expo * crash.expo).set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1)) * crash.blurK);
   if (photo.on) pr.set('uBlur', photo.v.vitesse * 0.125);      // PHOTO : flou de vitesse au choix
   if (!POST && !photo.on) pr.set('uBloomK', 0).set('uRays', 0).set('uBlur', 0);
   // <<< CRASH
@@ -1064,6 +1078,7 @@ function render() {
 // --- boucle ---
 function tick(dt) {
   resize();
+  if (heure.frame(dt)) poserCiel();      // HEURE : en mode dynamique, le soleil avance
   // >>> CRASH ralenti : le temps du jeu ralentit, pas l'horloge
   const dtReel = dt; dt = crash.scaleDt(dt);
   // <<< CRASH
@@ -1137,7 +1152,7 @@ function loop(now) {
   // >>> PAUSE menu, mode photo, visionneuse, compte à rebours et bilan du défi : le jeu se fige, l'image reste vivante
   if (daily.frame(dtR, !enPause(), Math.min(0.25, ms / 1000))) score.finDePartie();
   const P = enPause();
-  lenteur.frame(ms, !P);      // LENT
+  lenteur.frame(ms, !P, !(crash.cam && crash.cam.on) && crash.ts > 0.9);      // LENT (pas pendant un plan de crash au ralenti)
   if (P !== pauseVue) { pauseVue = P; document.documentElement.classList.toggle('paused', P); keys.clear(); pointers.clear(); tactile.relacher(); }
   sound.pause(!P ? false : (replay.ouvert || daily.compte > 0) ? 'silence' : 'lobby');      // PAUSE : musique du menu, ou silence (visionneuse, compte à rebours)
   if (P) {
@@ -1176,12 +1191,16 @@ function appliquer(s) {
   if (s.refl !== reflVu) { reflVu = s.refl; initEnv(); if (ENV.on) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_CUBE_MAP, ENV.tex); } }
   chargerPietons();
   if (fpsBox) fpsBox.style.display = s.fps ? 'block' : 'none';
-  sound.niveaux({ vol: s.vol, music: s.music, sfx: s.sfx, voice: s.voice });
+  sound.niveaux({ vol: s.vol, music: s.music, sfx: s.sfx, voice: s.voice, engine: s.engine });
   sound.voixOn = s.voiceOn;
   sound.setRythme(s.murphy);      // MURPHY : son rythme
   sound.onPet = (k) => crash.petarade(k);      // ÉCHAPPEMENT : la flamme de la pétarade, avec son bruit
+  sound.onPop = (k) => crash.petarade(k * 0.8, false);      // MOTEUR : les plus forts claquements du crépitement crachent une petite flamme
+  sound.onDemarre = () => crash.allumage();      // MOTEUR : au démarrage, l'échappement tousse
   if (s.station !== sound.station) { if (sound.radioEl) sound.stationSuivante(s.station); else sound.station = s.station; }      // RADIO
   crash.sansRalenti = !s.slowmo;
+  if (s.heure !== heure.nom || s.cycle !== heure.dyn) { heure.regler(s.heure, s.cycle); poserCiel(); }      // HEURE
+  crash.leger = s.preset === 'minimum' || s.preset === 'lowest' || s.post === false;      // LÉGER : pièces simples, moins de fumée
   const html = document.documentElement;
   html.style.setProperty('--sub', s.subSize);      // (--hud : dans resize, la taille dépend de l'écran)
   html.classList.toggle('contrast', s.contrast);
@@ -1444,7 +1463,7 @@ world.build(0);
 uploadWorld();
 cam.heading = world.road.at(world.p.s, tA).th;
 window.game = { world, cam, gl, T, get time() { return time; }, input };
-window.game.lent = lenteur; window.game.rendu = rendu;      // LENT (essais)
+window.game.lent = lenteur; window.game.rendu = rendu; window.game.heure = heure; window.game.poserCiel = poserCiel;      // LENT (essais)
 // >>> CRASH
 window.game.crash = crash;
 window.game.score = score;

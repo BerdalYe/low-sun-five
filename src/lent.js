@@ -57,16 +57,24 @@ export class Lenteur {
   }
 
   // ms : durée de l'image ; enJeu : ni pause, ni menu, ni onglet caché
-  frame(ms, enJeu) {
+  // (moins pressé qu'avant : un gros carambolage en flammes ralentit un moment même un bon téléphone, et le jeu restait ensuite en bas.
+  // Il faut être lent deux fois de suite, sur cinq secondes chaque fois, hors des plans de crash au ralenti ; et sans rendu logiciel, on ne
+  // descend jamais sous Low tout seul — le reste est au choix du joueur, à qui on le suggère.)
+  frame(ms, enJeu, calme = true) {
     if (!this.actif || !enJeu || this.choisi) { this.acc = 0; this.n = 0; return; }
     if (this.attente > 0) { this.attente -= ms / 1000; return; }
+    if (!calme) return;
     this.acc += Math.min(ms, 400); this.n++;
-    if (this.acc < 4000) return;
+    if (this.acc < 5000) return;
     const moy = this.acc / this.n; this.acc = 0; this.n = 0;
-    if (moy < 50 || this.resPeutBaisser()) return;      // 20 images par seconde ou mieux, ou la résolution Auto a encore de la marge
-    const i = ORDRE.indexOf(this.cfg.s.preset);
-    const vers = i < 0 ? 'low' : i > 0 ? ORDRE[i - 1] : null;
-    if (vers) { this.baisser(vers); this.attente = 5; }
+    if (moy < 55 || this.resPeutBaisser()) { this.lentN = 0; return; }      // 18 images par seconde ou mieux, ou la résolution Auto a encore de la marge
+    this.lentN = (this.lentN || 0) + 1;
+    if (this.lentN < 2) return;
+    this.lentN = 0;
+    const i = ORDRE.indexOf(this.cfg.s.preset), plancher = this.logiciel ? 0 : ORDRE.indexOf('low');
+    const vers = i < 0 ? 'low' : i > plancher ? ORDRE[i - 1] : null;
+    if (vers) { this.baisser(vers); this.attente = 6; }
+    else if (!this.suggere) { this.suggere = true; this.avis('Still slow? Try <b>Lowest</b> or <b>Min</b> in Settings → Graphics.'); }
   }
 
   avis(html) {

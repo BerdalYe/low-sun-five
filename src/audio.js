@@ -44,7 +44,7 @@ export class Sound {
     // MURPHY : les nouvelles répliques (murphy.js) sont là d'emblée, en sous-titre seul tant que leur fichier n'est pas enregistré
     for (const cat of Object.keys(LIGNES)) this.voix[cat] = LIGNES[cat].map(l => ({ b: null, t: l.t, f: l.f }));
     this.tV200 = -1e9; this.vHaut = -1e9; this.vPrec = 0; this.tPet = 0; this.tCoup = {};
-    this.lvl = { vol: 1, music: 1, sfx: 1, voice: 1 };      // RÉGLAGES : volumes du joueur
+    this.lvl = { vol: 1, music: 1, sfx: 1, voice: 1, engine: 1 };      // RÉGLAGES : volumes du joueur
     this.rythme = RYTHMES.normal;      // MURPHY : son rythme (réglage murphy)
     this.radioOn = true; this.station = 0; this.radioI = Math.floor(Math.random() * 3);      // on commence par l'un des cinq mieux notés this.onRadio = null; this.voixFin = 0; this.radioRate = 1;
   }
@@ -185,7 +185,9 @@ export class Sound {
     };
     this.motLP = ctx.createBiquadFilter(); this.motLP.type = 'lowpass'; this.motLP.frequency.value = 2500; this.motLP.Q.value = 0.6;
     this.motG = ctx.createGain(); this.motG.gain.value = 0.62;
-    this.motLP.connect(this.motG); this.motG.connect(this.monde);
+    // RÉGLAGES : le bus du moteur (boucles, pétarades, crépitement, boîte, démarreur), réglable à part dans Audio → Engine
+    this.motBus = ctx.createGain(); this.motBus.gain.value = this.lvl.engine; this.motBus.connect(this.monde);
+    this.motLP.connect(this.motG); this.motG.connect(this.motBus);
     // hauteur réelle de chaque boucle : le générateur ne respecte pas un régime demandé, on se fie à la mesure
     this.moteurs = MOTEURS.map(n => ({ n, p: piste(n, this.motLP), f: (M.f0 && M.f0[n]) || HAUTEUR[n] })).filter(m => m.p).sort((x, y) => x.f - y.f);
     this.ralenti = piste('moteur_ralenti', this.motLP);
@@ -195,6 +197,17 @@ export class Sound {
     this.racle = piste('raclement', this.monde);
     this.vap = piste('vapeur', this.monde);
     this.feu = piste('feu', this.monde);
+    // TRAFIC : le moteur des deux voitures les plus proches, chacune à sa place (gauche, droite), étouffé avec la distance
+    this.autres = ['moteur_bas', 'moteur_moyen'].map((n) => {
+      if (!this.buf[n]) return null;
+      const s = ctx.createBufferSource(); s.buffer = this.buf[n]; s.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500;
+      const g = ctx.createGain(); g.gain.value = 0;
+      const pn = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      s.connect(lp); lp.connect(g); if (pn) { g.connect(pn); pn.connect(this.monde); } else g.connect(this.monde);
+      s.start(0, Math.random() * s.buffer.duration);
+      return { s, g, lp, pn };
+    }).filter(Boolean);
   }
 
   // Un bruitage ponctuel. sortie : 'monde' (ralentit et s'étouffe avec le jeu) ou 'film'.
@@ -202,13 +215,13 @@ export class Sound {
     const ctx = this.ctx, b = this.buf[nom];
     if (!ctx || !b || ctx.state !== 'running') return null;
     const s = ctx.createBufferSource(); s.buffer = b;
-    const monde = sortie === 'monde';
+    const monde = sortie === 'monde' || sortie === 'moteur';
     s.playbackRate.value = rate * (monde ? this.q() : 1);
     const g = ctx.createGain(); g.gain.value = gain;
     s.connect(g);
     let fin = g;
     if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); g.connect(p); fin = p; }
-    fin.connect(monde ? this.monde : this.film);
+    fin.connect(sortie === 'moteur' && this.motBus ? this.motBus : monde ? this.monde : this.film);
     s.start(ctx.currentTime + dans);
     if (monde) { const a = { s, rate }; this.actifs.push(a); s.onended = () => { const i = this.actifs.indexOf(a); if (i >= 0) this.actifs.splice(i, 1); }; }
     return s;
@@ -312,6 +325,68 @@ export class Sound {
     if (this.onSub) setTimeout(() => this.onSub(l.t, b.duration + 0.5), 380);
   }
 
+  // >>> MOTEUR bruitages synthétisés (pas de fichier) : claquements d'échappement, coup de boîte, démarreur
+  bruitBuf() {
+    if (!this._nb) { const c = this.ctx, b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this._nb = b; }
+    return this._nb;
+  }
+  // un souffle filtré qui claque et s'éteint (f : sa couleur, Hz ; dur : s)
+  souffle(t, f, Q, gain, dur, rate = 1) {
+    const c = this.ctx, n = c.createBufferSource(); n.buffer = this.bruitBuf(); n.playbackRate.value = rate;
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = Q;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(bp); bp.connect(g); g.connect(this.motBus || this.monde); n.start(t, Math.random() * 0.7); n.stop(t + dur + 0.05);
+  }
+  // un coup sourd : une sinusoïde qui tombe
+  coup(t, f0, f1, gain, dur) {
+    const c = this.ctx, o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.motBus || this.monde); o.start(t); o.stop(t + dur + 0.02);
+  }
+  // un claquement d'échappement (le crépitement quand on lâche les gaz, les petites flammes) ; k : de 0,1 (léger) à 1
+  pop(k = 0.5) {
+    const c = this.ctx;
+    if (!c || c.state !== 'running' || !this.monde) return;
+    const t = c.currentTime, q = this.q();
+    this.souffle(t, (300 + Math.random() * 550) * q, 0.9, 1.5 * k, 0.05 + 0.08 * k, (0.7 + Math.random() * 0.6) * q);
+    this.souffle(t, (2200 + Math.random() * 1500) * q, 1.4, 0.35 * k, 0.018, q);      // l'attaque sèche
+    this.coup(t, (90 + Math.random() * 45) * q, 42 * q, 1.2 * k, 0.08 + 0.03 * k);
+  }
+  // une pétarade franche (chaque fois qu'une flamme sort des tuyaux) : l'enregistrement, un claquement sec par-dessus, et le moteur qui
+  // s'efface un instant pour qu'on l'entende (sinon, pied au plancher, il la couvrait : on voyait la flamme sans l'entendre)
+  bang(k = 1, dans = 0) {
+    const c = this.ctx;
+    if (!c || c.state !== 'running' || !this.monde) return;
+    this.play('petarade', { gain: 1.6 * Math.min(1.2, k), rate: (k < 0.6 ? 1.25 + Math.random() * 0.35 : 0.92 + Math.random() * 0.16), dans, sortie: 'moteur' });
+    const go = () => {
+      this.pop(Math.min(1, 0.55 + 0.5 * k));
+      if (this.motG && !this.rupteurVu) { const t = c.currentTime; this.motG.gain.cancelScheduledValues(t); this.motG.gain.setValueAtTime(0.2, t); this.motG.gain.setTargetAtTime(0.62, t + 0.12, 0.1); }
+    };
+    if (dans > 0) setTimeout(go, dans * 1000); else go();
+  }
+  // la boîte qui passe un rapport : un claquement sec et métallique, un coup dans la transmission
+  clunk(k = 0.5) {
+    const c = this.ctx;
+    if (!c || c.state !== 'running' || !this.monde) return;
+    const t = c.currentTime, q = this.q();
+    this.souffle(t, 1900 * q, 3.5, 0.16 * k, 0.025, q);
+    this.coup(t, 70 * q, 38 * q, 0.6 * k, 0.07);
+  }
+  // le démarreur : un bourdon grinçant haché par les compressions, pendant dur secondes
+  demarreur(dur) {
+    const c = this.ctx, t = c.currentTime + 0.05;
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(95, t); o.frequency.linearRampToValueAtTime(140, t + dur);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 2;
+    const g = c.createGain(); g.gain.value = 0;
+    const lfo = c.createOscillator(); lfo.type = 'triangle'; lfo.frequency.setValueAtTime(7, t); lfo.frequency.linearRampToValueAtTime(11, t + dur);
+    const lg = c.createGain(); lg.gain.value = 0.07; lfo.connect(lg); lg.connect(g.gain);
+    const env = c.createGain(); env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(1, t + 0.04); env.gain.setValueAtTime(1, t + dur - 0.06); env.gain.linearRampToValueAtTime(0, t + dur);
+    g.gain.setValueAtTime(0.09, t);
+    o.connect(lp); lp.connect(g); g.connect(env); env.connect(this.motBus || this.monde);
+    o.start(t); lfo.start(t); o.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
+    for (let i = 0; i < dur * 9; i++) this.souffle(t + i / 9 + Math.random() * 0.02, 2600, 1.2, 0.025, 0.05);      // le cliquetis du pignon
+  }
+  // <<< MOTEUR
   update(dt, p, gas, brake = 0) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
@@ -334,10 +409,15 @@ export class Sound {
       if (rr !== this.radioRate) { this.radioRate = rr; try { this.radioEl.playbackRate = rr; } catch (e) { /* rien */ } }
     }
     // --- moteur : régime tiré de la vitesse et du rapport
+    // MOTEUR la première fois qu'on joue : le démarreur tourne, puis le moteur prend en montant dans les tours, et l'échappement tousse
+    if (this.tPrise === undefined) { this.tPrise = t + 0.95; this.demarreur(0.9); }
+    const marche = t < this.tPrise ? 0 : 1;
+    if (marche && !this.pris) { this.pris = true; this.pop(0.7); setTimeout(() => this.pop(0.35), 90); if (this.onDemarre) this.onDemarre(); }
+    const blip = this.pris ? 2300 * Math.exp(-Math.max(0, t - this.tPrise) / 0.28) : 0;
     // BOÎTE : régime et rapport viennent de la boîte de vitesses (world.js) ; à l'arrêt, l'accélérateur fait chanter le moteur à vide
     const enPassage = p.shiftT > 0;
     let cible;
-    if (p.rpm !== undefined) cible = v < 0.8 ? 880 + gas * 2600 : p.rpm + gas * 120;
+    if (p.rpm !== undefined) cible = v < 0.8 ? 880 + gas * 2600 + blip : p.rpm + gas * 120 + blip;
     else { const gears = [0, 17, 31, 47, 76]; let gi = 0; while (gi < 3 && v > gears[gi + 1]) gi++; const fr = clamp((v - gears[gi]) / (gears[gi + 1] - gears[gi]), 0, 1); cible = v < 0.8 ? 880 + gas * 900 : (gi === 0 ? 1100 : 2300) + fr * (gi === 0 ? 5200 : 4000) + gas * 250; }
     // au passage d'un rapport, le régime tombe vite (embrayage), puis remonte avec la voiture
     this.rpm += (cible - this.rpm) * (1 - Math.exp(-dt * (cible < this.rpm ? (enPassage ? 16 : 7) : 11)));
@@ -348,23 +428,39 @@ export class Sound {
     if (p.passage !== this.passageVu) {
       const monte = this.passageVu !== undefined && (p.gear || 0) > (this.rapport || 0);
       this.passageVu = p.passage;
-      if (this.rapport !== undefined) { this.motG.gain.cancelScheduledValues(t); this.motG.gain.setValueAtTime(0.30, t); this.motG.gain.setTargetAtTime(0.62, t + 0.13, 0.09); }
+      if (this.rapport !== undefined) { this.motG.gain.cancelScheduledValues(t); this.motG.gain.setValueAtTime(0.30, t); this.motG.gain.setTargetAtTime(0.62, t + 0.13, 0.09); this.clunk(0.35 + 0.4 * this.charge); }      // MOTEUR : le coup de boîte
       // un claquement d'échappement de temps en temps sur une montée de rapport à fond
-      if (monte && gas > 0.5 && this.rpm > 5600 && t - this.tPet > 1.6 && Math.random() < 0.4) { this.tPet = t; this.play('petarade', { gain: 0.32, rate: 1.1 }); if (this.onPet) this.onPet(0.7); }      // ÉCHAPPEMENT : la flamme suit le son
+      if (monte && gas > 0.5 && this.rpm > 5600 && t - this.tPet > 1.6 && Math.random() < 0.4) { this.tPet = t; this.bang(0.8); if (this.onPet) this.onPet(0.7); }      // ÉCHAPPEMENT : la flamme suit le son
     }
     this.rapport = p.gear || 0;
     // pétarade quand on lâche les gaz à haut régime
-    if (avant > 0.8 && chargeCible < 0.5 && this.rpm > 4200 && t - this.tPet > 4 && Math.random() < 0.6) { this.tPet = t; this.play('petarade', { gain: 0.5, dans: 0.12 }); if (this.onPet) setTimeout(() => this.onPet(1), 120); }
+    if (avant > 0.8 && chargeCible < 0.5 && this.rpm > 4200 && t - this.tPet > 4 && Math.random() < 0.6) { this.tPet = t; this.bang(1, 0.12); if (this.onPet) setTimeout(() => this.onPet(1), 120); }
+    // MOTEUR crépitement : en lâchant les gaz dans les tours, l'échappement glougloute et claque une seconde (le mélange brûle dans les tuyaux)
+    if (avant > 0.75 && chargeCible < 0.5 && this.rpm > 3000 && v > 3) this.burble = 0.4 + 0.7 * frac;
+    if (this.burble > 0 && !(gas > 0.3)) {
+      this.burble -= dt; this.tPop = (this.tPop || 0) - dt;
+      if (this.tPop <= 0) {
+        this.tPop = 0.045 + Math.random() * 0.14;
+        const k = (0.10 + Math.random() * 0.32) * clamp(this.burble * 1.8, 0.35, 1);
+        if (this.onPop && k > 0.28 && Math.random() < 0.45) { this.bang(k * 1.3); this.onPop(k); }      // ÉCHAPPEMENT : une petite flamme sur les plus forts, avec sa vraie pétarade
+        else this.pop(k);
+      }
+    } else if (gas > 0.3) this.burble = 0;
+    // MOTEUR rupteur : collé à 7 000 tr/min pied au plancher, l'allumage coupe et reprend en saccades
+    const rupteur = gas > 0.5 && (p.rpm || 0) > 6930 && !enPassage;
+    if (rupteur) { this.motG.gain.setTargetAtTime((t * 14) % 1 < 0.5 ? 0.26 : 0.62, t, 0.008); if (Math.random() < dt * 4) this.pop(0.18); }
+    else if (this.rupteurVu) this.motG.gain.setTargetAtTime(0.62, t, 0.03);
+    this.rupteurVu = rupteur;
     // hauteur voulue : elle monte avec le régime, d'environ 95 Hz au ralenti à 420 Hz en haut du compte-tours
     const cible2 = 95 * Math.pow(clamp(this.rpm, 600, 7000) / 900, 0.765);
     const E = this.moteurs, lr = Math.log(cible2);
     const wR = this.ralenti ? clamp(1 - v / 5, 0, 1) * (1 - 0.75 * this.charge) : 0;
-    if (this.ralenti) { this.ralenti.g.gain.setTargetAtTime(wR * 0.9, t, 0.08); this.ralenti.s.playbackRate.setTargetAtTime(clamp(0.94 + (this.rpm - 880) / 2600, 0.9, 1.45) * q, t, 0.05); }
+    if (this.ralenti) { this.ralenti.g.gain.setTargetAtTime(wR * 0.9 * marche, t, 0.08); this.ralenti.s.playbackRate.setTargetAtTime(clamp(0.94 + (this.rpm - 880) / 2600, 0.9, 1.45) * q, t, 0.05); }
     for (let i = 0; i < E.length; i++) {
       const l0 = Math.log(E[i].f), bas = i > 0 ? Math.log(E[i - 1].f) : -1e9, haut = i < E.length - 1 ? Math.log(E[i + 1].f) : 1e9;
       let w = lr <= l0 ? (i === 0 ? 1 : clamp((lr - bas) / (l0 - bas), 0, 1)) : (i === E.length - 1 ? 1 : clamp((haut - lr) / (haut - l0), 0, 1));
       w = Math.sqrt(w) * (1 - 0.85 * wR);
-      E[i].p.g.gain.setTargetAtTime(w * (0.42 + 0.58 * this.charge), t, 0.05);
+      E[i].p.g.gain.setTargetAtTime(w * (0.42 + 0.58 * this.charge) * marche, t, marche ? 0.05 : 0.01);      // (moteur éteint pendant le démarreur)
       E[i].p.s.playbackRate.setTargetAtTime(clamp(cible2 / E[i].f, 0.55, 1.95) * q, t, 0.045);
     }
     this.motLP.frequency.setTargetAtTime(1100 + this.charge * 9500 + frac * 2500, t, 0.07);
@@ -372,7 +468,7 @@ export class Sound {
     const k = Math.min(1, v / 72);
     if (this.vent) { this.vent.g.gain.setTargetAtTime(Math.pow(k, 1.5) * 0.46, t, 0.2); this.vent.s.playbackRate.setTargetAtTime((0.75 + 0.5 * k) * q, t, 0.2); }
     if (this.amb) this.amb.g.gain.setTargetAtTime(0.40 * (1 - 0.62 * k), t, 0.5);
-    const glisse = Math.max(clamp((p.scrape || 0) * 0.07, 0, 0.3), brake > 0.5 && v > 12 ? 0.32 * Math.min(1, v / 30) : 0, this.skid || 0, (p.glisse || 0) * 0.55);      // CONDUITE : les pneus crissent en glissade
+    const glisse = Math.max(clamp((p.scrape || 0) * 0.07, 0, 0.3), brake > 0.5 && v > 12 ? 0.32 * Math.min(1, v / 30) : 0, this.skid || 0, (p.glisse || 0) * 0.55, (this.patine || 0) * 0.5);      // (DÉPART : le patinage crisse)      // CONDUITE : les pneus crissent en glissade
     if (this.criss) { this.criss.g.gain.setTargetAtTime(glisse, t, 0.06); this.criss.s.playbackRate.setTargetAtTime((0.9 + 0.25 * k) * q, t, 0.1); }
     if (this.racle) { this.racle.g.gain.setTargetAtTime(clamp(this.grind || 0, 0, 1) * 0.8, t, 0.06); this.racle.s.playbackRate.setTargetAtTime(q, t, 0.1); }
     if (this.vap) this.vap.g.gain.setTargetAtTime(clamp(this.steam || 0, 0, 1) * 0.5, t, 0.3);
@@ -388,6 +484,22 @@ export class Sound {
       if (Math.abs(dd) > 6 || dv < 9) continue;
       this.play(this.un('passage', 2), { gain: clamp(dv / 70, 0.15, 0.8) * clamp(1.4 - Math.abs(dd) / 5, 0.3, 1), rate: clamp(0.8 + dv / 90, 0.8, 1.5), pan: clamp(dd / 3, -1, 1) });
       if (Math.abs(dd) < 2.35 && dv > 16) frole = true;
+    }
+    // --- TRAFIC : on entend le moteur des voitures proches (plus fort quand elles roulent vite ou repartent)
+    if (this.autres && W && W.traffic) {
+      const pr = this._proches || (this._proches = []);
+      pr.length = 0;
+      for (const c of W.traffic) { if (c.body || c.s < -1e8) continue; const ds = c.s - p.s, dd = c.d - p.d, r = Math.hypot(ds, dd); if (r < 30) pr.push({ r, c, dd }); }
+      pr.sort((a, b) => a.r - b.r);
+      this.autres.forEach((A, k) => {
+        const e = pr[k];
+        if (!e) { A.g.gain.setTargetAtTime(0, t, 0.25); return; }
+        const cur = e.c.cur || 0, prox = Math.pow(clamp(1 - e.r / 30, 0, 1), 2);
+        A.g.gain.setTargetAtTime(0.32 * prox * (0.35 + 0.65 * clamp(cur / 22, 0, 1)), t, 0.15);
+        A.s.playbackRate.setTargetAtTime(clamp(0.55 + cur / 45, 0.5, 1.25) * q, t, 0.2);
+        A.lp.frequency.setTargetAtTime(500 + 2600 * prox, t, 0.2);
+        if (A.pn) A.pn.pan.setTargetAtTime(clamp(e.dd / (e.r + 1) * 1.4, -1, 1), t, 0.15);
+      });
     }
     // --- les conducteurs bloqués derrière un accident s'impatientent
     if (W && W.traffic && t - (this.tKlaxon || 0) > 2.5) for (const c of W.traffic) {
@@ -418,6 +530,7 @@ export class Sound {
     const t = this.ctx.currentTime;
     this.sfxG.gain.setTargetAtTime(this.lvl.sfx, t, 0.05);
     this.voiceG.gain.setTargetAtTime(this.lvl.voice, t, 0.05);
+    if (this.motBus) this.motBus.gain.setTargetAtTime(this.lvl.engine, t, 0.05);
     if (this.lobbyG && this.pauseKind === 'lobby') this.lobbyG.gain.setTargetAtTime(0.5 * this.lvl.music, t, 0.1);
     if (this.pret && !this.muted) this.master.gain.setTargetAtTime(0.7 * this.lvl.vol, t, 0.05);
   }

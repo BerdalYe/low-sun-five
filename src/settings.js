@@ -24,8 +24,8 @@ export const REFL = [
   { size: 512, half: false, palms: true },
   { size: 1024, half: false, palms: true },
 ];
-const LOOK = { bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, fov: 1, fps: false };
-const SON = { vol: 1, music: 1, sfx: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, some, normal, chatty
+const LOOK = { bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, fov: 1, fps: false, heure: 'doree', cycle: false };      // heure : aube, matin, midi, apres, doree, crepuscule, nuit ; cycle : le temps passe
+const SON = { vol: 1, music: 1, sfx: 1, engine: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, some, normal, chatty
 const COMMANDES = { steer: 1, tilt: 1, haptics: true, touchSteer: 'auto' };      // touchSteer : auto (inclinaison si le téléphone la donne), tilt, buttons, swipe
 const CONFORT = { shake: 1, slowmo: true, crashCam: true, reduceMotion: false, hud: 1, contrast: false, speedo: true, autoFs: false };      // autoFs : plein écran au premier toucher
 const REPLAYS = { record: true };
