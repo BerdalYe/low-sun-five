@@ -4,6 +4,7 @@
 import { RUBRIQUES } from './settings.js';
 import { UPDATES } from './notes.js';
 import { pleinEcran, fsPossible } from './tactile.js';
+import { etatAppli, installer, surAppli } from './appli.js';
 // NOTES : la dernière note de mise à jour lue (localStorage) ; tant qu'elle n'est pas la plus récente, une pastille signale la nouveauté
 const NOTES_CLE = 'lowsun.notesVues';
 const notesVues = () => { try { return localStorage.getItem(NOTES_CLE); } catch (e) { return null; } };
@@ -19,6 +20,7 @@ const OPTS = {
   hud: [[0.85, 'S'], [1, 'M'], [1.2, 'L'], [1.4, 'XL']],
   station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
   touchSteer: [['auto', 'Auto'], ['tilt', 'Tilt'], ['buttons', 'Buttons'], ['swipe', 'Swipe']],
+  murphy: [['quiet', 'Quiet'], ['normal', 'Normal'], ['chatty', 'Chatty']],
 };
 const NOTES = {
   lowest: 'Lowest: as light as it gets, at 720p. For very old devices or saving battery.',
@@ -47,6 +49,7 @@ export class Menu {
     this.onOpen = () => {};
     if (visible) this.build();
     cfg.onChange(() => this.sync());
+    surAppli(() => { if (this.open && this.tab === 'play') this.dessinerPlay(); });      // APPLI : le bouton d'installation apparaît quand le navigateur le permet
   }
 
   toggle(on = !this.open, tab) {
@@ -134,6 +137,7 @@ export class Menu {
             </section>
             <section><h3>Voice</h3>
               ${row('Murphy commentary', tog('voiceOn'))}
+              ${row('Murphy talks', seg('murphy'), 'How often he comments')}
               ${row('Subtitles', tog('subs'))}
               ${row('Subtitle size', seg('subSize'))}
             </section>
@@ -213,6 +217,7 @@ export class Menu {
     else if (a === 'lecon') { this.toggle(false); h.lecon(); }
     else if (a === 'share') h.shareDaily();
     else if (a === 'dailytop') { this.toggle(false); h.dailyTop(); }
+    else if (a === 'installer') installer().then(() => this.dessinerPlay());
   }
 
   // NOTES : la dernière note est lue dès qu'on l'ouvre
@@ -234,6 +239,19 @@ export class Menu {
           ${this.notesTout ? UPDATES.slice(1).map(n => `<div class="mn-old"><b>${esc(n.title)}</b><span class="mn-nd">${esc(n.date)}</span>${liste(n)}</div>`).join('') : ''}
           <button class="mn-more" data-notes="tout">${this.notesTout ? 'Hide older updates' : 'Older updates'}</button>` : ''}
       </section>`;
+  }
+
+  // APPLI : installer le jeu comme une application (icône, plein écran, hors ligne)
+  appliHtml() {
+    const e = etatAppli();
+    if (e === 'installee') return '';
+    const txt = {
+      bouton: 'Play from your home screen or desktop, fullscreen and offline.',
+      ios: 'On iPhone or iPad: tap <b>Share</b> <span class="mn-ios">⬆︎</span>, then <b>Add to Home Screen</b>.',
+      mac: 'In Safari: <b>File → Add to Dock</b>.',
+      menu: 'Use your browser’s menu: <b>Install app</b> or <b>Add to Home screen</b>. Chrome and Edge also show an install button in the address bar.',
+    }[e];
+    return `<section class="mn-app"><h3>Get the app</h3><p>${txt}</p>${e === 'bouton' ? '<button class="mn-btn mn-go" data-play="installer">Install Low Sun</button>' : ''}</section>`;
   }
 
   dessinerPlay() {
@@ -260,6 +278,7 @@ export class Menu {
       <section><h3>With friends</h3>
         <button class="mn-mode" data-play="party"><b>Party mode</b><span>2 to 4 players pass the device. Same road, same traffic, highest score wins.</span></button>
       </section>
+      ${this.appliHtml()}
       <section class="mn-row2">
         <button class="mn-btn" data-play="lecon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/></svg>Driving lesson</button>
         <button class="mn-btn" data-play="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo mode</button>
@@ -304,6 +323,9 @@ const STYLE = `
 .hudbtn svg { display: block; width: 100%; height: 100%; }
 .hudbtn.on { opacity: 1; color: #ffff00; background: rgba(0,0,0,.45); }
 #menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 48px); }
+#menu .mn-app p { margin: 6px 0 10px; font-size: 13px; line-height: 1.45; opacity: .85; }
+#menu .mn-app p:last-child { margin-bottom: 2px; }
+#menu .mn-app .mn-btn { width: 100%; }
 #menubtn.neuf::after { content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #ffff00; box-shadow: 0 0 0 2px rgba(0,0,0,.45); }
 #menu .mn-notes { padding-top: 10px; padding-bottom: 10px; }
 #menu .mn-nh { width: 100%; display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: 4px 8px; border: 0; background: none; padding: 4px 0; text-align: left; color: inherit; }
@@ -406,6 +428,23 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .mn-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 4px 0 0; font-size: 13.5px; }
 #menu .mn-keys dt { font-weight: 600; color: #ffff00; }
 #menu .mn-keys dd { margin: 0; opacity: .75; }
+/* téléphone en paysage : peu de hauteur. Titre, onglets et Échap sur une seule ligne, pied plus mince, carte plus large : le contenu
+   garde la place (avant, il restait à peine 150 px entre l'en-tête et le pied) */
+@media (orientation: landscape) and (max-height: 520px) {
+  #menu { padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+  #menu .mn-card { width: min(100%, 640px); border-radius: 14px; }
+  #menu header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 22px; padding: 8px 16px; }
+  #menu .mn-top { display: contents; }
+  #menu .mn-top .mn-k { display: none; }
+  #menu h2 { font-size: 20px; margin: 0; }
+  #menu .mn-tabs { grid-column: 2; grid-row: 1; gap: 18px; }
+  #menu .mn-tabs button { padding: 6px 0; font-size: 14px; }
+  #menu .mn-x { grid-column: 3; grid-row: 1; }
+  #menu section { padding: 10px 16px; }
+  #menu .mn-sub { margin: 10px 16px 0; }
+  #menu footer { padding: 8px 16px 10px; }
+  #menu footer button { padding: 9px; }
+}
 @media (min-width: 900px) {
   #menu.mn-dock { justify-content: flex-start; padding-left: max(24px, env(safe-area-inset-left)); background: linear-gradient(90deg, rgba(0,0,0,.38), rgba(0,0,0,0) 540px); }
 }

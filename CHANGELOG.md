@@ -2,6 +2,18 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 5, 2026: Install the app, real fire and a better phone layout
+
+- Install Low Sun as an app: Play → Get the app. It gets its own icon, opens fullscreen and plays offline once loaded.
+- Choose how often Murphy talks: Settings → Audio → Murphy talks (Quiet, Normal, Chatty). Normal is chattier than before.
+- Phone layout reworked, upright and sideways: smaller speedometer, hints at the top, nothing under your thumbs in Buttons mode.
+- The menu fits sideways phones: title and tabs on one line, much more room for content.
+- Murphy’s subtitles use the full width on phones instead of a narrow column.
+- Burning cars look real: bigger, brighter flames, fireballs rolling out of the fire, and a black smoke column that climbs above the palms.
+- Backfires now shoot flames out of both exhaust pipes, and the exhaust smoke shows at launch and full throttle.
+- Fixed teal blotches that could appear in thick smoke.
+- New app icon, rendered from the game itself.
+
 ## Dec 5, 2026: Phone controls and fullscreen
 
 - Choose how to steer on a phone or tablet in Settings → Controls: Tilt, Buttons, Swipe, or Auto.

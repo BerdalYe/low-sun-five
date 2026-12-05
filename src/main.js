@@ -10,6 +10,7 @@ import { Sound } from './audio.js';
 // >>> MAILLAGE
 import { CarMesh } from './carmesh.js';
 import { Tactile } from './tactile.js';
+import { demarrerAppli } from './appli.js';
 // <<< MAILLAGE
 // >>> POINTS
 import { Score } from './score.js';
@@ -255,10 +256,11 @@ function uploadWorld(quoi = 'tout') {
 
 // --- cibles de rendu et résolution ---
 const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
-const isTouch = matchMedia('(pointer: coarse)').matches;
+const isTouch = Q.get('touch') === '1' || (Q.get('touch') !== '0' && matchMedia('(pointer: coarse)').matches);      // ?touch=1 / 0 : forcer l'interface tactile (essais)
 if (isTouch) document.documentElement.classList.add('touch-ui');
 // >>> GRAPHISMES préréglages, sauvegarde locale, panneau ; Auto (0) garde la résolution dynamique
 const cfg = new Settings({ isTouch, Q });
+demarrerAppli({ actif: !Q.has('cap') });      // APPLI : installable, jouable hors ligne
 // TACTILE pavé de boutons (au choix du joueur) et plein écran
 const tactile = new Tactile({ cfg, isTouch, visible: Q.get('hud') !== '0' && !Q.has('cap'), geste: () => gesture(),
   buzz: (ms) => { if (!cfg.s.haptics) return; try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms); } catch (e) { /* rien */ } } });
@@ -1162,6 +1164,8 @@ function appliquer(s) {
   if (fpsBox) fpsBox.style.display = s.fps ? 'block' : 'none';
   sound.niveaux({ vol: s.vol, music: s.music, sfx: s.sfx, voice: s.voice });
   sound.voixOn = s.voiceOn;
+  sound.setRythme(s.murphy);      // MURPHY : son rythme
+  sound.onPet = (k) => crash.petarade(k);      // ÉCHAPPEMENT : la flamme de la pétarade, avec son bruit
   if (s.station !== sound.station) { if (sound.radioEl) sound.stationSuivante(s.station); else sound.station = s.station; }      // RADIO
   crash.sansRalenti = !s.slowmo;
   const html = document.documentElement;

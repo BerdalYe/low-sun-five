@@ -132,7 +132,7 @@ export class Crash {
       sleep: false, still: 0, dig: 0, air: false, wasAir: false, vyMin: 0, age: 0, dm: mkDamage(), crF: 0, crR: 0, smoke: 0, eSm: 0, eSp: 0, eSt: 0, tWall: 0, tLand: 0, flip: 0,
       ref: null, parkK: null, paint: 0, shape, wheel: 0, wPrev: new Float64Array(8).fill(NaN), lkX: NaN, lkZ: NaN, lkT: 0, free: false };
     // >>> EFFETS feu : délai avant les flammes, force (0 à 1), durée restante, foyer (1 moteur, -1 réservoir, 0 partout), mèche avant l'explosion, suie
-    Object.assign(b, { feuT: 0, feu: 0, feuDur: 0, feuZ: 1, meche: 0, explose: false, boumFin: false, suie: 0, colT: 0, eFl: 0, eBr: 0, eFn: 0, vuBoum: false, nGic: 0, enj: 0 });
+    Object.assign(b, { feuT: 0, feu: 0, feuDur: 0, feuZ: 1, meche: 0, explose: false, boumFin: false, suie: 0, colT: 0, eFl: 0, eBr: 0, eFn: 0, eFb: 0, vuBoum: false, nGic: 0, enj: 0 });
     // <<< EFFETS
     // >>> CARAMBOLAGE les gros breaks (carrosserie 2, la plus haute) pèsent bien plus lourd : lancés, ils poussent le tas au lieu de s'y arrêter
     if (kind !== 'joueur' && shape % 4 === 2) return mkRigid(b, 2350);
@@ -1379,7 +1379,7 @@ export class Crash {
     const lent = 1 - clamp(av / 12, 0, 1), plafond = av < 6 ? 24 : 58, vite = clamp(av / 30, 0, 1);
     if (p.passage !== this.passageEch) { if (this.passageEch !== undefined && gas > 0.4) this.boufEch = 0.16; this.passageEch = p.passage; }
     if (this.boufEch > 0) { this.boufEch -= dt; debit += 22; }
-    const claque = (this.gasEch || 0) > 0.6 && gas < 0.2 && rpm > 4500 && this.tReal - (this.tClaque || -9) > 1.2;
+    const claque = false;      // (le claquement est la pétarade, déclenchée avec son bruit par audio.js : voir petarade())
     this.gasEch = gas;
     this.eEch = (this.eEch || 0) + dt * debit;
     if (this.eEch < 1 && !claque) return;
@@ -1403,11 +1403,11 @@ export class Crash {
       // les deux sorties à la fois ; chaque paire est placée là où elle serait si elle était née à son instant exact, en arrière sur le chemin
       // de la voiture : le filet ne fait pas de paquets, même à grande vitesse. Petites et légères une à une, elles s'additionnent.
       for (const e of sorties) {
-        const g = 0.62 + this.fr() * 0.14 - depart * 0.10;
+        const g = 0.60 + this.fr() * 0.14 - depart * 0.12;
         const i = this.fum(0, 0, e.x + (e.vx - vcx) * u, e.y + (this.fr() - 0.5) * 0.02, e.z + (e.vz - vcz) * u,
           e.vx + (this.fr() - 0.5) * 1.5, 0.25 + this.fr() * 0.55 + gas * 0.3, e.vz + (this.fr() - 0.5) * 1.5,
-          (0.7 + this.fr() * 0.6 + gas * 0.5) * (1 - 0.35 * vite), 0.05 + this.fr() * 0.04 + depart * 0.03, g * 0.97, g, g * 1.04,
-          (0.10 + 0.16 * k + depart * 0.05) * (0.6 + 0.6 * this.fr()) * (1 - 0.35 * lent), (0.75 + 0.9 * gas + depart * 0.3 + this.fr() * 0.5) * (1 - 0.5 * lent));
+          (0.7 + this.fr() * 0.6 + gas * 0.5) * (1 - 0.35 * vite), 0.06 + this.fr() * 0.04 + depart * 0.04, g * 0.95, g, g * 1.07,
+          (0.12 + 0.21 * k * (0.6 + 0.4 * kRpm) + depart * 0.10) * (0.6 + 0.6 * this.fr()) * (1 - 0.35 * lent), (0.75 + 0.9 * gas + depart * 0.3 + this.fr() * 0.5) * (1 - 0.5 * lent));
         if (i >= 0) this.P.ech[i] = 1;
       }
     }
@@ -1417,6 +1417,27 @@ export class Crash {
         const e = pot(lx);
         this.fum(3, 1, e.x, e.y, e.z, e.vx * 1.4, 0.4 + this.fr() * 0.3, e.vz * 1.4, 0.7 + this.fr() * 0.3, 0.09, 0.06, 0.055, 0.05, 0.55, 1.1, 1.4);
       }
+    }
+  }
+  // Pétarade : le son vient d'audio.js (lever de pied haut dans les tours, montée de rapport à fond) ; ici ce qu'on voit. Par chaque sortie, un
+  // jet de flamme orange et bleu qui part vers l'arrière, une bouffée noire qui rougeoie, deux étincelles. k : 0,7 petite, 1 franche.
+  petarade(k = 1) {
+    const w = this.world, p = w.p;
+    if (this.playerDyn || this.fadePhase || !Number.isFinite(p.s)) return;
+    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), lz = -2.40, hy = (w.casse ? w.casse.y : -1e9) + 0.27;
+    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
+    this.gNow = this.gAt(p.s, p.d);
+    for (const lx of [-0.50, 0.50]) {
+      const a = this.toWorld(p.s + cy * lz - sy * lx, p.d + sy * lz + cy * lx, this._b), j = this.velWorld(a.th, -cy, -sy, this._jet || (this._jet = {}));
+      const x = a.x, y = Math.max(this.gNow + 0.27, hy), z = a.z, jx = j.vx, jz = j.vz;
+      for (let q = 0; q < 3; q++) {
+        if (this.nFl >= FLAMMES_MAX) break;
+        const L = (0.30 + this.fr() * 0.35) * k, wd = (0.06 + this.fr() * 0.04) * (0.7 + 0.3 * k);
+        this.fx(4, 0, x, y - 0.02, z, vcx, 0.05, vcz, 0.07 + this.fr() * 0.07, wd, jx * L, 0.04 + this.fr() * 0.05, jz * L, 1, 0, 0, 1, 0.95 + 0.35 * this.fr());
+        this.nFl++;
+      }
+      this.fum(3, 1, x + jx * 0.2, y, z + jz * 0.2, vcx * 0.85 + jx * 1.5, 0.4 + this.fr() * 0.3, vcz * 0.85 + jz * 1.5, 0.7 + this.fr() * 0.3, 0.08 * k + 0.03, 0.06, 0.055, 0.05, 0.6, 1.0, 1.3);
+      for (let q = 0; q < 2; q++) this.etinc(x, y, z, vcx * 0.9 + jx * (3 + this.fr() * 3) + (this.fr() - 0.5), 0.6 + this.fr() * 1.2, vcz * 0.9 + jz * (3 + this.fr() * 3) + (this.fr() - 0.5), 1);
     }
   }
   // <<< ÉCHAPPEMENT
@@ -1573,12 +1594,14 @@ export class Crash {
         // freine vite, gonfle et s'élève (le champignon d'une explosion), puis refroidit ; toutes penchent avec la brise
         const ty = P.typ[i], h = P.heat[i], dr = Math.exp(-dt * (h > 0.25 ? 3.0 : 1.3)), hk = clamp((P.y[i] - P.gy[i]) / 3.5, 0.12, 1);
         P.vx[i] = wX * hk + (P.vx[i] - wX * hk) * dr; P.vz[i] = wZ * hk + (P.vz[i] - wZ * hk) * dr;
-        const up = (ty === 3 ? 1.0 : ty === 1 ? 1.0 : ty === 2 ? 0.15 : 0.55 * P.aux[i] / 2) + h * 2.6;
+        // (la fumée noire monte en colonne : vite près du feu, puis elle ralentit et s'étale en haut — elle ne se couche plus vers la caméra)
+        const haut = P.y[i] - P.gy[i];
+        const up = (ty === 3 ? 1.0 + 1.6 * clamp(1 - haut / 9, 0, 1) : ty === 1 ? 1.0 : ty === 2 ? 0.15 : 0.55 * P.aux[i] / 2) + h * 2.6;
         P.vy[i] += (up - P.vy[i]) * (1 - Math.exp(-dt * (h > 0.25 ? 2.4 : 1.2)));
         if (h > 0) { P.heat[i] = h * Math.exp(-dt / 0.46); P.size[i] += h * 1.5 * dt; }
         // <<< EFFETS
         // >>> CAMÉRAS pendant un plan de crash les bouffées s'étalent deux fois moins : des panaches, pas une nappe qui noie l'image
-        P.size[i] += P.aux[i] * dt * (0.4 + 0.6 * P.life[i] / P.max[i]) * (this.cam.on ? 0.5 : 1);
+        P.size[i] += P.aux[i] * dt * (0.4 + 0.6 * P.life[i] / P.max[i]) * (this.cam.on ? 0.5 : 1) * (ty === 3 ? 0.45 + 0.55 * clamp(haut / 4, 0, 1) : 1);
         // <<< CAMÉRAS
       // >>> EFFETS une braise monte dans l'air chaud, ballottée ; une écaille de peinture papillonne ; le reste tombe
       } else if (k === 0 && P.typ[i] === 3) {
@@ -1995,13 +2018,15 @@ export class Crash {
       px = ax + sn * rs + cs * rd; pz = az + cs * rs - sn * rd; py = Math.max(this.gNow + 0.15, b.y + R[3] * lx + R[4] * hy + R[5] * lz);
     };
     const mx = -bvx * 0.045 + this.wX * 0.22, mz = -bvz * 0.045 + this.wZ * 0.22;      // les flammes se couchent dans le vent de la course et la brise
-    b.eFl += dt * (tout ? 70 : 56) * F;
+    b.eFl += dt * (tout ? 95 : 76) * F;
     while (b.eFl >= 1) {
       b.eFl -= 1;
       if (this.nFl >= FLAMMES_MAX) continue;
       foyer();
       // une fois sur deux le corps du brasier, trapu, sinon une langue qui monte
-      const corps = this.fr() < 0.5, w = (corps ? 0.26 + this.fr() * 0.24 : 0.14 + this.fr() * 0.2) * (0.55 + 0.6 * F) * (tout ? 1.25 : 1), h = w * (corps ? 1.5 + this.fr() * 0.9 : 2.6 + this.fr() * 2.0);
+      // (plus grandes qu'avant, et de temps en temps une grande langue qui monte au-dessus du toit)
+      const corps = this.fr() < 0.5, w = (corps ? 0.28 + this.fr() * 0.26 : 0.16 + this.fr() * 0.22) * (0.70 + 0.75 * F) * (tout ? 1.25 : 1);
+      const h = w * (corps ? 1.6 + this.fr() * 1.0 : (2.8 + this.fr() * 2.2) * (this.fr() < 0.14 ? 1.8 : 1));
       this.fx(4, corps ? 1 : 0, px, py - 0.08, pz, bvx, 0.2 + this.fr() * 0.8, bvz, 0.24 + this.fr() * 0.22, w, mx * h, h, mz * h, 1, 0, 0, 1, 0.8 + 0.45 * this.fr());
       this.nFl++;
     }
@@ -2017,8 +2042,16 @@ export class Crash {
     while (b.eFn >= 1) {
       b.eFn -= 1;
       foyer();
-      const g = 0.016 + this.fr() * 0.02;
-      this.fum(3, 2, px, py + 0.15 + this.fr() * 0.6, pz, bvx * 0.6 + (this.fr() - 0.5) * 0.6, 1.0 + this.fr() * 0.8, bvz * 0.6 + (this.fr() - 0.5) * 0.6, 2.3 + this.fr() * 1.2, 0.34 + this.fr() * 0.2, g * 1.1, g, g * 0.92, 1.25, 0.55 + this.fr() * 0.3, 0.28 * F);
+      const g = 0.014 + this.fr() * 0.018;
+      this.fum(3, 2, px, py + 0.25 + this.fr() * 0.6, pz, bvx * 0.6 + (this.fr() - 0.5) * 0.5, 1.8 + this.fr() * 0.9, bvz * 0.6 + (this.fr() - 0.5) * 0.5, 3.4 + this.fr() * 1.4, 0.26 + this.fr() * 0.16, g * 1.1, g, g * 0.92, 1.3, 0.75 + this.fr() * 0.35, 0.45 * F);
+    }
+    // des boules de feu qui roulent hors du brasier : orange vif, elles montent vite, se tordent et noircissent en fumée
+    b.eFb += dt * 4.5 * F * (loin ? 0.4 : 1);
+    while (b.eFb >= 1) {
+      b.eFb -= 1;
+      foyer();
+      const g = 0.02 + this.fr() * 0.02;
+      this.fum(3, 2, px, py + 0.2, pz, bvx * 0.7 + (this.fr() - 0.5) * 0.8, 2.6 + this.fr() * 1.4, bvz * 0.7 + (this.fr() - 0.5) * 0.8, 1.7 + this.fr() * 0.7, 0.24 + this.fr() * 0.18, g * 1.1, g, g * 0.92, 1.3, 0.55 + this.fr() * 0.25, 0.95 + this.fr() * 0.3);
     }
     // après l'explosion : la colonne brûlante qui nourrit le champignon
     if (b.colT > 0) {

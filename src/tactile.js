@@ -94,8 +94,10 @@ export class Tactile {
 }
 
 const STYLE = `
-#fsbtn { left: max(12px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 46px); }      /* sous le badge du mode, à gauche : à droite il recouvrait le score sur un téléphone */
-html.framed #fsbtn { top: calc(max(10px, env(safe-area-inset-top)) + 116px); }
+/* à gauche, au-dessus du bouton « regarder derrière » : en haut il gênait le score (à droite) ou l'objectif du défi du jour (à gauche) */
+#fsbtn { left: max(12px, env(safe-area-inset-left)); top: calc(50% - 72px); }
+html.touch-ui #fsbtn { left: calc(max(12px, env(safe-area-inset-left)) + 3px); }
+html.framed #fsbtn { top: calc(50% - 72px); }
 #pave { display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 3; pointer-events: none; zoom: var(--hud, 1); }
 html.pad-buttons #pave { display: block; }
 #pave .pv-dir, #pave button { pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -111,8 +113,25 @@ html.pad-buttons #pave { display: block; }
 #pave .pv-fr { grid-column: 1; grid-row: 2; width: 74px; height: 84px; border-radius: 18px; }
 #pave .pv-ga { grid-column: 2; grid-row: 1 / 3; width: 84px; height: 150px; border-radius: 22px; }
 #pave .pv-ga b, #pave .pv-fr b { font-weight: 700; }
-html.pad-buttons #speedo { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); transform: scale(.82); transform-origin: right bottom; }
-html.pad-buttons #hint { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 280px); }
-html.pad-buttons #resetbtn { bottom: calc(max(70px, env(safe-area-inset-bottom) + 58px) + 110px); }
+/* TÉLÉPHONE : un HUD plus compact, et rien sous les pouces. L'aide passe en haut, sous le score (en bas elle chevauchait le compteur). */
+html.touch-ui #speedo { transform: scale(.8); transform-origin: right bottom; }
+html.touch-ui #hint { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 64px); left: 64px; right: 64px; font-size: 13px; }
+html.pad-buttons #speedo { top: calc(max(10px, env(safe-area-inset-top)) + 54px); bottom: auto; transform: scale(.62); transform-origin: right top; }      /* les pédales prennent le bas : compteur en haut à droite */
+html.pad-buttons #hint { left: 96px; right: 96px; }
+html.pad-buttons #sub { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 184px); max-width: calc(100vw - 28px); }
+html.pad-buttons #resetbtn { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 112px); }
+/* téléphone en paysage : peu de hauteur. Compteur en haut à droite quand les pédales prennent le bas, sous-titres et « Reset car »
+   entre la barre de direction et les pédales, pédales un peu moins hautes */
+@media (orientation: landscape) and (max-height: 520px) {
+  html.touch-ui #speedo { transform: scale(.66); }
+  html.touch-ui #hint { top: calc(max(10px, env(safe-area-inset-top)) + 54px); }
+  html.touch-ui #sub { bottom: max(12px, env(safe-area-inset-bottom)); }
+  html.pad-buttons #speedo { top: calc(max(10px, env(safe-area-inset-top)) + 52px); bottom: auto; transform: scale(.6); transform-origin: right top; }
+  html.pad-buttons #sub { bottom: max(14px, env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * (min(42vw, 230px) + 46px)); }
+  html.pad-buttons #resetbtn { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); }
+  #pave .pv-dir { height: 76px; border-radius: 38px; }
+  #pave .pv-dir i { top: 16px; }
+  #pave .pv-ga { height: 130px; } #pave .pv-fr { height: 72px; } #pave .pv-hb { width: 50px; height: 50px; }
+}
 html.photo #pave, html.paused #pave, html.photo #fsbtn { visibility: hidden; }
 `;

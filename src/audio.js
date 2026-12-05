@@ -7,10 +7,16 @@ import { LIGNES } from './murphy.js';
 const MOTEURS = ['moteur_bas', 'moteur_moyen', 'moteur_haut'];
 const HAUTEUR = { moteur_ralenti: 112, moteur_bas: 112, moteur_moyen: 84, moteur_haut: 243 };     // grave dominant de chaque boucle, en Hz (secours)
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-// MURPHY : son rythme. Après une réplique : MURPHY_ECART s de silence avant le bavardage ordinaire, MURPHY_ECART_FORCE s avant même un
-// évènement marquant ; une même sorte de réplique se repose MURPHY_REPOS s ; et les évènements courants ne le font parler qu'une fois sur
-// MURPHY_CHANCE. Les moments uniques (accueil, défi du jour, fantôme, record…) passent toujours.
-const MURPHY_ECART = 20, MURPHY_ECART_FORCE = 6, MURPHY_REPOS = 40;
+// MURPHY : son rythme. Après une réplique : « ecart » s de silence avant le bavardage ordinaire, « force » s avant même un évènement
+// marquant ; une même sorte de réplique se repose « repos » s ; et les évènements courants ne le font parler qu'une fois sur
+// MURPHY_CHANCE (× « chance »). Les moments uniques (accueil, défi du jour, fantôme, record…) passent toujours.
+// Trois rythmes au choix du joueur (réglage « Murphy talks » : quiet, normal, chatty) : silences, repos et chances, et attente du bavardage
+// ordinaire (min, plage). La table MURPHY_CHANCE est celle du mode calme ; normal et bavard multiplient ces chances.
+const RYTHMES = {
+  quiet:  { ecart: 20, force: 6, repos: 40, chance: 1,   calme: [55, 35] },
+  normal: { ecart: 11, force: 4, repos: 24, chance: 1.5, calme: [32, 22] },
+  chatty: { ecart: 5,  force: 2.5, repos: 12, chance: 3, calme: [18, 12] },
+};
 const MURPHY_CHANCE = { choc_leger: 0.3, choc_fort: 0.6, frole: 0.4, combo: 0.7, combo_perdu: 0.45, cascade: 0.6, remise: 0.5, recul: 0.5, frein: 0.5, tonneau: 0.8, carambolage: 0.85, vitesse: 0.8, calme: 1 };
 const MURPHY_TOUJOURS = new Set(['debut', 'daily_debut', 'daily_fin', 'fantome', 'gagnant', 'fete', 'record']);
 // La radio de bord : morceaux originaux, lus en flux.
@@ -38,6 +44,7 @@ export class Sound {
     for (const cat of Object.keys(LIGNES)) this.voix[cat] = LIGNES[cat].map(l => ({ b: null, t: l.t, f: l.f }));
     this.tV200 = -1e9; this.vHaut = -1e9; this.vPrec = 0; this.tPet = 0; this.tCoup = {};
     this.lvl = { vol: 1, music: 1, sfx: 1, voice: 1 };      // RÉGLAGES : volumes du joueur
+    this.rythme = RYTHMES.normal;      // MURPHY : son rythme (réglage murphy)
     this.radioOn = true; this.station = 0; this.radioI = Math.floor(Math.random() * 3);      // on commence par l'un des cinq mieux notés this.onRadio = null; this.voixFin = 0; this.radioRate = 1;
   }
 
@@ -244,10 +251,10 @@ export class Sound {
     if (!this.aParle && cat !== 'debut') return false;            // le mot d'accueil d'abord
     const rare = MURPHY_TOUJOURS.has(cat);
     if (!rare) {
-      if (t < this.voixLibre + MURPHY_ECART_FORCE) return false;           // même pressé, il souffle entre deux répliques
+      if (t < this.voixLibre + this.rythme.force) return false;           // même pressé, il souffle entre deux répliques
       if (t < (this.catProchaine[cat] || 0)) return false;                 // il vient déjà de le dire
       const ch = MURPHY_CHANCE[cat];
-      if (ch !== undefined && Math.random() > ch) { this.catProchaine[cat] = t + 4; return false; }   // pas cette fois (et pas de nouveau tirage avant 4 s)
+      if (ch !== undefined && Math.random() > ch * this.rythme.chance) { this.catProchaine[cat] = t + 4; return false; }   // pas cette fois (et pas de nouveau tirage avant 4 s)
     }
     let sac = this.sacs[cat];
     if (!sac || !sac.length || sac.n !== L.length) { sac = this.sacs[cat] = L.map((_, i) => i).sort(() => Math.random() - 0.5); sac.n = L.length; }
@@ -256,8 +263,8 @@ export class Sound {
     const s = ctx.createBufferSource(); s.buffer = l.b; s.connect(this.voixIn); s.start(t + 0.42);
     const dur = l.b.duration;
     this.voixFin = t + 0.42 + dur;
-    this.voixLibre = t + 0.42 + dur + 2.2; this.voixProchaine = this.voixLibre + MURPHY_ECART; this.derniereVoix = this.voixLibre;
-    if (!rare) this.catProchaine[cat] = this.voixLibre + MURPHY_REPOS;
+    this.voixLibre = t + 0.42 + dur + 2.2; this.voixProchaine = this.voixLibre + this.rythme.ecart; this.derniereVoix = this.voixLibre;
+    if (!rare) this.catProchaine[cat] = this.voixLibre + this.rythme.repos;
     // le monde se fait discret pendant qu'elle parle
     this.monde.gain.cancelScheduledValues(t);
     this.monde.gain.setTargetAtTime(0.5, t + 0.2, 0.12);
@@ -271,7 +278,7 @@ export class Sound {
     const dur = Math.min(8, Math.max(2.2, txt.split(/\s+/).length / 2.6 + 0.6));
     this.play('carillon', { gain: 0.35, sortie: 'film' });
     this.voixFin = t + 0.3 + dur;
-    this.voixLibre = t + 0.3 + dur + 1.6; this.voixProchaine = this.voixLibre + MURPHY_ECART; this.derniereVoix = this.voixLibre;
+    this.voixLibre = t + 0.3 + dur + 1.6; this.voixProchaine = this.voixLibre + this.rythme.ecart; this.derniereVoix = this.voixLibre;
     if (this.onSub) setTimeout(() => this.onSub(txt, dur + 0.4), 300);
     return true;
   }
@@ -293,13 +300,13 @@ export class Sound {
     // une réplique ordinaire laisse respirer après la précédente, et se perd si elle a trop attendu (elle ne colle plus à ce qui se passe)
     if (!this.file[0].prio) {
       if (performance.now() - this.file[0].quand > 12000) { this.file.shift(); return; }
-      if (t < this.voixLibre + MURPHY_ECART_FORCE) return;
+      if (t < this.voixLibre + this.rythme.force) return;
     }
     const l = this.file.shift(), b = l.f && this.parFichier[l.f];
     if (!b) return;      // MURPHY : pas d'enregistrement, rien (plus de sous-titre seul)
     this.play('carillon', { gain: 0.35, sortie: 'film' });
     const s = ctx.createBufferSource(); s.buffer = b; s.connect(this.voixIn); s.start(t + 0.42);
-    this.voixFin = t + 0.42 + b.duration; this.voixLibre = this.voixFin + 2.2; this.voixProchaine = this.voixLibre + MURPHY_ECART; this.derniereVoix = this.voixLibre;
+    this.voixFin = t + 0.42 + b.duration; this.voixLibre = this.voixFin + 2.2; this.voixProchaine = this.voixLibre + this.rythme.ecart; this.derniereVoix = this.voixLibre;
     this.monde.gain.cancelScheduledValues(t); this.monde.gain.setTargetAtTime(0.5, t + 0.2, 0.12); this.monde.gain.setTargetAtTime(1, this.voixFin, 0.35);
     if (this.onSub) setTimeout(() => this.onSub(l.t, b.duration + 0.5), 380);
   }
@@ -342,11 +349,11 @@ export class Sound {
       this.passageVu = p.passage;
       if (this.rapport !== undefined) { this.motG.gain.cancelScheduledValues(t); this.motG.gain.setValueAtTime(0.30, t); this.motG.gain.setTargetAtTime(0.62, t + 0.13, 0.09); }
       // un claquement d'échappement de temps en temps sur une montée de rapport à fond
-      if (monte && gas > 0.5 && this.rpm > 5600 && t - this.tPet > 1.6 && Math.random() < 0.4) { this.tPet = t; this.play('petarade', { gain: 0.32, rate: 1.1 }); }
+      if (monte && gas > 0.5 && this.rpm > 5600 && t - this.tPet > 1.6 && Math.random() < 0.4) { this.tPet = t; this.play('petarade', { gain: 0.32, rate: 1.1 }); if (this.onPet) this.onPet(0.7); }      // ÉCHAPPEMENT : la flamme suit le son
     }
     this.rapport = p.gear || 0;
     // pétarade quand on lâche les gaz à haut régime
-    if (avant > 0.8 && chargeCible < 0.5 && this.rpm > 4200 && t - this.tPet > 4 && Math.random() < 0.6) { this.tPet = t; this.play('petarade', { gain: 0.5, dans: 0.12 }); }
+    if (avant > 0.8 && chargeCible < 0.5 && this.rpm > 4200 && t - this.tPet > 4 && Math.random() < 0.6) { this.tPet = t; this.play('petarade', { gain: 0.5, dans: 0.12 }); if (this.onPet) setTimeout(() => this.onPet(1), 120); }
     // hauteur voulue : elle monte avec le régime, d'environ 95 Hz au ralenti à 420 Hz en haut du compte-tours
     const cible2 = 95 * Math.pow(clamp(this.rpm, 600, 7000) / 900, 0.765);
     const E = this.moteurs, lr = Math.log(cible2);
@@ -393,11 +400,12 @@ export class Sound {
       if (v > 55.5 && this.vPrec <= 55.5 && t - this.tV200 > 45) { if (this.say('vitesse')) this.tV200 = t; }
       if (v > 28) this.vHaut = t;
       if (v < 1.5 && brake > 0.5 && t - this.vHaut < 3.5) { this.vHaut = -1e9; this.say('frein'); }
-      if (v > 8 && this.slowVu > 0.95 && t - this.derniereVoix > this.attente) { if (this.say('calme')) this.attente = 55 + Math.random() * 35; }
+      if (v > 8 && this.slowVu > 0.95 && t - this.derniereVoix > this.attente) { if (this.say('calme')) this.attente = this.rythme.calme[0] + Math.random() * this.rythme.calme[1]; }
     }
     this.vPrec = v;
   }
 
+  setRythme(k) { this.rythme = RYTHMES[k] || RYTHMES.normal; }      // MURPHY : quiet, normal, chatty
   setMuted(m) {
     this.muted = m;
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.7 * this.lvl.vol, this.ctx.currentTime, 0.1);

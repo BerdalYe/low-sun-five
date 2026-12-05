@@ -185,7 +185,7 @@ void main(){
     // <<< CAMÉRAS
     a *= mix(0.30 + 1.1 * n, 1.0, noir);
     // fondu contre la profondeur : plus de bord net là où la bouffée traverse une carrosserie ou le sol
-    a *= fondu(0.55);
+    a = min(a * fondu(0.55), 0.97);      // (jamais au-delà de 1 : le mélange inversait les couleurs de derrière — des taches turquoise dans la fumée épaisse)
     if (a < 0.012) discard;
     // fumée noire : la même densité un peu plus loin vers le soleil — s'il y en a moins, ce point est en pleine lumière, sinon il est à l'ombre
     // de la bouffée. Les voiles minces (poussière, gomme, vapeur) se contentent de leur relief : une lecture de bruit de moins par point.
@@ -226,7 +226,7 @@ void main(){
     T *= vEx.w * smoothstep(0.0, 0.05, y) * (1.0 - corps * smoothstep(0.70, 1.0, y)) * smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.50, 1.0, age)) * fondu(0.16) * smoothstep(0.7, 2.2, dist);
     if (T < 0.08) discard;
     // (une flamme cache en partie celles qui sont derrière elle : empilées, elles ne virent pas à l'aplat jaune)
-    o = vec4(enc(feu(min(T, 1.08) * 0.93), 1.0).rgb, sat(T * 1.2 - 0.15) * 0.62);
+    o = vec4(enc(feu(min(T, 1.08)), 1.0).rgb, sat(T * 1.3 - 0.12) * 0.82);      // (plus couvrantes : au soleil couchant, les flammes à 0,62 se délavaient)
   } else if (vKind < 5.5) {
     // goutte : une larme sombre et luisante
     float r2 = dot(vQ, vQ);

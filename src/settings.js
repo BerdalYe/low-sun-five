@@ -23,7 +23,7 @@ export const REFL = [
   { size: 1024, half: false, palms: true },
 ];
 const LOOK = { bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, fov: 1, fps: false };
-const SON = { vol: 1, music: 1, sfx: 1, voice: 1, voiceOn: true, subs: true, subSize: 1, station: 0 };
+const SON = { vol: 1, music: 1, sfx: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, normal, chatty
 const COMMANDES = { steer: 1, tilt: 1, haptics: true, touchSteer: 'auto' };      // touchSteer : auto (inclinaison si le téléphone la donne), tilt, buttons, swipe
 const CONFORT = { shake: 1, slowmo: true, crashCam: true, reduceMotion: false, hud: 1, contrast: false, speedo: true, autoFs: false };      // autoFs : plein écran au premier toucher
 const REPLAYS = { record: true };
