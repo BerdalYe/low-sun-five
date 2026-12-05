@@ -357,11 +357,17 @@ export function carSdf(b, x, y, z) {
   if (cab < d) d = cab;
   const D = dm.dents;
   // cuvette à fond plat et bord franc, comme dans sh_car.js
-  for (let i = 0; i < D.length; i++) { const e = D[i], ex = x - e.x, ey = y - e.y, ez = z - e.z, u = (ex * ex + ey * ey + ez * ez) / e.r; d += e.w * 0.9 * Math.exp(-u * u); }
+  for (let i = 0; i < D.length; i++) { const e = D[i], ex = x - e.x, ey = y - e.y, ez = z - e.z, u = (ex * ex + ey * ey + ez * ez) / bosseR(e.r); d += bosseW(e.w) * 0.9 * Math.exp(-u * u); }
   return d * k;
 }
 
 // Points de la surface d'une voiture (repère local, avant froissement) qu'on teste contre la forme de l'autre.
+// BOSSES : ce qu'on voit (et ce qui se touche) d'un enfoncement. Les enfoncements gardent leur profondeur « d'énergie » (ce que la tôle a
+// absorbé, voir crush()), mais la forme montrée est plus petite : un flanc frotté enlevait sinon un mètre de carrosserie sur 34 cm de
+// profondeur, la moitié de la voiture. Rayon² au plus 0,30 (≈ 0,55 m), profondeur au plus 13 cm.
+export const bosseW = (w) => Math.min(w * 0.5, 0.13);
+export const bosseR = (r) => Math.min(r, 0.30);
+
 const PTS = [];
 for (let t = 0; t < 3; t++) {
   const P = [];

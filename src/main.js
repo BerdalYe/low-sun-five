@@ -697,7 +697,7 @@ function setCommon(pr) {
   const p = world.p;
   pr.use();
   pr.set('uViewProj', VIEW.vp); pr.set('uCam', VIEW.pos); pr.set('uSunDir', world.sun); pr.set('uTime', time);
-  pr.set('uSpeed', Math.abs(p.v)); pr.set('uOriginXZ', ((world.origin.x % 1024) + 1024) % 1024, ((world.origin.z % 1024) + 1024) % 1024);
+  pr.set('uSpeed', Math.abs(p.v)); pr.set('uSBase', Math.floor(p.s / 256) * 256);      // ROUTE pr.set('uOriginXZ', ((world.origin.x % 1024) + 1024) % 1024, ((world.origin.z % 1024) + 1024) % 1024);
   pr.set('uCars', carsA); pr.set('uCarsB', carsB); pr.set('uLdr', LDR ? 1 : 0); pr.set('uOmbreLoin', cfg.s.shadowDist || 110); pr.set('uNbOmbres', Math.max(4, Math.min(24, cfg.s.cars || 18)));      // OMBRES
   pr.set('uNoise', 0); pr.set('uPalmTex', 1);
   pr.set('uCamR', VIEW.r); pr.set('uCamU', VIEW.u); pr.set('uCamF', VIEW.f); pr.set('uTanFov', VIEW.tanX, VIEW.tanY);

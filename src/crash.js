@@ -3,7 +3,7 @@
 import { Program } from './glx.js';
 import { FX_VS, FX_FS, SKID_VS, SKID_FS, DEB_VS, DEB_FS } from './sh_fx.js';
 import { CAR_PAINTS, CFG, JCT, jctDist } from './world.js';
-import { G, HL, HW, FL, FW, HC, BOXY, BOXH, WALL, WHEELS, mkRigid, derive, setUpright, integrate, resolve, resolveFixe, obb, energy, lowest, contacts, overlap } from './crash_phys.js';
+import { G, HL, HW, FL, FW, HC, BOXY, BOXH, WALL, WHEELS, mkRigid, derive, setUpright, integrate, resolve, resolveFixe, obb, energy, lowest, contacts, overlap, bosseW, bosseR } from './crash_phys.js';
 import { CrashCam } from './crash_cam.js';
 
 const SERIEUX = 4.0;                             // vitesse de rapprochement (m/s) à partir de laquelle c'est un vrai choc
@@ -108,6 +108,8 @@ export class Crash {
       kind: new Uint8Array(MAXD), idx: new Uint8Array(MAXD), own: new Int32Array(MAXD), hero: new Uint8Array(MAXD), ctr: new Float32Array(MAXD * 3), tHit: new Float32Array(MAXD), g: new Float32Array(MAXD) };
     // >>> EFFETS sorte fine d'un éclat (1 morceau de pare-chocs, 2 enjoliveur, 3 optique de feu) ; secondes pendant lesquelles la pièce brûle encore
     D.sub = new Uint8Array(MAXD); D.feu = new Float32Array(MAXD); this._dp = -1;
+    D.gr = new Float32Array(MAXD);
+    D.gc = new Float32Array(MAXD).fill(-1e9); D.calme = new Float32Array(MAXD);      // PIÈCES : appui sur le toit ou le capot d'une voiture arrêtée ; temps passé presque immobile      // FORMES : une graine par pièce (sa forme déchirée, ses plis), stable tant qu'elle vit
     // <<< EFFETS
     this.piecesJoueurAilleurs = false;            // vrai : un autre rendu dessine les pièces de la voiture du joueur (voir pieces())
     this.sk = new Float64Array(MAXSK * 8); this.nSk = 0; this.skHead = 0;
@@ -1367,6 +1369,19 @@ export class Crash {
   // >>> ÉCHAPPEMENT fumée des deux sorties d'échappement de la voiture du joueur : un filet au ralenti et en croisière, des bouffées grises
   // à pleine charge (plus épaisses au démarrage et haut dans les tours), un nuage à chaque passage de rapport, et au lever de pied
   // à haut régime un claquement : une bouffée noire qui rougeoie un instant. Priorité la plus basse : elle cède la place aux fumées de crash.
+  // ÉCHAPPEMENT : le bout d'une sortie (lx : -0,50 ou 0,50) tel que la voiture est dessinée : cap, roulis, tangage (la caisse s'assied à
+  // l'accélération, plonge au freinage, penche en virage), hauteur (bosses, sauts). Même calcul que carMatrix (main.js). Le jet part vers
+  // l'arrière de la caisse. Résultat dans out : x, y, z (monde), jx, jy, jz (direction du jet).
+  tuyau(lx, out) {
+    const w = this.world, p = w.p, a = this.toWorld(p.s, p.d, this._b), h = a.th + p.yaw, r = p.roll || 0, t = -(p.pitch || 0);
+    const ch = Math.cos(h), sh = Math.sin(h), cr = Math.cos(r), sr = Math.sin(r), cp = Math.cos(t), sp = Math.sin(t);
+    const col = (ax, ay, az) => { const y = ay * cp + az * sp, z = -ay * sp + az * cp; return [ax * ch + z * sh, y, -ax * sh + z * ch]; };
+    const X = col(cr, sr, 0), Y = col(-sr, cr, 0), Z = col(0, 0, 1);
+    const ly = 0.27, lz = -2.40, y0 = w.casse && w.casse.y ? w.casse.y : 0;
+    out.x = a.x + X[0] * lx + Y[0] * ly + Z[0] * lz; out.y = y0 + X[1] * lx + Y[1] * ly + Z[1] * lz; out.z = a.z + X[2] * lx + Y[2] * ly + Z[2] * lz;
+    out.jx = -Z[0]; out.jy = -Z[1]; out.jz = -Z[2];
+    return out;
+  }
   echappement(dt) {
     const w = this.world, p = w.p, pb = this.pb, ent = this.entree || {};
     if (this.playerDyn || !Number.isFinite(p.s) || this.fadePhase) { this.eEch = 0; return; }
@@ -1376,11 +1391,21 @@ export class Crash {
     // en roulant, la fumée reste en arrière à ~20 % de la vitesse : assez de bouffées pour qu'il n'y ait jamais plus de 25 cm entre deux
     debit = Math.max(debit, av * 0.2 / 0.25 * (0.45 + 0.55 * gas));
     // à l'arrêt ou au pas, la fumée ne part pas : elle reste à 4 m de la caméra, alors des bouffées plus petites, plus claires, moins nombreuses
-    const lent = 1 - clamp(av / 12, 0, 1), plafond = av < 6 ? 24 : 58, vite = clamp(av / 30, 0, 1);
+    const lent = 1 - clamp(av / 12, 0, 1), plafond = av < 6 ? 30 : 70, vite = clamp(av / 30, 0, 1);
     if (p.passage !== this.passageEch) { if (this.passageEch !== undefined && gas > 0.4) this.boufEch = 0.16; this.passageEch = p.passage; }
     if (this.boufEch > 0) { this.boufEch -= dt; debit += 22; }
     const claque = false;      // (le claquement est la pétarade, déclenchée avec son bruit par audio.js : voir petarade())
     this.gasEch = gas;
+    this.tMoteur = (this.tMoteur || 0) + dt;
+    // ÉCHAPPEMENT fumée noire : un vieux V8 riche crache noir quand on écrase l'accélérateur, d'autant plus bas dans les tours ; un nuage
+    // au démarrage arrêté (pied au plancher d'un coup), une bouffée à chaque passage de rapport, un peu plus moteur froid
+    if (gas > 0.7 && (this.gasNoir || 0) < 0.35 && av < 6) this.tNoir = 0.8;
+    this.gasNoir = gas;
+    if (this.tNoir > 0) this.tNoir -= dt;
+    const froid0 = clamp(1 - this.tMoteur / 60, 0, 1);
+    const noir = clamp(gas * (0.55 + 0.45 * (1 - kRpm)) * 0.8 + (gas > 0.5 && av < 12 ? 0.3 : 0) + (this.boufEch > 0 ? 0.6 : 0) + (this.tNoir > 0 ? 0.9 : 0) + froid0 * gas * 0.2, 0, 0.94);
+    this.noirEch = noir;
+    debit += noir * 9;
     this.eEch = (this.eEch || 0) + dt * debit;
     if (this.eEch < 1 && !claque) return;
     // la voiture telle que la conduite la place (en croisière, le module de crash ne la suit pas) : position, cap, vitesse, hauteur du sol
@@ -1388,26 +1413,44 @@ export class Crash {
     const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), lz = -2.40, hy = (w.casse ? w.casse.y : -1e9) + 0.27;
     const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
     this.gNow = this.gAt(p.s, p.d);
-    const pot = (lx) => {      // une sortie d'échappement (repère de la voiture → monde) et la vitesse du jet, vers l'arrière
-      const a = this.toWorld(p.s + cy * lz - sy * lx, p.d + sy * lz + cy * lx, this._b);
+    const pot = (lx) => {      // une sortie d'échappement, exactement au bout du tuyau dessiné, et la vitesse du jet, vers l'arrière
+      const t = this.tuyau(lx, this._tu || (this._tu = {}));
       // la fumée garde une bonne part de la vitesse de la voiture : elle reste un moment derrière le pare-chocs, là où la caméra la voit
-      const j = this.velWorld(a.th, -cy * 1.4, -sy * 1.4, this._v);
-      return { x: a.x, y: Math.max(this.gNow + 0.27, hy), z: a.z, vx: vcx * 0.8 + j.vx, vz: vcz * 0.8 + j.vz };
+      return { x: t.x, y: Math.max(this.gNow + 0.06, t.y), z: t.z, vx: vcx * 0.8 + t.jx * 1.4, vz: vcz * 0.8 + t.jz * 1.4 };
     };
     const sorties = [pot(-0.50), pot(0.50)];
     const depart = gas > 0.5 && av < 12 ? 1 : 0, k = 0.3 + 0.7 * gas;
+    // ÉCHAPPEMENT moteur froid : la première minute, une vapeur blanche plus épaisse (la condensation), qui s'éclaircit en chauffant
+    const froid = clamp(1 - (this.tMoteur || 0) / 60, 0, 1);
     while (this.eEch >= 1) {
       this.eEch -= 1;
       const u = this.eEch / debit;      // l'âge exact de cette paire : elle est née quand le compteur a passé l'entier
       if (this.nSmoke >= plafond - 1) { this.eEch = 0; break; }      // une cinquantaine de bouffées au plus : la fumée des pneus garde sa place
       // les deux sorties à la fois ; chaque paire est placée là où elle serait si elle était née à son instant exact, en arrière sur le chemin
       // de la voiture : le filet ne fait pas de paquets, même à grande vitesse. Petites et légères une à une, elles s'additionnent.
-      for (const e of sorties) {
-        const g = 0.60 + this.fr() * 0.14 - depart * 0.12;
+      const noir = this.noirEch;
+      for (let si = 0; si < 2; si++) {
+        const e = sorties[si], cote = si ? 1 : -1;
+        // une part des bouffées est de la suie : sorte 4, dense et à bord net comme la fumée noire (sh_fx.js), mais qui file et monte
+        // doucement comme l'échappement (elle ne monte pas en colonne comme celle d'un incendie)
+        if (this.fr() < noir * 0.7) {
+          const gn = 0.085 + this.fr() * 0.05;      // (charbon : plus noir, elle disparaît sur l asphalte à l ombre de la voiture)
+          // elle s'écarte vers son côté (les deux sorties font deux panaches qui encadrent la voiture) et monte
+          // (elle garde presque la vitesse de la voiture : le nuage reste un moment derrière le pare-chocs, là où la caméra le voit)
+          const lat = cote * (0.3 + this.fr() * 0.5), lx = lat * Math.cos(a0.th + p.yaw), lz = -lat * Math.sin(a0.th + p.yaw);
+          const kv = 0.92 + 0.05 * vite, sx = vcx * kv + (e.vx - vcx * 0.8) * 0.4, sz = vcz * kv + (e.vz - vcz * 0.8) * 0.4;      // (plus vite, elle colle plus : sinon elle file sous la caméra)
+          const j = this.fum(4, 1, e.x + (sx - vcx) * u, e.y + (this.fr() - 0.5) * 0.02, e.z + (sz - vcz) * u,
+            sx + lx + (this.fr() - 0.5) * 0.5, 1.1 + this.fr() * 0.6 + gas * 0.3, sz + lz + (this.fr() - 0.5) * 0.5,
+            (2.0 + this.fr() * 1.2) * (1 - 0.65 * clamp(av / 14, 0, 1)), 0.16 + this.fr() * 0.07 + depart * 0.06, gn, gn * 0.96, gn * 0.92,
+            (0.7 + 0.25 * this.fr()) * (0.6 + 0.4 * noir), 0.55 + this.fr() * 0.35 + depart * 0.25);      // (elle gonfle de 0,5 à 0,9 m par seconde)
+          if (j >= 0) this.P.ech[j] = 1;
+          continue;
+        }
+        const g = (0.60 + this.fr() * 0.14 - depart * 0.12 + froid * 0.24) * (1 - 0.45 * noir);      // le reste : gris, plus sombre sous la charge
         const i = this.fum(0, 0, e.x + (e.vx - vcx) * u, e.y + (this.fr() - 0.5) * 0.02, e.z + (e.vz - vcz) * u,
-          e.vx + (this.fr() - 0.5) * 1.5, 0.25 + this.fr() * 0.55 + gas * 0.3, e.vz + (this.fr() - 0.5) * 1.5,
-          (0.7 + this.fr() * 0.6 + gas * 0.5) * (1 - 0.35 * vite), 0.06 + this.fr() * 0.04 + depart * 0.04, g * 0.95, g, g * 1.07,
-          (0.12 + 0.21 * k * (0.6 + 0.4 * kRpm) + depart * 0.10) * (0.6 + 0.6 * this.fr()) * (1 - 0.35 * lent), (0.75 + 0.9 * gas + depart * 0.3 + this.fr() * 0.5) * (1 - 0.5 * lent));
+          e.vx + (this.fr() - 0.5) * 1.5, 0.25 + this.fr() * 0.55 + gas * 0.3 + froid * 0.15, e.vz + (this.fr() - 0.5) * 1.5,
+          (0.7 + this.fr() * 0.6 + gas * 0.5) * (1 - 0.35 * vite) * (1 + 0.4 * froid) * (1 + 0.5 * noir), (0.06 + this.fr() * 0.04 + depart * 0.04) * (1 + 0.45 * froid) * (1 + 0.4 * noir), g * 0.95, g * 0.97, g,
+          Math.min(0.95, (0.12 + 0.21 * k * (0.6 + 0.4 * kRpm) + depart * 0.10) * (0.6 + 0.6 * this.fr()) * (1 - 0.35 * lent) * (1 + 0.8 * froid) * (1 - 0.6 * noir)), (0.75 + 0.9 * gas + depart * 0.3 + this.fr() * 0.5) * (1 - 0.5 * lent) * (1 + 0.3 * froid) * (1 - 0.45 * noir));      // (quand la suie domine, le voile gris s'efface : sinon il l'éclaire)
         if (i >= 0) this.P.ech[i] = 1;
       }
     }
@@ -1421,24 +1464,37 @@ export class Crash {
   }
   // Pétarade : le son vient d'audio.js (lever de pied haut dans les tours, montée de rapport à fond) ; ici ce qu'on voit. Par chaque sortie, un
   // jet de flamme orange et bleu qui part vers l'arrière, une bouffée noire qui rougeoie, deux étincelles. k : 0,7 petite, 1 franche.
-  petarade(k = 1) {
+  petarade(k = 1, suite = true) {
     const w = this.world, p = w.p;
     if (this.playerDyn || this.fadePhase || !Number.isFinite(p.s)) return;
-    const cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), lz = -2.40, hy = (w.casse ? w.casse.y : -1e9) + 0.27;
-    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
+    const a0 = this.toWorld(p.s, p.d, this._b), cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
     this.gNow = this.gAt(p.s, p.d);
     for (const lx of [-0.50, 0.50]) {
-      const a = this.toWorld(p.s + cy * lz - sy * lx, p.d + sy * lz + cy * lx, this._b), j = this.velWorld(a.th, -cy, -sy, this._jet || (this._jet = {}));
-      const x = a.x, y = Math.max(this.gNow + 0.27, hy), z = a.z, jx = j.vx, jz = j.vz;
+      // au bout exact du tuyau dessiné (la caisse peut être assise, penchée, en l'air) ; la flamme part dans l'axe du tuyau
+      const t = this.tuyau(lx, this._tp || (this._tp = {})), x = t.x, y = Math.max(this.gNow + 0.06, t.y), z = t.z, jx = t.jx, jy = t.jy, jz = t.jz;
+      // un dard : deux ou trois langues, la plus longue au centre, qui tremblent un peu de côté
       for (let q = 0; q < 3; q++) {
         if (this.nFl >= FLAMMES_MAX) break;
-        const L = (0.30 + this.fr() * 0.35) * k, wd = (0.06 + this.fr() * 0.04) * (0.7 + 0.3 * k);
-        this.fx(4, 0, x, y - 0.02, z, vcx, 0.05, vcz, 0.07 + this.fr() * 0.07, wd, jx * L, 0.04 + this.fr() * 0.05, jz * L, 1, 0, 0, 1, 0.95 + 0.35 * this.fr());
+        const L = (q === 0 ? 0.45 + this.fr() * 0.35 : 0.22 + this.fr() * 0.3) * k, wd = (q === 0 ? 0.075 : 0.05 + this.fr() * 0.03) * (0.7 + 0.3 * k);
+        const ex = (this.fr() - 0.5) * 0.10 * L, ez = (this.fr() - 0.5) * 0.10 * L;
+        this.fx(4, 0, x + jx * 0.02, y + jy * 0.02 - 0.015, z + jz * 0.02, vcx, 0.05, vcz, 0.06 + this.fr() * 0.07 + (q === 0 ? 0.04 : 0), wd, jx * L + ex, jy * L + 0.03 + this.fr() * 0.04, jz * L + ez, 1, 0, 0, 1, 1.0 + 0.4 * this.fr());
         this.nFl++;
       }
+      // le tuyau s'allume : une lueur orange sur le pare-chocs et la route, le temps d'un éclair
+      this.lueur(x + jx * 0.15, y, z + jz * 0.15, 1.1 + 0.6 * k, 1.6 * k, 0.55 * k, 0.12 * k, 0.16 + 0.08 * k);
+      // une bouffée de suie noire qui part avec le jet
       this.fum(3, 1, x + jx * 0.2, y, z + jz * 0.2, vcx * 0.85 + jx * 1.5, 0.4 + this.fr() * 0.3, vcz * 0.85 + jz * 1.5, 0.7 + this.fr() * 0.3, 0.08 * k + 0.03, 0.06, 0.055, 0.05, 0.6, 1.0, 1.3);
       for (let q = 0; q < 2; q++) this.etinc(x, y, z, vcx * 0.9 + jx * (3 + this.fr() * 3) + (this.fr() - 0.5), 0.6 + this.fr() * 1.2, vcz * 0.9 + jz * (3 + this.fr() * 3) + (this.fr() - 0.5), 1);
     }
+    // une grosse pétarade crépite ensuite : deux ou trois petites flammes, sur une demi-seconde
+    if (suite && k > 0.6) { this.crepite = 1 + Math.floor(this.fr() * 3); this.tCrepite = 0.07 + this.fr() * 0.12; }
+  }
+  crepiter(dt) {
+    if (!this.crepite) return;
+    this.tCrepite -= dt;
+    if (this.tCrepite > 0) return;
+    this.crepite--; this.tCrepite = 0.06 + this.fr() * 0.16;
+    this.petarade(0.3 + this.fr() * 0.3, false);
   }
   // <<< ÉCHAPPEMENT
   // >>> CONDUITE la voiture du joueur glisse (frein à main, dérapage) : les roues arrière laissent des traces noires et une fumée de gomme
@@ -1529,7 +1585,7 @@ export class Crash {
     D.col[i * 4] = r; D.col[i * 4 + 1] = g; D.col[i * 4 + 2] = b; D.col[i * 4 + 3] = mat;
     D.life[i] = life; D.rest[i] = 0; D.kind[i] = kind; D.idx[i] = 0; D.own[i] = 0; D.hero[i] = 0; D.tHit[i] = 0.25; D.g[i] = this.gAt(s, d);
     // >>> EFFETS
-    D.sub[i] = 0; D.feu[i] = 0; this._dp = i;
+    D.sub[i] = 0; D.feu[i] = 0; this._dp = i; D.gr[i] = 0.02 + Math.random() * 0.96; D.gc[i] = -1e9; D.calme[i] = 0;
     // <<< EFFETS
     D.ctr[i * 3] = D.ctr[i * 3 + 1] = D.ctr[i * 3 + 2] = 0;
     return i;
@@ -1596,7 +1652,7 @@ export class Crash {
         P.vx[i] = wX * hk + (P.vx[i] - wX * hk) * dr; P.vz[i] = wZ * hk + (P.vz[i] - wZ * hk) * dr;
         // (la fumée noire monte en colonne : vite près du feu, puis elle ralentit et s'étale en haut — elle ne se couche plus vers la caméra)
         const haut = P.y[i] - P.gy[i];
-        const up = (ty === 3 ? 1.0 + 1.6 * clamp(1 - haut / 9, 0, 1) : ty === 1 ? 1.0 : ty === 2 ? 0.15 : 0.55 * P.aux[i] / 2) + h * 2.6;
+        const up = (ty === 3 ? 1.0 + 1.6 * clamp(1 - haut / 9, 0, 1) : ty === 4 ? 1.0 * clamp(1 - haut / 4, 0.3, 1) : ty === 1 ? 1.0 : ty === 2 ? 0.15 : 0.55 * P.aux[i] / 2) + h * 2.6;      // (4 : suie d'échappement, elle monte doucement puis traîne)
         P.vy[i] += (up - P.vy[i]) * (1 - Math.exp(-dt * (h > 0.25 ? 2.4 : 1.2)));
         if (h > 0) { P.heat[i] = h * Math.exp(-dt / 0.46); P.size[i] += h * 1.5 * dt; }
         // <<< EFFETS
@@ -1656,7 +1712,7 @@ export class Crash {
           D.s[i] = D.s[j]; D.d[i] = D.d[j]; D.y[i] = D.y[j]; D.life[i] = D.life[j]; D.rest[i] = D.rest[j];
           D.kind[i] = D.kind[j]; D.idx[i] = D.idx[j]; D.own[i] = D.own[j]; D.hero[i] = D.hero[j]; D.tHit[i] = D.tHit[j]; D.g[i] = D.g[j];
           // >>> EFFETS
-          D.sub[i] = D.sub[j]; D.feu[i] = D.feu[j];
+          D.sub[i] = D.sub[j]; D.feu[i] = D.feu[j]; D.gr[i] = D.gr[j]; D.gc[i] = D.gc[j]; D.calme[i] = D.calme[j];
           // <<< EFFETS
           for (let k = 0; k < 3; k++) { D.v[i * 3 + k] = D.v[j * 3 + k]; D.w[i * 3 + k] = D.w[j * 3 + k]; D.h[i * 3 + k] = D.h[j * 3 + k]; D.ctr[i * 3 + k] = D.ctr[j * 3 + k]; }
           for (let k = 0; k < 4; k++) { D.q[i * 4 + k] = D.q[j * 4 + k]; D.col[i * 4 + k] = D.col[j * 4 + k]; }
@@ -1666,62 +1722,215 @@ export class Crash {
       // >>> EFFETS une pièce en flammes laisse un sillage de feu et de fumée, et brûle encore un moment là où elle retombe
       if (D.feu[i] > 0) this.pieceEnFeu(i, dt);
       // <<< EFFETS
-      if (D.rest[i]) continue;
-      // >>> EFFETS (un enjoliveur roule et se couche comme une roue)
-      const v = i * 3, q = i * 4, roue = D.kind[i] === 1 || D.sub[i] === 2;
-      // <<< EFFETS
-      D.v[v + 1] -= G * dt;
-      D.d[i] += D.v[v] * dt; D.y[i] += D.v[v + 1] * dt; D.s[i] += D.v[v + 2] * dt;
-      let qw = D.q[q], qx = D.q[q + 1], qy = D.q[q + 2], qz = D.q[q + 3];
-      const wx = D.w[v], wy = D.w[v + 1], wz = D.w[v + 2], hw = 0.5 * dt;
-      const nw = qw - hw * (wx * qx + wy * qy + wz * qz), nx = qx + hw * (wx * qw + wy * qz - wz * qy), ny = qy + hw * (wy * qw + wz * qx - wx * qz), nz = qz + hw * (wz * qw + wx * qy - wy * qx);
-      const nl = 1 / (Math.hypot(nw, nx, ny, nz) || 1);
-      qw = D.q[q] = nw * nl; qx = D.q[q + 1] = nx * nl; qy = D.q[q + 2] = ny * nl; qz = D.q[q + 3] = nz * nl;
-      // sol sous la pièce (terrain hors de la chaussée), murets et façades
-      const dd = D.d[i];
-      let g = 0;
-      if (dd > 7.45 || dd < -7.45) {
-        g = T.sol(D.s[i], dd);
-        if ((dd < -13.4 || dd > 18.9) && D.y[i] < g + T.mur(D.s[i], dd)) { D.d[i] -= D.v[v] * dt * 1.5; D.v[v] *= -0.35; D.v[v + 2] *= 0.7; }
+      if (D.rest[i]) {
+        // posée sur une voiture qui est repartie, ou sur un sol qui s'est dérobé : elle retombe
+        if (D.y[i] - this.appui(i) > Math.max(D.g[i], D.gc[i]) + 0.06) D.rest[i] = 0; else continue;
       }
-      D.g[i] = g;
-      // hauteur d'appui dans cette orientation : boîte, ou cylindre d'axe x
-      const r0 = 2 * (qx * qy + qw * qz), r1 = 1 - 2 * (qx * qx + qz * qz), r2 = 2 * (qy * qz - qw * qx);
-      const hx = D.h[v], hy = D.h[v + 1], hz = D.h[v + 2];
-      const sup = roue ? Math.abs(r0) * hx + Math.sqrt(Math.max(0, 1 - r0 * r0)) * hy : Math.abs(r0) * hx + Math.abs(r1) * hy + Math.abs(r2) * hz;
-      if (D.y[i] < g + sup) {
-        D.y[i] = g + sup;
-        const vin = -D.v[v + 1], sable = g < -0.15;
-        if (vin > 0) {
-          const e = roue ? 0.52 : 0.30;
-          D.v[v + 1] = vin > 0.9 ? vin * (sable ? 0.15 : e) : 0;
-          const f = sable ? 0.5 : roue ? 0.93 : 0.74;
-          D.v[v] *= f; D.v[v + 2] *= f;
-          if (vin > 0.9 && !roue) { D.w[v] = D.w[v] * 0.6 + (this.rnd() - 0.5) * vin * 2; D.w[v + 2] = D.w[v + 2] * 0.6 + (this.rnd() - 0.5) * vin * 2; D.w[v + 1] *= 0.8; }
-          if (vin > 2.2 && D.kind[i] > 0 && Math.abs(D.s[i] - T.p.s) < 45) this.noise(roue ? 'roue' : 'piece', clamp(vin / 14, 0.12, 0.4));
-        }
-        const sp = Math.hypot(D.v[v], D.v[v + 2]);
-        // l'axe x de la pièce dans le repère de la route
-        const ax = 1 - 2 * (qy * qy + qz * qz), ay = r0, az = 2 * (qx * qz - qw * qy);
-        if (roue && sp > 1.3 && !sable) {
-          // la roue roule : son essieu se remet à l'horizontale, en travers de sa course, et elle tourne à la vitesse du sol
-          let tx = D.v[v + 2] / sp, tz = -D.v[v] / sp;
-          if (tx * ax + tz * az < 0) { tx = -tx; tz = -tz; }
-          const cxx = ay * tz, cyy = az * tx - ax * tz, czz = -ay * tx;           // essieu × cible
-          D.w[v] = D.v[v + 2] / hy + cxx * 9; D.w[v + 1] = cyy * 9; D.w[v + 2] = -D.v[v] / hy + czz * 9;
-          const fr = Math.max(0, 1 - 0.55 * dt / sp * (1 + 2.5 * Math.abs(ay))); D.v[v] *= fr; D.v[v + 2] *= fr;
-        } else if (Math.abs(D.v[v + 1]) < 0.4) {
-          // elle se couche : l'axe le plus fin finit vertical
-          const f = Math.exp(-dt * (sable ? 9 : 5)); D.v[v] *= f; D.v[v + 2] *= f;
-          const k = hx <= hy && hx <= hz ? 0 : hy <= hz ? 1 : 2;
-          const kx = k === 0 ? ax : k === 1 ? 2 * (qx * qy - qw * qz) : 2 * (qx * qz + qw * qy);
-          const ky = k === 0 ? r0 : k === 1 ? r1 : r2;
-          const kz = k === 0 ? az : k === 1 ? 2 * (qy * qz + qw * qx) : 1 - 2 * (qx * qx + qy * qy);
-          const sg = ky >= 0 ? 1 : -1;
-          D.w[v] = -kz * sg * 9; D.w[v + 1] *= 0.9; D.w[v + 2] = kx * sg * 9;
-          if (Math.abs(ky) > 0.996 && Math.hypot(D.v[v], D.v[v + 2]) < 0.2) { D.rest[i] = 1; D.y[i] = g + Math.min(hx, hy, hz); D.v[v] = D.v[v + 1] = D.v[v + 2] = 0; }
-        }
+      // PIÈCES : pas fins (un capot qui tombe sur un coin doit basculer, pas traverser le sol)
+      const nSub = Math.min(6, Math.ceil(dt / (1 / 120)));
+      for (let k = 0; k < nSub && !D.rest[i]; k++) this.bougePiece(i, dt / nSub);
+    }
+    this.chocsPieces();
+  }
+  // Hauteur, sous son centre, du point le plus bas de la pièce i dans sa pose actuelle (boîte, ou cylindre d'axe x pour une roue).
+  appui(i) {
+    const D = this.D, q = i * 4, v = i * 3, qw = D.q[q], qx = D.q[q + 1], qy = D.q[q + 2], qz = D.q[q + 3];
+    const r0 = 2 * (qx * qy + qw * qz), r1 = 1 - 2 * (qx * qx + qz * qz), r2 = 2 * (qy * qz - qw * qx);
+    const roue = D.kind[i] === 1 || D.sub[i] === 2;
+    return roue ? Math.abs(r0) * D.h[v] + Math.sqrt(Math.max(0, 1 - r0 * r0)) * D.h[v + 1] : Math.abs(r0) * D.h[v] + Math.abs(r1) * D.h[v + 1] + Math.abs(r2) * D.h[v + 2];
+  }
+  // Masse d'une pièce (kg) : elle compte quand deux pièces se cognent.
+  massePiece(i) { const k = this.D.kind[i]; return k === 1 ? 18 : k === 2 ? 14 : k === 3 ? 10 : k === 4 ? 22 : k === 5 ? 9 : k === 6 ? 1 : 0.25; }
+  // Un pas de la pièce i : pesanteur, air, rotation, puis le sol (ou le toit d'une voiture) par ses coins.
+  bougePiece(i, dt) {
+    const D = this.D, T = this.world, v = i * 3, q = i * 4, kind = D.kind[i], roue = kind === 1 || D.sub[i] === 2;
+    D.v[v + 1] -= G * dt;
+    // l'air : une tôle plate plane quand elle tombe à plat (capot, coffre, portière, éclat de peinture), elle file quand elle tombe sur la tranche
+    if (!roue) {
+      const hx = D.h[v], hy = D.h[v + 1], hz = D.h[v + 2], qw = D.q[q], qx = D.q[q + 1], qy = D.q[q + 2], qz = D.q[q + 3];
+      const ax = hx <= hy && hx <= hz ? 0 : hy <= hz ? 1 : 2;      // l'axe le plus fin : la normale de la tôle
+      const nx = ax === 0 ? 1 - 2 * (qy * qy + qz * qz) : ax === 1 ? 2 * (qx * qy - qw * qz) : 2 * (qx * qz + qw * qy);
+      const ny = ax === 0 ? 2 * (qx * qy + qw * qz) : ax === 1 ? 1 - 2 * (qx * qx + qz * qz) : 2 * (qy * qz - qw * qx);
+      const nz = ax === 0 ? 2 * (qx * qz - qw * qy) : ax === 1 ? 2 * (qy * qz + qw * qx) : 1 - 2 * (qx * qx + qy * qy);
+      const fin = Math.min(hx, hy, hz), plat = fin < 0.25 * Math.max(hx, hy, hz);
+      if (plat) {
+        const c = kind >= 2 && kind <= 4 ? 0.22 : D.col[i * 4 + 3] > 0.25 && D.col[i * 4 + 3] < 0.75 ? 0.9 : 0.05;
+        const vn = D.v[v] * nx + D.v[v + 1] * ny + D.v[v + 2] * nz, f = Math.min(1, c * Math.abs(vn) * dt);
+        D.v[v] -= nx * vn * f; D.v[v + 1] -= ny * vn * f; D.v[v + 2] -= nz * vn * f;
+        // et elle se met à battre : un couple qui la fait osciller autour de sa position de vol à plat
+        if (Math.abs(vn) > 1.2) { const fl = Math.min(3, Math.abs(vn)) * c * dt * 6; D.w[v] += (this.rnd() - 0.5) * fl; D.w[v + 2] += (this.rnd() - 0.5) * fl; }      // (en vol seulement)
       }
+    }
+    D.d[i] += D.v[v] * dt; D.y[i] += D.v[v + 1] * dt; D.s[i] += D.v[v + 2] * dt;
+    let qw = D.q[q], qx = D.q[q + 1], qy = D.q[q + 2], qz = D.q[q + 3];
+    const wx = D.w[v], wy = D.w[v + 1], wz = D.w[v + 2], hw = 0.5 * dt;
+    const nw = qw - hw * (wx * qx + wy * qy + wz * qz), nx = qx + hw * (wx * qw + wy * qz - wz * qy), ny = qy + hw * (wy * qw + wz * qx - wx * qz), nz = qz + hw * (wz * qw + wx * qy - wy * qx);
+    const nl = 1 / (Math.hypot(nw, nx, ny, nz) || 1);
+    qw = D.q[q] = nw * nl; qx = D.q[q + 1] = nx * nl; qy = D.q[q + 2] = ny * nl; qz = D.q[q + 3] = nz * nl;
+    // sol sous la pièce (terrain hors de la chaussée), murets et façades ; le toit ou le capot d'une voiture arrêtée
+    const dd = D.d[i];
+    let g = 0;
+    if (dd > 7.45 || dd < -7.45) {
+      g = T.sol(D.s[i], dd);
+      if ((dd < -13.4 || dd > 18.9) && D.y[i] < g + T.mur(D.s[i], dd)) { D.d[i] -= D.v[v] * dt * 1.5; D.v[v] *= -0.35; D.v[v + 2] *= 0.7; }
+    }
+    D.g[i] = g;
+    const sol = Math.max(g, D.gc[i]), sable = g < -0.15 && D.gc[i] < g;
+    if (roue) { this.solRoue(i, sol, sable, dt); return; }
+    this.solPiece(i, sol, sable, dt);
+  }
+  // PIÈCES : le sol touché par les coins de la boîte. Chaque coin enfoncé reçoit une poussée (rebond, frottement) en son point : la pièce
+  // bascule, roule sur une arête, se couche sur sa plus grande face d'elle-même, sans qu'on la remette à plat.
+  solPiece(i, sol, sable, dt) {
+    const D = this.D, v = i * 3, q = i * 4;
+    const hx = D.h[v], hy = D.h[v + 1], hz = D.h[v + 2], qw = D.q[q], qx = D.q[q + 1], qy = D.q[q + 2], qz = D.q[q + 3];
+    const R00 = 1 - 2 * (qy * qy + qz * qz), R01 = 2 * (qx * qy - qw * qz), R02 = 2 * (qx * qz + qw * qy);
+    const R10 = 2 * (qx * qy + qw * qz), R11 = 1 - 2 * (qx * qx + qz * qz), R12 = 2 * (qy * qz - qw * qx);
+    const R20 = 2 * (qx * qz - qw * qy), R21 = 2 * (qy * qz + qw * qx), R22 = 1 - 2 * (qx * qx + qy * qy);
+    const sup = Math.abs(R10) * hx + Math.abs(R11) * hy + Math.abs(R12) * hz;
+    if (D.y[i] - sup >= sol) { if (D.y[i] - sup > sol + 0.03) D.calme[i] = 0; return; }      // (à un cheveu du sol : elle compte encore comme posée)
+    const vin0 = -D.v[v + 1];
+    D.y[i] = sol + sup - 0.002;      // le coin le plus bas juste sur le sol
+    // inertie d'une boîte pleine (masse 1) : inverse, dans le repère de la pièce
+    const iA = 3 / (hy * hy + hz * hz + 1e-5), iB = 3 / (hx * hx + hz * hz + 1e-5), iC = 3 / (hx * hx + hy * hy + 1e-5);
+    const invI = (ax, ay, az, o) => {      // monde → pièce → I⁻¹ → monde
+      const lx = R00 * ax + R10 * ay + R20 * az, ly = R01 * ax + R11 * ay + R21 * az, lz = R02 * ax + R12 * ay + R22 * az;
+      const bx = lx * iA, by = ly * iB, bz = lz * iC;
+      o[0] = R00 * bx + R01 * by + R02 * bz; o[1] = R10 * bx + R11 * by + R12 * bz; o[2] = R20 * bx + R21 * by + R22 * bz; return o;
+    };
+    const t3 = this._t3 || (this._t3 = [0, 0, 0]), c = this._cc || (this._cc = []);
+    c.length = 0;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      const rx = R00 * sx * hx + R01 * sy * hy + R02 * sz * hz, ry = R10 * sx * hx + R11 * sy * hy + R12 * sz * hz, rz = R20 * sx * hx + R21 * sy * hy + R22 * sz * hz;
+      if (D.y[i] + ry < sol + 0.012) c.push(rx, ry, rz);
+    }
+    const e = sable ? 0.05 : 0.28, mu = sable ? 0.9 : 0.55;
+    for (let it = 0; it < 3; it++) {
+      for (let k = 0; k < c.length; k += 3) {
+        const rx = c[k], ry = c[k + 1], rz = c[k + 2];
+        const w0 = D.w[v], w1 = D.w[v + 1], w2 = D.w[v + 2];
+        const vpx = D.v[v] + w1 * rz - w2 * ry, vpy = D.v[v + 1] + w2 * rx - w0 * rz, vpz = D.v[v + 2] + w0 * ry - w1 * rx;
+        if (vpy >= 0) continue;
+        // r × n, n = (0, 1, 0) : (-rz, 0, rx)
+        invI(-rz, 0, rx, t3);
+        const kn = 1 + (t3[2] * rx - t3[0] * rz);      // n · ((I⁻¹ (r × n)) × r)
+        const jn = -(1 + (it === 0 && vpy < -0.8 ? e : 0)) * vpy / kn;
+        // frottement, borné par le cône de Coulomb
+        const vt = Math.hypot(vpx, vpz);
+        let jx = 0, jz = 0;
+        if (vt > 1e-5) {
+          const tx = -vpx / vt, tz = -vpz / vt;
+          const cx = ry * tz, cy = rz * tx - rx * tz, cz = -ry * tx;      // r × t
+          invI(cx, cy, cz, t3);
+          const kt = 1 + tx * (t3[1] * rz - t3[2] * ry) + tz * (t3[0] * ry - t3[1] * rx);
+          const jt = Math.min(vt / Math.max(kt, 1e-4), mu * jn);
+          jx = tx * jt; jz = tz * jt;
+        }
+        D.v[v] += jx; D.v[v + 1] += jn; D.v[v + 2] += jz;
+        invI(ry * jz - rz * jn, rz * jx - rx * jz, rx * jn - ry * jx, t3);      // r × J
+        D.w[v] += t3[0]; D.w[v + 1] += t3[1]; D.w[v + 2] += t3[2];
+      }
+    }
+    // au sol, l'élan tournant s'use (frottements, déformation de la tôle) ; un bruit de tôle quand elle tape fort
+    const amort = Math.exp(-dt * (sable ? 6 : 1.6));
+    D.w[v] *= amort; D.w[v + 1] *= amort; D.w[v + 2] *= amort;
+    if (vin0 > 2.2 && D.kind[i] > 0 && Math.abs(D.s[i] - this.world.p.s) < 45) this.noise('piece', clamp(vin0 / 14, 0.12, 0.4));
+    // posée : presque plus de vitesse ni de rotation pendant un moment
+    const sp = Math.hypot(D.v[v], D.v[v + 1], D.v[v + 2]), wr = Math.hypot(D.w[v], D.w[v + 1], D.w[v + 2]);
+    if (sp < 0.3 && wr < 0.8 && c.length >= 9) { D.calme[i] += dt; if (D.calme[i] > 0.3) { D.rest[i] = 1; D.v[v] = D.v[v + 1] = D.v[v + 2] = 0; D.w[v] = D.w[v + 1] = D.w[v + 2] = 0; } }
+    else D.calme[i] = 0;
+  }
+  // Une roue (ou un enjoliveur) au sol : elle roule debout tant qu'elle va vite, puis se couche (comme avant).
+  solRoue(i, g, sable, dt) {
+    const D = this.D, v = i * 3, q = i * 4;
+    const qw = D.q[q], qx = D.q[q + 1], qy = D.q[q + 2], qz = D.q[q + 3];
+    const r0 = 2 * (qx * qy + qw * qz), r1 = 1 - 2 * (qx * qx + qz * qz), r2 = 2 * (qy * qz - qw * qx);
+    const hx = D.h[v], hy = D.h[v + 1], hz = D.h[v + 2];
+    const sup = Math.abs(r0) * hx + Math.sqrt(Math.max(0, 1 - r0 * r0)) * hy;
+    if (D.y[i] >= g + sup) return;
+    D.y[i] = g + sup;
+    const vin = -D.v[v + 1];
+    if (vin > 0) {
+      D.v[v + 1] = vin > 0.9 ? vin * (sable ? 0.15 : 0.52) : 0;
+      const f = sable ? 0.5 : 0.93;
+      D.v[v] *= f; D.v[v + 2] *= f;
+      if (vin > 2.2 && Math.abs(D.s[i] - this.world.p.s) < 45) this.noise('roue', clamp(vin / 14, 0.12, 0.4));
+    }
+    const sp = Math.hypot(D.v[v], D.v[v + 2]);
+    const ax = 1 - 2 * (qy * qy + qz * qz), ay = r0, az = 2 * (qx * qz - qw * qy);
+    if (sp > 1.3 && !sable) {
+      let tx = D.v[v + 2] / sp, tz = -D.v[v] / sp;
+      if (tx * ax + tz * az < 0) { tx = -tx; tz = -tz; }
+      const cxx = ay * tz, cyy = az * tx - ax * tz, czz = -ay * tx;
+      D.w[v] = D.v[v + 2] / hy + cxx * 9; D.w[v + 1] = cyy * 9; D.w[v + 2] = -D.v[v] / hy + czz * 9;
+      const fr = Math.max(0, 1 - 0.55 * dt / sp * (1 + 2.5 * Math.abs(ay))); D.v[v] *= fr; D.v[v + 2] *= fr;
+    } else if (Math.abs(D.v[v + 1]) < 0.4) {
+      const f = Math.exp(-dt * (sable ? 9 : 5)); D.v[v] *= f; D.v[v + 2] *= f;
+      const sg = ay >= 0 ? 1 : -1;
+      D.w[v] = -az * sg * 9; D.w[v + 1] *= 0.9; D.w[v + 2] = ax * sg * 9;
+      if (Math.abs(ay) > 0.996 && Math.hypot(D.v[v], D.v[v + 2]) < 0.2) { D.rest[i] = 1; D.y[i] = g + hx; D.v[v] = D.v[v + 1] = D.v[v + 2] = 0; }
+    }
+  }
+  // PIÈCES entre elles : les grosses pièces (roues, capots, portières, pare-chocs…) se cognent et s'empilent. Les coins de l'une qui entrent
+  // dans la boîte de l'autre la repoussent par la face la plus proche, avec une poussée qui tient compte des masses et des bras de levier.
+  chocsPieces() {
+    const D = this.D, L = this._grosses || (this._grosses = []);
+    L.length = 0;
+    for (let i = 0; i < D.n; i++) if (D.kind[i] > 0) L.push(i);
+    if (L.length < 2) return;
+    const Rm = (i, o) => { const q = i * 4, qw = D.q[q], qx = D.q[q + 1], qy = D.q[q + 2], qz = D.q[q + 3];
+      o[0] = 1 - 2 * (qy * qy + qz * qz); o[1] = 2 * (qx * qy - qw * qz); o[2] = 2 * (qx * qz + qw * qy);
+      o[3] = 2 * (qx * qy + qw * qz); o[4] = 1 - 2 * (qx * qx + qz * qz); o[5] = 2 * (qy * qz - qw * qx);
+      o[6] = 2 * (qx * qz - qw * qy); o[7] = 2 * (qy * qz + qw * qx); o[8] = 1 - 2 * (qx * qx + qy * qy); return o; };
+    const RA = this._ra || (this._ra = new Float64Array(9)), RB = this._rb || (this._rb = new Float64Array(9));
+    for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) {
+      const i = L[a], j = L[b];
+      if (D.rest[i] && D.rest[j]) continue;
+      const dx = D.d[i] - D.d[j], dy = D.y[i] - D.y[j], dz = D.s[i] - D.s[j];
+      const ri = Math.hypot(D.h[i * 3], D.h[i * 3 + 1], D.h[i * 3 + 2]), rj = Math.hypot(D.h[j * 3], D.h[j * 3 + 1], D.h[j * 3 + 2]);
+      if (dx * dx + dy * dy + dz * dz > (ri + rj) * (ri + rj)) continue;
+      Rm(i, RA); Rm(j, RB);
+      this.coinsDans(i, RA, j, RB); this.coinsDans(j, RB, i, RA);
+    }
+  }
+  // Les coins de la pièce i qui sont dans la boîte de la pièce j : on les sépare.
+  coinsDans(i, RA, j, RB) {
+    const D = this.D, hx = D.h[i * 3], hy = D.h[i * 3 + 1], hz = D.h[i * 3 + 2], bx = D.h[j * 3], by = D.h[j * 3 + 1], bz = D.h[j * 3 + 2];
+    const mi = this.massePiece(i), mj = this.massePiece(j);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      // coin de i dans le monde (repère de la route : d, y, s)
+      const cx = D.d[i] + RA[0] * sx * hx + RA[1] * sy * hy + RA[2] * sz * hz, cy = D.y[i] + RA[3] * sx * hx + RA[4] * sy * hy + RA[5] * sz * hz, cz = D.s[i] + RA[6] * sx * hx + RA[7] * sy * hy + RA[8] * sz * hz;
+      const ex = cx - D.d[j], ey = cy - D.y[j], ez = cz - D.s[j];
+      const lx = RB[0] * ex + RB[3] * ey + RB[6] * ez, ly = RB[1] * ex + RB[4] * ey + RB[7] * ez, lz = RB[2] * ex + RB[5] * ey + RB[8] * ez;
+      const px = bx - Math.abs(lx), py = by - Math.abs(ly), pz = bz - Math.abs(lz);
+      if (px <= 0.004 || py <= 0.004 || pz <= 0.004) continue;      // (un frôlement : rien, sinon deux pièces couchées l'une contre l'autre tremblent sans fin)
+      // la face de j la plus proche : sa normale (monde) et l'enfoncement
+      let nx, ny, nz, pen;
+      if (px <= py && px <= pz) { const s = lx >= 0 ? 1 : -1; nx = RB[0] * s; ny = RB[3] * s; nz = RB[6] * s; pen = px; }
+      else if (py <= pz) { const s = ly >= 0 ? 1 : -1; nx = RB[1] * s; ny = RB[4] * s; nz = RB[7] * s; pen = py; }
+      else { const s = lz >= 0 ? 1 : -1; nx = RB[2] * s; ny = RB[5] * s; nz = RB[8] * s; pen = pz; }
+      // on les écarte, la plus légère bouge le plus ; une pièce posée ne bouge pas pour un simple contact
+      let ki = mj / (mi + mj), kj = mi / (mi + mj);
+      if (D.rest[j] && !D.rest[i]) { ki = 1; kj = 0; } else if (D.rest[i] && !D.rest[j]) { ki = 0; kj = 1; }
+      pen = Math.min(pen, 0.05) * 0.6;
+      D.d[i] += nx * pen * ki; D.y[i] += ny * pen * ki; D.s[i] += nz * pen * ki;
+      D.d[j] -= nx * pen * kj; D.y[j] -= ny * pen * kj; D.s[j] -= nz * pen * kj;
+      // vitesse relative au point de contact, le long de la normale
+      const vi = i * 3, vj = j * 3;
+      const ri = [cx - D.d[i], cy - D.y[i], cz - D.s[i]], rj = [cx - D.d[j], cy - D.y[j], cz - D.s[j]];
+      const vix = D.v[vi] + D.w[vi + 1] * ri[2] - D.w[vi + 2] * ri[1], viy = D.v[vi + 1] + D.w[vi + 2] * ri[0] - D.w[vi] * ri[2], viz = D.v[vi + 2] + D.w[vi] * ri[1] - D.w[vi + 1] * ri[0];
+      const vjx = D.v[vj] + D.w[vj + 1] * rj[2] - D.w[vj + 2] * rj[1], vjy = D.v[vj + 1] + D.w[vj + 2] * rj[0] - D.w[vj] * rj[2], vjz = D.v[vj + 2] + D.w[vj] * rj[1] - D.w[vj + 1] * rj[0];
+      const vn = (vix - vjx) * nx + (viy - vjy) * ny + (viz - vjz) * nz;
+      if (vn >= -0.25) continue;      // (au contact lent, l'écartement suffit)
+      const J = -1.3 * vn / (1 / mi + 1 / mj + 0.8 / mi + 0.8 / mj);      // (bras de levier : un terme moyen, à la place des inerties exactes)
+      const Ji = J / mi, Jj = J / mj;
+      D.v[vi] += nx * Ji; D.v[vi + 1] += ny * Ji; D.v[vi + 2] += nz * Ji;
+      D.v[vj] -= nx * Jj; D.v[vj + 1] -= ny * Jj; D.v[vj + 2] -= nz * Jj;
+      // et elles se mettent à tourner autour du point touché
+      const tq = (r, s, m, o) => { D.w[o] += (r[1] * nz - r[2] * ny) * s * 2.5 / m; D.w[o + 1] += (r[2] * nx - r[0] * nz) * s * 2.5 / m; D.w[o + 2] += (r[0] * ny - r[1] * nx) * s * 2.5 / m; };
+      tq(ri, J, mi * Math.max(0.05, hx * hx + hy * hy + hz * hz), vi); tq(rj, -J, mj * Math.max(0.05, bx * bx + by * by + bz * bz), vj);
+      if (-vn > 1) { if (D.rest[i]) { D.rest[i] = 0; D.calme[i] = 0; } if (D.rest[j]) { D.rest[j] = 0; D.calme[j] = 0; } }      // un vrai coup réveille
+      if (-vn > 2.5 && Math.abs(D.s[i] - this.world.p.s) < 45) this.noise('piece', clamp(-vn / 16, 0.1, 0.35));
     }
   }
   // Une voiture qui roule sur une pièce posée ou qui la croise en vol l'envoie valser.
@@ -1733,6 +1942,24 @@ export class Crash {
     for (const b of this.bodies) if (!b.sleep && Math.abs(b.s - pb.s) < 120) M.push(b);
     for (const t of w.traffic) if (!t.body && t.cur > 1.5 && Math.abs(t.s - pb.s) < 110) M.push(this.kinOf(t));
     for (const t of w.cross) if (!t.body && t.cur > 1.5 && Math.abs(t.s - pb.s) < 110) { const K = this.kin(this.kinN++); K.cs = K.s = t.s; K.cd = K.d = t.d; K.yaw = t.yaw; K.vs = 0; K.vd = t.cur * t.dir; M.push(K); }
+    // PIÈCES : les voitures arrêtées (garées, à l'arrêt dans la file, épaves) portent ce qui leur tombe dessus, sur le toit ou le capot
+    const A = this._appuis || (this._appuis = []);
+    A.length = 0;
+    for (const b of M) if (Math.hypot(b.vs || 0, b.vd || 0) < 1.5 && (!b.R || b.R[4] > 0.8)) A.push(b);
+    for (const t of w.traffic) if (!t.body && t.cur <= 1.5 && Math.abs(t.s - pb.s) < 110) A.push(this.kinOf(t));
+    for (const pk of this.parked()) if (!pk.body && Math.abs(pk.s - pb.s) < 110) A.push(this.kinOfParked(pk));
+    for (let i = 0; i < D.n; i++) {
+      D.gc[i] = -1e9;
+      const ps = D.s[i], pd = D.d[i];
+      for (const b of A) {
+        const ds = ps - b.cs, dd = pd - b.cd;
+        if (ds > 3 || ds < -3 || dd > 3 || dd < -3) continue;
+        const c = Math.cos(b.yaw), sn = Math.sin(b.yaw), lx = ds * c + dd * sn, ly = -ds * sn + dd * c;
+        if (Math.abs(lx) > b.eL || Math.abs(ly) > b.eW - 0.02) continue;
+        const top = (b.y || HC) - HC + (Math.abs(lx) < 0.95 ? 1.30 : 0.92);
+        if (D.y[i] - this.appui(i) > top - 0.35) D.gc[i] = Math.max(D.gc[i], top);
+      }
+    }
     for (let i = 0; i < D.n; i++) {
       if (D.kind[i] === 0 || D.tHit[i] > 0 || D.y[i] - D.g[i] > 1.3) continue;
       const ps = D.s[i], pd = D.d[i];
@@ -1744,6 +1971,7 @@ export class Crash {
         const c = Math.cos(b.yaw), sn = Math.sin(b.yaw), lx = ds * c + dd * sn, ly = -ds * sn + dd * c;
         if (Math.abs(lx) > b.eL + 0.25 || Math.abs(ly) > b.eW + 0.25) continue;
         if (sp < 1.5) {
+          if (D.gc[i] > -1e8) continue;      // PIÈCES : elle est posée dessus (toit, capot)
           // voiture à l'arrêt : la pièce glisse dehors par le côté le plus proche, elle ne reste pas plantée dans la tôle
           if (D.y[i] - D.g[i] < 1.5 && (b.id === undefined || b.id !== D.own[i] || D.life[i] < 39.4)) {
             const ex = b.eL + 0.3 - Math.abs(lx), ey = b.eW + 0.3 - Math.abs(ly), k = Math.min(1, dtReal * 6);
@@ -2251,7 +2479,7 @@ export class Crash {
         const dist = Math.hypot(dx, dy, dz), v = (dist - fum0) / (fum1 - fum0);
         if (v < 0.04) continue;
         const c = Math.min(1, 2.4 * r * r / (Math.max(dep, 0.5) * Math.max(dep, 0.5) * tanA));
-        if (P.typ[i] === 3) couvN += c; else couv += c;
+        if (P.typ[i] >= 3) couvN += c; else couv += c;      // (la suie de l'échappement passe avec la fumée noire)
         // ce qu'on garde en premier quand il y en a trop : la fumée du sujet du plan, puis les bouffées les plus nettes (loin de l'objectif),
         // puis au hasard de leur graine
         vis[i] = 0.25 * Math.min(1, v) + 0.40 * P.seed[i] + (suj ? 0.35 * clamp(1.5 - Math.hypot(P.x[i] - sx, P.y[i] - sy, P.z[i] - sz) / 6, 0, 1) : 0.2) + (P.heat[i] > 0.12 ? 0.6 : 0);
@@ -2268,7 +2496,9 @@ export class Crash {
       const k = P.kind[i], lf = P.life[i] / P.max[i];
       B[o] = P.x[i] - ox; B[o + 1] = P.y[i]; B[o + 2] = P.z[i] - oz; B[o + 3] = P.size[i];
       B[o + 4] = P.r[i]; B[o + 5] = P.g[i]; B[o + 6] = P.b[i];
-      B[o + 7] = k === 3 ? P.a[i] * Math.min(1, lf * 2.2) * (P.ech[i] ? 1 : Math.min(1, (1 - lf) * (P.typ[i] === 3 && P.heat[i] < 0.5 ? 4.5 : 9) + 0.15)) * kq : k === 0 ? Math.min(1, lf * 3) : k === 6 ? P.a[i] * lf : k === 7 ? P.a[i] * lf * lf * Math.min(1, (1 - lf) * 8) : P.a[i];
+      // (la suie de l'échappement s'efface plus tôt en approchant de l'objectif : un panache autour de la voiture, pas un voile sur l'image)
+      const kS = k === 3 && P.typ[i] === 4 && !this.cam.on ? clamp((Math.hypot(P.x[i] - cpx, P.y[i] - cpy, P.z[i] - cpz) - 1.3) / 1.7, 0, 1) : 1;
+      B[o + 7] = k === 3 ? P.a[i] * kS * Math.min(1, lf * 2.2) * (P.ech[i] ? 1 : Math.min(1, (1 - lf) * (P.typ[i] === 3 && P.heat[i] < 0.5 ? 4.5 : 9) + 0.15)) * kq : k === 0 ? Math.min(1, lf * 3) : k === 6 ? P.a[i] * lf : k === 7 ? P.a[i] * lf * lf * Math.min(1, (1 - lf) * 8) : P.a[i];
       if (k === 0 || k === 5) { const f = k === 0 ? (P.typ[i] === 3 ? 0.012 : stk) : 0.010; B[o + 8] = P.vx[i] * f; B[o + 9] = P.vy[i] * f; B[o + 10] = P.vz[i] * f; }
       else if (k === 4) { const h = 0.70 + 0.55 * (1 - lf); B[o + 8] = P.r[i] * h; B[o + 9] = P.g[i] * h; B[o + 10] = P.b[i] * h; }
       else { B[o + 8] = P.rot[i]; B[o + 9] = P.hits[i] > 200 ? Math.min(1, P.life[i]) : 1; B[o + 10] = 0; }
@@ -2330,7 +2560,7 @@ export class Crash {
     if (nS) {
       let n = 0;
       for (let q = 0; q < nS; q++) {
-        const i = idx[q], gq = P.typ[i] === 3 ? gardeN : garde, kq = P.kind[i] === 3 && gq < 1 ? clamp((gq - 1 + vis[i]) / 0.12 + 0.5, 0, 1) : 1;
+        const i = idx[q], gq = P.typ[i] >= 3 ? gardeN : garde, kq = P.kind[i] === 3 && gq < 1 ? clamp((gq - 1 + vis[i]) / 0.12 + 0.5, 0, 1) : 1;
         if (kq > 0) pose(n++ * PSTR, i, kq);
       }
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
@@ -2412,7 +2642,7 @@ export class Crash {
     for (const b of this.bodies) fumee(b);
     fumee(pb);
     this.steamLvl = steam;
-    this.echappement(dtReal);
+    this.echappement(dtReal); this.crepiter(dtReal);      // ÉCHAPPEMENT
     this.gomme(dtReal);      // ÉCHAPPEMENT
     // >>> EFFETS incendies, mèches, explosions, lueurs
     this.feux(dt);
@@ -2626,8 +2856,8 @@ export class Crash {
     const dm = X.dm, o = this._dmg || (this._dmg = { dents: new Float32Array(MAX_DENTS * 4), spread: new Float32Array(MAX_DENTS), crush: new Float32Array(4), crush2: new Float32Array(4), wheels: new Float32Array(4), flags: new Float32Array(4), flags2: new Float32Array(4) });
     for (let i = 0; i < MAX_DENTS; i++) {
       const d = dm.dents[i];
-      o.dents[i * 4] = d ? d.x : 0; o.dents[i * 4 + 1] = d ? d.y : 0; o.dents[i * 4 + 2] = d ? d.z : 0; o.dents[i * 4 + 3] = d ? d.w : 0;
-      o.spread[i] = d ? 1 / d.r : 1;
+      o.dents[i * 4] = d ? d.x : 0; o.dents[i * 4 + 1] = d ? d.y : 0; o.dents[i * 4 + 2] = d ? d.z : 0; o.dents[i * 4 + 3] = d ? bosseW(d.w) : 0;      // BOSSES
+      o.spread[i] = d ? 1 / bosseR(d.r) : 1;
     }
     o.nDents = Math.ceil(Math.min(dm.dents.length, MAX_DENTS) / 4);      // groupes de quatre que les nuanceurs doivent lire
     for (let i = 0; i < 4; i++) o.wheels[i] = dm.wheels[i];
@@ -2714,13 +2944,18 @@ export class Crash {
     this.fxVao = mk(PSTR, 4);
     // <<< EFFETS
     this.skVao = mk(8, 2);
-    // cube : 6 faces, position et normale
-    const cv = [];
+    // FORMES : un cube découpé (5 × 5 carreaux par face) : le shader le plie en capot bombé et froissé, portière, pare-chocs qui s'enroule,
+    // éclat de tôle déchiré. Position et normale de la face (la vraie normale est recalculée après pliage).
+    const cv = [], NQ = 5;
     const F = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
     for (const n of F) {
       const u = n[0] ? [0, 1, 0] : [1, 0, 0], v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
-      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) cv.push(n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b, n[0], n[1], n[2]);
+      for (let ia = 0; ia < NQ; ia++) for (let ib = 0; ib < NQ; ib++) {
+        const a0 = -1 + 2 * ia / NQ, a1 = -1 + 2 * (ia + 1) / NQ, b0 = -1 + 2 * ib / NQ, b1 = -1 + 2 * (ib + 1) / NQ;
+        for (const [a, b] of [[a0, b0], [a1, b0], [a1, b1], [a0, b0], [a1, b1], [a0, b1]]) cv.push(n[0] + u[0] * a + v[0] * b, n[1] + u[1] * a + v[1] * b, n[2] + u[2] * a + v[2] * b, n[0], n[1], n[2]);
+      }
     }
+    this.dbN = cv.length / 6;
     const va = gl.createVertexArray();
     gl.bindVertexArray(va);
     const cb = gl.createBuffer();
@@ -2817,7 +3052,8 @@ export class Crash {
           B[o + 8] = D.col[i * 4]; B[o + 9] = D.col[i * 4 + 1]; B[o + 10] = D.col[i * 4 + 2]; B[o + 11] = D.col[i * 4 + 3];
           B[o + 12] = D.h[i * 3 + 1]; B[o + 13] = D.h[i * 3 + 2]; B[o + 14] = D.kind[i]; B[o + 15] = 0;
           // >>> EFFETS sorte fine ; une pièce calcinée rougeoie tant qu'elle brûle
-          B[o + 15] = D.sub[i];
+          // FORMES : partie entière = sorte fine (pour un pare-chocs : avant 0, arrière 1), partie décimale = graine de forme
+          B[o + 15] = (D.kind[i] === 5 ? D.idx[i] : D.sub[i]) + D.gr[i] * 0.98;
           if (D.col[i * 4 + 3] > 3.5) B[o + 8] = Math.min(1, D.feu[i] / 1.2);
           // <<< EFFETS
         }
@@ -2826,7 +3062,7 @@ export class Crash {
         const V = pass ? this.whVao : this.dbVao;
         gl.bindVertexArray(V.va);
         gl.bindBuffer(gl.ARRAY_BUFFER, V.ib); gl.bufferData(gl.ARRAY_BUFFER, B.subarray(0, n * DSTR), gl.DYNAMIC_DRAW);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, pass ? this.whN : 36, n);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, pass ? this.whN : this.dbN, n);
       }
     }
     // >>> EFFETS toutes les particules et les lueurs (voir drawFx())

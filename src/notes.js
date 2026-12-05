@@ -4,6 +4,20 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-05f', date: 'Dec 5, 2026', title: 'Smooth road, real car parts, better exhaust',
+    items: [
+      'Fixed the road texture racing under the car when you change speed, even at 1 km/h. The fine asphalt grain is also sharper and no longer blocky.',
+      'Parts torn off traffic cars look real: hoods and trunks fold and crumple with primer and braces underneath, doors bow and lose their window glass, bumpers bend around at the ends, and small debris are torn, curled shards with bare metal at the edges.',
+      'Loose parts have real physics: hoods, doors, bumpers and debris land on their corners, tumble, rock and settle by themselves, hoods and doors glide and flutter as they fall, and paint flakes drift.',
+      'Loose parts collide with each other, and can come to rest on the roof or hood of a stopped or parked car.',
+      'Dents are smaller and shallower: a hard scrape no longer carves away half the side of a car.',
+      'Exhaust smoke and backfire flames now come exactly out of the tailpipes, even when the car squats, dives, leans in turns or is in the air.',
+      'Dark exhaust smoke: floor it from a standstill and the car disappears into a thick cloud, then trails two dark plumes while you keep the throttle down. Each gear shift puffs out more. Ease off and it clears to a light grey.',
+      'Backfires light up the bumper and the road, big ones crackle on with a few smaller pops, and the main flame is longer.',
+      'Cold start: for the first minute the exhaust puffs thicker white vapour, which clears as the engine warms up.',
+    ],
+  },
+  {
     id: '2026-12-05e', date: 'Dec 5, 2026', title: 'Runs on old laptops, cleaner phone HUD, accurate rev counter',
     items: [
       'Old laptops: if your browser is drawing the game without the graphics card, Low Sun now tells you and shows how to turn hardware acceleration back on in your browser.',

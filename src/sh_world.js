@@ -5,11 +5,14 @@ export const STRIP_VS = HEAD + `
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aSDT;
 uniform mat4 uViewProj;
+uniform float uSBase;      // ROUTE : un repère proche, par pas de 256 m (le grain fin se répète tous les 256 m : le changer ne se voit pas)
 out vec3 vPos;
 out vec3 vSDT;
+out float vSl;
 void main(){
   vPos = aPos;
   vSDT = aSDT;
+  vSl = aSDT.x - uSBase;      // s fait ~100 000 m : en float, le grain fin y perdait sa précision (pavés, scintillement)
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 `;
@@ -44,6 +47,7 @@ vec3 oceanShade(vec3 P, vec3 I, float shallow, float foam){
 export const ROAD_FS = HEAD + COMMON + `
 in vec3 vPos;
 in vec3 vSDT;
+in float vSl;
 uniform vec4 uHero;
 out vec4 o;
 float lineAA(float x, float hw, float fw){ return 1.0 - smoothstep(hw - fw, hw + fw, abs(x)); }
@@ -58,10 +62,11 @@ void main(){
   float tEl = sunTanEl();
   float fwd = max(fwidth(d), 1e-4), fws = max(fwidth(s), 1e-4);
 
-  float stretch = 1.0 + uSpeed * 0.10;
+  // (le grain n'est plus étiré avec la vitesse : l'étirement partait du début du boulevard, à 100 km, et le moindre changement de vitesse
+  // faisait défiler tout le grain sous la voiture)
   float patches = fbm(vec2(d * 0.22, s * 0.05));
-  float grain = vnoise(vec2(d * 11.0, s * 11.0 / stretch));
-  float grain2 = vnoise(vec2(d * 37.0 + 5.0, s * 37.0 / stretch));
+  float grain = vnoise(vec2(d * 11.0, vSl * 11.0));
+  float grain2 = vnoise(vec2(d * 37.0 + 5.0, vSl * 37.0));
   vec3 alb = vec3(0.052, 0.049, 0.046) * (0.78 + 0.44 * patches) * (0.86 + 0.28 * grain);
   float lane = abs(d);
   float lc = mod(lane - 0.2, 3.65);
@@ -99,7 +104,7 @@ void main(){
   float gut = smoothstep(7.16 - fwd, 7.16 + fwd, lane);
   vec3 gcol = vec3(0.19, 0.18, 0.165) * (0.82 + 0.36 * grain) * (1.0 - 0.3 * lineAA(mod(s, 3.0) - 1.5, 0.012, fws));
   float grate = rectAA(vec2(lane - 7.38, mod(s, 40.0) - 20.0), vec2(0.16, 0.34), vec2(fwd, fws));
-  gcol = mix(gcol, vec3(0.02) + 0.05 * step(0.5, fract(s * 13.0)) * (1.0 - sat(fws * 10.0)), grate);
+  gcol = mix(gcol, vec3(0.02) + 0.05 * step(0.5, fract(vSl * 13.0)) * (1.0 - sat(fws * 10.0)), grate);
   alb = mix(alb, gcol, gut);
 
   // marquages
@@ -144,7 +149,7 @@ void main(){
   col = mix(col, env, Fr * ao);
   vec3 Hh = normalize(V + uSunDir);
   float nh = max(dot(N, Hh), 0.0);
-  float speck = step(0.90, ntex(vec2(d, s / stretch) * 41.0).b);
+  float speck = step(0.90, ntex(vec2(d, vSl) * 41.0).b);
   col += SUN_E * (pow(nh, 90.0) * 1.3 + pow(nh, 22.0) * 0.26) * gloss * vis * (0.25 + 0.75 * pow(1.0 - ndv, 2.0)) * (1.0 + 0.7 * speck);
 
   // feux stop sur l'asphalte

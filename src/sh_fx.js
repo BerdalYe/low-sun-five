@@ -300,11 +300,75 @@ out vec4 vC;
 out vec3 vL;
 out vec4 vNl;
 vec3 rot(vec4 q, vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+// >>> FORMES la boîte devient une vraie pièce. p : point du cube [-1, 1]³ ; h : demi-côtés ; k : sorte (0 éclat, 2 capot, 3 coffre, 4 porte,
+// 5 pare-chocs, 6 rétro) ; sub : sorte fine (pare-chocs : 0 avant, 1 arrière) ; m : matière ; g : graine. Renvoie le point plié, en mètres.
+float hs(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+vec3 plier(vec3 p, vec3 h, float k, float sub, float m, float g){
+  vec3 q = p * h;
+  float H = max(h.x, h.z);
+  if (k < 0.5) {
+    if (sub > 0.5 && sub < 1.5) {
+      // tronçon de pare-chocs : un arc, cassé net
+      q.z += (p.x * p.x - 0.5) * h.x * 0.45 * (hs(g) > 0.5 ? 1.0 : -1.0);
+      q.y += p.x * h.x * 0.15 * (hs(g + 1.0) - 0.5);
+    } else if (m > 0.75 && m < 1.5) {
+      // baguette chromée : tordue et vrillée
+      q.y += p.x * p.x * h.x * 0.30 * (hs(g) - 0.5) * 2.0;
+      float tw = p.x * (hs(g + 3.0) - 0.5) * 1.6, c = cos(tw), s = sin(tw);
+      q.yz = vec2(c * q.y - s * q.z, s * q.y + c * q.z);
+    } else {
+      // éclat : contour déchiré (chaque direction rentre plus ou moins : un polygone irrégulier), tôle gondolée
+      float a = atan(p.z, p.x);
+      float r = 0.60 + 0.22 * sin(a * 2.0 + g * 41.0) + 0.14 * sin(a * 3.0 + g * 93.0) + 0.06 * sin(a * 7.0 + g * 17.0);
+      float bord = max(abs(p.x), abs(p.z));
+      q.xz *= mix(1.0, r, smoothstep(0.2, 1.0, bord));
+      if (m > 0.25) q.y += (sin(g * 13.0) * p.x * p.x - cos(g * 17.0) * p.z * p.z) * H * 0.35;      // tôle peinte : elle se tord
+      else q *= 0.85 + 0.3 * hs(dot(floor(p * 1.99), vec3(3.1, 7.7, 1.3)) + g * 9.0);               // plastique : un bloc cassé, facetté
+    }
+  } else if (k < 3.5) {
+    // capot, coffre : bombés, coins arrondis, pliés en travers et froissés
+    vec2 c = abs(p.xz), ex = max(c - 0.82, 0.0) / 0.18;
+    q.xz *= 1.0 - 0.035 * dot(ex, ex) * step(0.82, min(c.x, c.y));
+    q.y += (1.0 - p.x * p.x) * 0.045 + (1.0 - p.z * p.z) * 0.025;
+    float ang = g * 6.2831, f = dot(p.xz, vec2(cos(ang), sin(ang))) - (hs(g) - 0.3) * 0.8;
+    q.y += max(f, 0.0) * h.x * 0.30 * (hs(g + 2.0) > 0.35 ? 1.0 : -0.6);
+    q.y += sin(p.x * 6.0 + g * 30.0) * sin(p.z * 4.5 + g * 11.0) * 0.035 * smoothstep(-0.2, 0.6, f);
+    vec2 c1 = vec2(hs(g + 7.0), hs(g + 8.0)) * 1.6 - 0.8, c2 = vec2(hs(g + 9.0), hs(g + 10.0)) * 1.6 - 0.8;      // deux bosses, là où ça a tapé
+    q.y -= exp(-dot(p.xz - c1, p.xz - c1) * 6.0) * 0.06 + exp(-dot(p.xz - c2, p.xz - c2) * 9.0) * 0.04;
+  } else if (k < 4.5) {
+    // portière : galbée, un enfoncement là où elle a été frappée
+    q.x += (1.0 - p.z * p.z) * 0.03 - p.y * p.y * 0.02;
+    vec2 cc = vec2(hs(g) - 0.5, hs(g + 1.0) * 0.8 - 0.6) * 1.2;
+    q.x -= exp(-dot(p.zy - cc, p.zy - cc) * 3.0) * 0.07;
+    q.z += p.y * p.y * 0.03 * (hs(g + 4.0) - 0.5);
+  } else if (k < 5.5) {
+    // pare-chocs : ses bouts s'enroulent vers la voiture, plié en V là où il a pris le coup
+    float e = max(abs(p.x) - 0.62, 0.0) / 0.38, sens = sub > 0.5 ? 1.0 : -1.0;
+    q.z += sens * e * e * 0.20;
+    q.x *= 1.0 - e * e * 0.06;
+    float cx = (hs(g) - 0.5) * 1.2;
+    q.z += sens * exp(-pow((p.x - cx) * 3.2, 2.0)) * 0.12 * hs(g + 5.0);
+    q.y += exp(-pow((p.x - cx) * 3.2, 2.0)) * 0.03 * (hs(g + 6.0) - 0.5);
+  }
+  return q;
+}
+// <<< FORMES
 void main(){
   vec3 h = vec3(iPosH.w, iH.x, iH.y);
   vL = aPos * h;
-  vec3 wp = iPosH.xyz + rot(iQuat, vL);
-  vN = rot(iQuat, aNrm);
+  // >>> FORMES : le point plié, et sa normale par différences finies le long de la face
+  float k = iH.z, sub = floor(iH.w + 0.001), g = fract(iH.w) + 0.013, m = iCol.a;
+  vec3 qL = vL, nL = aNrm;
+  if (k < 0.5 || (k > 1.5 && k < 5.5)) {
+    vec3 u = abs(aNrm.x) > 0.5 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), v = cross(aNrm, u);
+    qL = plier(aPos, h, k, sub, m, g);
+    vec3 a = plier(aPos + u * 0.04, h, k, sub, m, g) - qL, b = plier(aPos + v * 0.04, h, k, sub, m, g) - qL;
+    vec3 nn = cross(a, b);
+    nL = length(nn) > 1e-9 ? normalize(nn) * sign(dot(nn, aNrm * h.yzx * h.zxy) + 1e-9) : aNrm;
+  }
+  vec3 wp = iPosH.xyz + rot(iQuat, qL);
+  vN = rot(iQuat, nL);
+  // <<< FORMES
   vNl = vec4(aNrm, iH.z);
   // >>> EFFETS
   vSub = iH.w;
@@ -324,8 +388,10 @@ in vec4 vNl;
 // >>> EFFETS
 flat in float vSub;
 // <<< EFFETS
+float lineAA2(float x, float w){ float f = fwidth(x) + 1e-4; return 1.0 - smoothstep(w - f, w + f, abs(x)); }
 out vec4 o;
 void main(){
+  float sub = floor(vSub + 0.001);      // FORMES : la partie décimale est la graine de forme
   vec3 n = normalize(vN);
   vec3 toF = vP - uCam;
   float dist = length(toF);
@@ -341,7 +407,7 @@ void main(){
     // roue : pneu noir strié sur la bande de roulement, jante claire à cinq branches sur les flancs
     float r = length(vL.yz), th = atan(vL.z, vL.y);
     // >>> EFFETS enjoliveur : un disque chromé à cinq fentes, sans pneu
-    if (vSub > 1.5 && vSub < 2.5) {
+    if (sub > 1.5 && sub < 2.5) {
       float fente = smoothstep(0.35, 0.60, abs(sin(th * 2.5))) * smoothstep(0.050, 0.064, r) * (1.0 - smoothstep(0.132, 0.146, r));
       alb = mix(vec3(0.62, 0.63, 0.65), vec3(0.03), fente * 0.9 * step(0.5, abs(vNl.x)));
       alb *= 1.0 - 0.5 * smoothstep(0.158, 0.164, r) * (1.0 - smoothstep(0.168, 0.174, r));
@@ -355,8 +421,28 @@ void main(){
       mat = jante > 0.5 ? 0.9 : 0.0;
     } else { alb = vec3(0.020, 0.020, 0.022) * (0.75 + 0.25 * step(0.5, fract(vL.x * 38.0 + sin(th * 12.0) * 0.25))); mat = 0.0; }
   } else if (vNl.w > 3.5 && vNl.w < 4.5) {
-    // portière : la vitre en haut, sombre et brillante
-    if (vL.y > 0.10 && abs(vL.z) < 0.46) { alb = vec3(0.02, 0.03, 0.035); mat = 0.6; }
+    // portière : la vitre a volé en éclats ; il en reste des dents le long du cadre. Le cadre et l'intérieur restent.
+    vec2 w = vec2(vL.z, vL.y);
+    float dCadre = min(min(w.y - 0.10, 0.39 - w.y), min(w.x + 0.48, 0.44 - w.x));
+    if (dCadre > 0.0) {
+      float dent = 0.012 + 0.05 * vnoise(vec2(atan(w.y - 0.25, w.x) * 5.0, fract(vSub) * 50.0));
+      if (dCadre > dent) discard;
+      alb = vec3(0.02, 0.03, 0.035); mat = 0.6;
+    } else if (abs(vNl.x) > 0.5 && abs(vL.y) < 0.36) {
+      alb *= 1.0 - 0.5 * lineAA2(vL.y + 0.02, 0.006);      // la ligne de caisse
+    }
+  }
+  // FORMES : les tranches d'une tôle arrachée montrent le métal nu ; dessous d'un capot ou d'un coffre : apprêt gris et nervures
+  if (mat > 0.25 && mat < 0.75) {
+    bool tranche = (vNl.w > 1.5 && vNl.w < 3.5 && abs(vNl.y) < 0.5) || (vNl.w > 3.5 && vNl.w < 4.5 && abs(vNl.x) < 0.5) || (vNl.w < 0.5 && abs(vNl.y) < 0.5);
+    if (tranche) { alb = vec3(0.34, 0.34, 0.35); mat = 0.9; }
+    else if (vNl.w > 1.5 && vNl.w < 3.5 && vNl.y < -0.5) {
+      // dessous : apprêt gris, un cadre et des renforts en croix
+      vec2 hq = vNl.w < 2.5 ? vec2(0.74, 0.62) : vec2(0.70, 0.30), u = vL.xz / hq;
+      float rib = max(max(lineAA2(abs(u.x) - 0.86, 0.05), lineAA2(abs(u.y) - 0.80, 0.06)), max(lineAA2(u.x - u.y, 0.05), lineAA2(u.x + u.y, 0.05)) * step(max(abs(u.x), abs(u.y)), 0.86));
+      alb = vec3(0.10, 0.10, 0.095) * (0.85 + 0.6 * rib); mat = 0.0;
+    }
+    else if (vNl.w < 0.5 && vNl.y < -0.5) { alb = vec3(0.12, 0.115, 0.11); mat = 0.0; }
   }
   vec3 dif = alb * (ambient(n) + SUN_E * ndl);
   vec3 col;
