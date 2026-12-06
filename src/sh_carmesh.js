@@ -199,6 +199,7 @@ vec3 envAt(vec3 R, float lod){
 vec3 doux(vec3 e, float k){ return e / (1.0 + k * max(e.r, max(e.g, e.b))); }
 
 void main(){
+  gLumLoc = lampes(uCarRoad.xy, 1.0, vec3(0.0, 1.0, 0.0)) * 0.45;      // HEURE : la voiture passe sous les lampadaires
   vec3 p = vLocal;
   // >>> DÉTAIL taille d'un pixel sur la surface, pour l'anticrénelage des motifs
   { vec3 fw = fwidth(vLocal); gPx = 0.5 * (fw.x + fw.y + fw.z) + 1e-5; }

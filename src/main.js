@@ -38,7 +38,7 @@ import { Occupants } from './occupants.js';
 import { DJ, TUTO } from './murphy.js';
 import { hudEffectif, placerHud } from './hudplace.js';
 import { detecterLogiciel, Lenteur } from './lent.js';
-import { Heure } from './ciel.js';
+import { Heure, Meteo } from './ciel.js';
 // <<< GRAPHISMES
 
 const Q = new URLSearchParams(location.search);
@@ -68,16 +68,19 @@ world.cruise = num('cruise', 21);
 world.p.v = world.cruise;
 const sound = new Sound();
 // >>> HEURE l'heure du jour règle l'éclairage de tous les nuanceurs (réglages globaux des programmes) et la direction du soleil
-const heure = new Heure();
+const heure = new Heure(), meteo = new Meteo();
+let ciel = heure.L;      // l'éclairage du moment : l'heure, puis le temps qu'il fait (MÉTÉO)
 function poserCiel() {
-  const L = heure.L;
+  const L = ciel = meteo.appliquer(heure.L);
   world.sun[0] = L.sunDir[0]; world.sun[1] = L.sunDir[1]; world.sun[2] = L.sunDir[2];
   Program.global('uSunE', L.sunE[0], L.sunE[1], L.sunE[2]);
   Program.global('uGlowDir', L.glowDir[0], L.glowDir[1], L.glowDir[2]);
   Program.global('uSkyZen', ...L.zen); Program.global('uSkyHor', ...L.hor); Program.global('uHazeC', ...L.haze);
   Program.global('uAmbSky', ...L.ambS); Program.global('uAmbGrd', ...L.ambG);
   Program.global('uCielK', L.glow, L.nuag, L.nuit, L.etoiles);
+  Program.global('uMeteo', L.meteo[0], L.meteo[1], L.meteo[2], L.meteo[3]);      // MÉTÉO : nuages, brume, route mouillée, pluie
 }
+meteo.onEclair = (loin) => sound.tonnerre(loin);      // MÉTÉO : l'éclair, puis le tonnerre (loin : secondes avant qu'il arrive)
 poserCiel();
 // <<< HEURE
 // >>> CRASH
@@ -715,7 +718,7 @@ function setCommon(pr) {
   pr.set('uCars', carsA); pr.set('uCarsB', carsB); pr.set('uLdr', LDR ? 1 : 0); pr.set('uOmbreLoin', cfg.s.shadowDist || 110); pr.set('uNbOmbres', Math.max(4, Math.min(24, cfg.s.cars || 18)));      // OMBRES
   pr.set('uNoise', 0); pr.set('uPalmTex', 1);
   pr.set('uCamR', VIEW.r); pr.set('uCamU', VIEW.u); pr.set('uCamF', VIEW.f); pr.set('uTanFov', VIEW.tanX, VIEW.tanY);
-  pr.set('uBuildTime', world.builtT); pr.set('uHero', p.s, p.d, p.yaw, p.brake); pr.set('uSunDisk', VIEW.sunDisk * heure.L.disk);      // HEURE : la nuit, c'est la lune
+  pr.set('uBuildTime', world.builtT); pr.set('uHero', p.s, p.d, p.yaw, p.brake); pr.set('uSunDisk', VIEW.sunDisk * ciel.disk);      // HEURE : la nuit, c'est la lune
   pr.set('uFeux', feux);       // CARREFOUR
   /* >>> CASSE hauteur de la voiture (ombre hors chaussée), trous des façades */ casse.communs(pr); /* <<< CASSE */
   // >>> MAILLAGE ombre de la vraie silhouette sur la route (unité 4), sauf quand la voiture part en tonneau
@@ -1048,10 +1051,10 @@ function render() {
   const aspect = canvas.width / canvas.height;
   const pr = fsPass(P.comp, T.ldr, T.ldr.w, T.ldr.h);
   pr.set('uScene', 0).set('uBloom', 1).set('uVP', vpt[2] > 0 ? vpt[0] : 0.5, vpt[2] > 0 ? vpt[1] : 0.6);
-  pr.set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? heure.L.jour : 0);      // HEURE : pas de reflets d'objectif ni de rayons la nuit
-  pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE * heure.L.expo).set('uBloomK', 0.09 * cfg.s.bloom).set('uTime', time).set('uRays', 0.045 * cfg.s.rays * heure.L.jour);
+  pr.set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? ciel.jour : 0);      // HEURE : pas de reflets d'objectif ni de rayons la nuit
+  pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE * ciel.expo).set('uBloomK', 0.09 * cfg.s.bloom).set('uTime', time).set('uRays', 0.045 * cfg.s.rays * ciel.jour);
   // >>> CRASH fondu de remise sur la route, flou réduit pendant le ralenti
-  pr.set('uExposure', P_EXPOSURE * heure.L.expo * crash.expo).set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1)) * crash.blurK);
+  pr.set('uExposure', P_EXPOSURE * ciel.expo * crash.expo).set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1)) * crash.blurK);
   if (photo.on) pr.set('uBlur', photo.v.vitesse * 0.125);      // PHOTO : flou de vitesse au choix
   if (!POST && !photo.on) pr.set('uBloomK', 0).set('uRays', 0).set('uBlur', 0);
   // <<< CRASH
@@ -1067,6 +1070,7 @@ function render() {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   const fp = fsPass(P.final, null, canvas.width, canvas.height);
   fp.set('uTex', 0).set('uTexel', 1 / T.ldr.w, 1 / T.ldr.h).set('uTime', time).set('uAspect', aspect);
+  fp.set('uPluie', photo.on ? 0 : ciel.meteo[3]);      // MÉTÉO : les traits de pluie (pas en mode photo : on veut l'image nette)
   fp.set('uOpt', cfg.s.aa ? 1 : 0, POST ? cfg.s.sharpen : 0, cfg.s.chroma && POST ? 1 : 0, photo.on ? photo.v.grain : POST ? cfg.s.grain : 0).set('uVig', photo.on ? photo.v.vig : cfg.s.vignette ? 1 : 0);      // GRAPHISMES
   const gr = photo.on ? photo.grade : GRADE0;
   fp.set('uGrade', gr[0], gr[1], gr[2], gr[3]).set('uBars', photo.on && photo.v.bandes ? Math.min(0.13, Math.max(0.06, 0.5 - 0.5 * (canvas.width / canvas.height) / 2.39)) : 0);      // PHOTO
@@ -1078,7 +1082,8 @@ function render() {
 // --- boucle ---
 function tick(dt) {
   resize();
-  if (heure.frame(dt)) poserCiel();      // HEURE : en mode dynamique, le soleil avance
+  heure.frame(dt); meteo.frame(dt); poserCiel();
+  crash.mouille = ciel.meteo[2]; crash.pluie = ciel.meteo[3]; sound.meteo = ciel.meteo;      // MÉTÉO : l'eau et ses bruits      // HEURE : en mode dynamique, le soleil avance ; MÉTÉO : le temps change, les éclairs
   // >>> CRASH ralenti : le temps du jeu ralentit, pas l'horloge
   const dtReel = dt; dt = crash.scaleDt(dt);
   // <<< CRASH
@@ -1200,6 +1205,7 @@ function appliquer(s) {
   if (s.station !== sound.station) { if (sound.radioEl) sound.stationSuivante(s.station); else sound.station = s.station; }      // RADIO
   crash.sansRalenti = !s.slowmo;
   if (s.heure !== heure.nom || s.cycle !== heure.dyn) { heure.regler(s.heure, s.cycle); poserCiel(); }      // HEURE
+  meteo.regler(s.meteo, s.meteoDyn); poserCiel();      // MÉTÉO
   crash.leger = s.preset === 'minimum' || s.preset === 'lowest' || s.post === false;      // LÉGER : pièces simples, moins de fumée
   const html = document.documentElement;
   html.style.setProperty('--sub', s.subSize);      // (--hud : dans resize, la taille dépend de l'écran)
@@ -1463,7 +1469,7 @@ world.build(0);
 uploadWorld();
 cam.heading = world.road.at(world.p.s, tA).th;
 window.game = { world, cam, gl, T, get time() { return time; }, input };
-window.game.lent = lenteur; window.game.rendu = rendu; window.game.heure = heure; window.game.poserCiel = poserCiel;      // LENT (essais)
+window.game.lent = lenteur; window.game.rendu = rendu; window.game.heure = heure; window.game.meteo = meteo; window.game.poserCiel = poserCiel; Object.defineProperty(window.game, 'ciel', { get: () => ciel });      // LENT (essais)
 // >>> CRASH
 window.game.crash = crash;
 window.game.score = score;

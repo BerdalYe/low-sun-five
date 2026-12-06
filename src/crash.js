@@ -1493,6 +1493,35 @@ export class Crash {
     else { this.lance = 0; this.patine = 0; }
     if (this.sound) this.sound.patine = this.patine;
   }
+  // MÉTÉO sur route mouillée, les roues arrière soulèvent une gerbe d'eau (une brume prise dans le sillage) ; sous la pluie, les gouttes
+  // éclaboussent la route autour de la voiture. this.mouille, this.pluie : posés par main.js depuis la météo.
+  pluieFx(dt) {
+    const w = this.world, p = w.p, mo = this.mouille || 0, pl = this.pluie || 0;
+    if ((mo < 0.12 && pl < 0.15) || this.playerDyn || !Number.isFinite(p.s) || this.fadePhase) return;
+    const av = Math.abs(p.v), cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), lg = this.leger ? 0.5 : 1;
+    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
+    const g = this.gAt(p.s, p.d);
+    if (mo > 0.12 && av > 5) {
+      this.eGerbe = (this.eGerbe || 0) + dt * av * 0.7 * mo * lg;
+      while (this.eGerbe >= 1 && this.nSmoke < 60) {
+        this.eGerbe -= 1;
+        for (const lx of [-0.8, 0.8]) {
+          const a = this.toWorld(p.s - cy * 1.5 - sy * lx, p.d - sy * 1.5 + cy * lx, this._b), c = 0.74 + this.fr() * 0.1;
+          const i = this.fum(0, 0, a.x, g + 0.12, a.z, vcx * 0.5 + (this.fr() - 0.5) * 1.4, 0.5 + this.fr() * 0.7, vcz * 0.5 + (this.fr() - 0.5) * 1.4,
+            0.5 + this.fr() * 0.35, 0.10 + this.fr() * 0.08, c, c * 1.01, c * 1.04, (0.06 + 0.10 * this.fr()) * mo * Math.min(1, av / 28), 1.6 + this.fr() * 0.8);
+          if (i >= 0) { this.P.ech[i] = 1; this.P.wkx[i] = vcx * 0.85; this.P.wkz[i] = vcz * 0.85; }
+        }
+      }
+    }
+    if (pl > 0.15) {
+      this.eGoutte = (this.eGoutte || 0) + dt * 28 * pl * lg;
+      while (this.eGoutte >= 1) {
+        this.eGoutte -= 1;
+        const ds = 3 + this.fr() * 16, dd = (this.fr() - 0.5) * 12, a = this.toWorld(p.s + cy * ds, p.d + dd, this._b), c = 0.8;
+        this.fum(0, 0, a.x, this.gAt(p.s + ds, p.d + dd) + 0.03, a.z, (this.fr() - 0.5) * 0.4, 0.5 + this.fr() * 0.4, (this.fr() - 0.5) * 0.4, 0.22 + this.fr() * 0.12, 0.04, c, c, c * 1.03, 0.22 * pl, 1.0);
+      }
+    }
+  }
   // TRAFIC : un filet d'échappement des voitures proches (une sortie, à droite derrière), plus épais quand elles repartent d'un arrêt
   echTrafic(dt) {
     const w = this.world, pb = w.p;
@@ -2671,6 +2700,7 @@ export class Crash {
     this.echappement(dtReal); this.crepiter(dtReal);      // ÉCHAPPEMENT
     this.echTrafic(dtReal);      // TRAFIC : les voitures proches fument un peu, surtout en repartant
     this.patinage(dtReal);      // DÉPART : pied au plancher à l'arrêt, les roues arrière patinent
+    this.pluieFx(dtReal);      // MÉTÉO : gerbes d'eau des pneus, éclaboussures de pluie
     this.gomme(dtReal);      // ÉCHAPPEMENT
     // >>> EFFETS incendies, mèches, explosions, lueurs
     this.feux(dt);

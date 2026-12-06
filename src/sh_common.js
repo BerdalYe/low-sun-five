@@ -26,6 +26,7 @@ uniform vec3 uSunE;        // la lumière principale : le soleil, ou la lune la 
 uniform vec3 uGlowDir;     // le soleil lui-même, même couché : la lueur du ciel reste à sa place
 uniform vec3 uSkyZen, uSkyHor, uHazeC, uAmbSky, uAmbGrd;
 uniform vec4 uCielK;       // halo du soleil, nuages, nuit (lampes, fenêtres, phares), étoiles
+uniform vec4 uMeteo;       // MÉTÉO : couverture nuageuse, brume, route mouillée, pluie
 #define SUN_E uSunE
 // <<< HEURE
 
@@ -49,6 +50,7 @@ float fbm2(vec2 p){ return (vnoise(p) * 0.66 + vnoise(p * 2.07 + vec2(11.0, 5.0)
 float sat(float x){ return clamp(x, 0.0, 1.0); }
 
 // --- ciel ---
+vec3 hazeColor(vec3 v);
 vec3 skyBase(vec3 d){
   float mu = max(dot(d, uGlowDir), 0.0);
   float y = max(d.y, 0.0);
@@ -74,15 +76,16 @@ vec3 skyFull(vec3 d){
     vec2 wv = vec2(fbm2(uv * 0.7), fbm2(uv * 0.7 + 9.0)) - 0.5;
     vec2 q = uv * 1.3 + wv * 1.4;
     float n = fbm(q) + (fbm(uv * 5.5 + wv * 3.0) - 0.5) * 0.24;
-    float cov = smoothstep(0.47, 0.585, n) * smoothstep(0.0, 0.07, d.y);
+    float cov = smoothstep(0.47 - 0.33 * uMeteo.x, 0.585 - 0.24 * uMeteo.x, n) * smoothstep(0.0, 0.07, d.y);      // (MÉTÉO : le ciel se couvre)
     float dens = smoothstep(0.50, 0.80, n);
     float nl = fbm(q + normalize(uSunDir.xz) * 0.11);
     float lit = sat(0.5 + (n - nl) * 5.0);
     vec3 bright = (vec3(1.08, 1.00, 0.93) * uCielK.y + (vec3(3.0, 2.4, 1.7) * pow(mu, 5.0) + vec3(8.0, 6.4, 4.6) * pow(mu, 30.0)) * uCielK.x);
-    vec3 dark = vec3(0.33, 0.32, 0.37) * uCielK.y + vec3(0.8, 0.62, 0.45) * pow(mu, 6.0) * uCielK.x;
+    vec3 dark = vec3(0.33, 0.32, 0.37) * uCielK.y * (1.0 - 0.45 * uMeteo.w) + vec3(0.8, 0.62, 0.45) * pow(mu, 6.0) * uCielK.x;      // (nuages de pluie : plus sombres)
     c = mix(c, mix(dark, bright, lit * (1.0 - dens * 0.55)), cov * 0.95);
   }
   c += vec3(90.0, 80.0, 62.0) * smoothstep(0.99990, 0.99997, dot(d, uSunDir)) * uSunDisk;      // (la nuit, uSunDir est la lune)
+  c = mix(c, hazeColor(d), uMeteo.y * (0.92 - 0.45 * smoothstep(0.0, 0.6, d.y)));      // MÉTÉO : dans le brouillard, le ciel se perd dans la brume
   return c;
 }
 
@@ -92,14 +95,15 @@ vec3 hazeColor(vec3 v){
   return uHazeC + (vec3(0.85, 0.66, 0.42) * pow(mu, 8.0) + vec3(2.5, 1.95, 1.3) * pow(mu, 40.0)) * uCielK.x;
 }
 vec3 applyHaze(vec3 col, vec3 toFrag, float dist){
-  float f = 1.0 - exp(-dist * 0.00105);
-  f = min(f, 0.965);
+  float f = 1.0 - exp(-dist * 0.00105 * (1.0 + 34.0 * pow(uMeteo.y, 1.5)));      // MÉTÉO : le brouillard bouche la vue à quelques dizaines de mètres
+  f = min(f, mix(0.965, 0.998, uMeteo.y));
   return mix(col, hazeColor(toFrag), f);
 }
 
 // --- lumière diffuse commune ---
+vec3 gLumLoc = vec3(0.0);      // HEURE : lumière locale ajoutée à la lumière diffuse (un nuanceur de voiture y met les lampadaires proches)
 vec3 ambient(vec3 n){
-  return mix(uAmbGrd, uAmbSky, n.y * 0.5 + 0.5);
+  return mix(uAmbGrd, uAmbSky, n.y * 0.5 + 0.5) + gLumLoc;
 }
 // >>> HEURE la nuit : les lampadaires côté ville (tous les 40 m, tête à d = -6,55, à 7,4 m de haut ; pas dans les carrefours) éclairent
 // en cône vers le bas, d'un orange de sodium. sd : (s, d) du point, y : sa hauteur, n : sa normale. Rend la lumière reçue.
@@ -116,6 +120,20 @@ vec3 lampes(vec2 sd, float y, vec3 n){
     vec3 l = L / dd;
     float cone = smoothstep(0.50, 0.93, l.y);              // la lumière tombe : une flaque sous chaque lampe, pas toute la rue
     e += vec3(1.0, 0.62, 0.30) * 320.0 * cone * cone * max(dot(n, l), 0.0) / (d2 + 4.0);
+  }
+  return e * uCielK.z;
+}
+// les reflets des lampadaires sur une surface brillante (la route ; mouillée, un long trait de lumière vers chaque lampe). I : rayon de vue.
+vec3 lampesReflet(vec2 sd, vec3 n, vec3 I, float brillant){
+  if (uCielK.z < 0.01 || brillant < 0.01) return vec3(0.0);
+  vec3 e = vec3(0.0);
+  float k0 = floor((sd.x - 6.0) / 40.0 + 0.5), dur = mix(25.0, 900.0, brillant);
+  for (int j = -1; j <= 3; j++) {
+    float sk = (k0 + float(j)) * 40.0 + 6.0;
+    if (abs(mod(sk - 6.0 + 240.0, 480.0) - 240.0) < 12.0) continue;
+    vec3 l = normalize(vec3(-6.55 - sd.y, 7.35, sk - sd.x));
+    vec3 h = normalize(l - I);
+    e += vec3(1.0, 0.62, 0.30) * pow(max(dot(n, h), 0.0), dur) * (0.6 + 6.0 * brillant);
   }
   return e * uCielK.z;
 }

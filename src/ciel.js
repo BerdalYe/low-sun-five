@@ -58,3 +58,76 @@ export class Heure {
   // « 18:36 »
   texte() { const h = Math.floor(this.t), m = Math.floor((this.t - h) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
 }
+
+// >>> MÉTÉO le temps qu'il fait, par-dessus l'heure : nuages (couv), brume, pluie, orage. Il se fond d'un état à l'autre ; la route se
+// mouille sous la pluie (une minute) et sèche lentement (quelques minutes). Mode dynamique : il change tout seul toutes les 2 à 5 minutes.
+export const METEOS = {
+  clair:      { couv: 0,    brume: 0,    pluie: 0,    orage: 0 },      // (le ciel d'origine)
+  nuageux:    { couv: 0.55, brume: 0.06, pluie: 0,    orage: 0 },
+  couvert:    { couv: 0.93, brume: 0.22, pluie: 0,    orage: 0 },
+  pluie:      { couv: 1,    brume: 0.32, pluie: 0.8,  orage: 0 },
+  brouillard: { couv: 0.7,  brume: 1,    pluie: 0,    orage: 0 },
+  orage:      { couv: 1,    brume: 0.42, pluie: 1,    orage: 1 },
+};
+const POIDS = { clair: 3, nuageux: 3, couvert: 2, pluie: 2, brouillard: 1, orage: 1 };
+export class Meteo {
+  constructor() {
+    this.nom = 'clair'; this.dyn = false; this.cur = { ...METEOS.clair }; this.cible = { ...METEOS.clair };
+    this.mouille = 0; this.eclair = 0; this.tEclair = 6; this.tChange = 180; this.tau = 3; this.onEclair = null; this.L = {};
+  }
+  regler(nom, dyn) {
+    if (!METEOS[nom]) nom = 'clair';
+    const neuf = nom !== this.nom || !this.init || (this.dyn && !dyn);      // (en coupant le mode dynamique, on revient au temps choisi)
+    this.nom = nom; this.dyn = !!dyn;
+    if (neuf) { this.cible = { ...METEOS[nom] }; this.tau = this.init ? 3 : 0.01; }
+    if (!this.init) { this.init = true; this.cur = { ...this.cible }; this.mouille = this.cible.pluie > 0 ? 0.9 : 0; }
+  }
+  frame(dt) {
+    const k = 1 - Math.exp(-dt / this.tau);
+    for (const c of ['couv', 'brume', 'pluie', 'orage']) this.cur[c] += (this.cible[c] - this.cur[c]) * k;
+    // la route : elle se mouille en une minute sous la pluie, sèche en quelques minutes après
+    const p = this.cur.pluie;
+    this.mouille = p > 0.1 ? Math.min(1, this.mouille + (Math.min(1, p * 1.2) - this.mouille) * dt / 20) : Math.max(0, this.mouille - dt / 150);
+    if (this.dyn) {
+      this.tChange -= dt;
+      if (this.tChange <= 0) {
+        let tot = 0; for (const n in POIDS) if (n !== this.nomDyn) tot += POIDS[n];
+        let r = Math.random() * tot, choix = 'clair';
+        for (const n in POIDS) { if (n === this.nomDyn) continue; r -= POIDS[n]; if (r <= 0) { choix = n; break; } }
+        this.nomDyn = choix; this.cible = { ...METEOS[choix] }; this.tau = 35; this.tChange = 120 + Math.random() * 180;
+      }
+    }
+    // les éclairs : un éclat bref, puis le tonnerre (audio.js) qui arrive plus ou moins tard selon la distance
+    this.eclair *= Math.exp(-dt * 7);
+    if (this.cur.orage > 0.5) {
+      this.tEclair -= dt;
+      if (this.tEclair <= 0) { this.eclair = 0.7 + Math.random() * 0.6; this.tEclair = 5 + Math.random() * 14; if (this.onEclair) this.onEclair(0.4 + Math.random() * 2.6); }
+    }
+  }
+  // l'éclairage de l'heure, changé par le temps qu'il fait
+  appliquer(B) {
+    const L = this.L, c = this.cur.couv, b = this.cur.brume, p = this.cur.pluie, e = this.eclair;
+    for (const k in B) L[k] = Array.isArray(B[k]) ? B[k].slice() : B[k];
+    const cc = sstep(0.3, 1, c), voile = Math.pow(c, 1.3);
+    // le jour qu'il fait (1 en plein jour, presque 0 la nuit) : sert à doser le gris d'un ciel couvert
+    const jourK = (B.ambS[0] + B.ambS[1] + B.ambS[2]) / 3 / 0.40;
+    const gris = [0.60 * jourK, 0.62 * jourK, 0.66 * jourK].map((v) => v * (1 - 0.3 * p));
+    const sunK = (1 - 0.95 * cc) * (1 - 0.6 * p);      // (couvert : presque plus de soleil direct, donc presque plus d ombres nettes)
+    L.sunE = B.sunE.map((v) => v * sunK);
+    L.glow = B.glow * (1 - 0.88 * cc); L.disk = B.disk * (1 - sstep(0.4, 0.9, c));
+    L.zen = lerp3(B.zen, gris.map((v) => v * 0.82), voile); L.hor = lerp3(B.hor, gris, voile);
+    L.haze = lerp3(B.haze, gris.map((v) => v * 0.95), Math.max(voile * 0.8, b));
+    // sous un ciel couvert la lumière vient de partout : le ciel éclaire plus, le contraste tombe ; un peu plus d'exposition compense
+    L.ambS = B.ambS.map((v, i) => lerp(v, gris[i] * 0.75, voile * 0.7) * (1 + 0.35 * cc) * (1 - 0.2 * p));
+    L.ambG = B.ambG.map((v) => v * (1 - 0.15 * p));
+    L.nuag = B.nuag * (1 - 0.4 * cc * (0.5 + p)); L.etoiles = B.etoiles * (1 - c);
+    L.expo = B.expo * (1 + 0.35 * cc);
+    L.nuit = Math.max(B.nuit, p * 0.35 + this.cur.orage * 0.25, b * 0.3 * (1 - B.jour * 0.6));      // phares et lampes allumés sous la pluie et dans le brouillard
+    // l'éclair : tout s'éclaire, bleuté, une fraction de seconde
+    if (e > 0.01) { const f = [0.7 * e, 0.76 * e, 0.98 * e]; L.zen = L.zen.map((v, i) => v + f[i]); L.hor = L.hor.map((v, i) => v + f[i]); L.ambS = L.ambS.map((v, i) => v + f[i] * 0.6); L.haze = L.haze.map((v, i) => v + f[i] * 0.5); }
+    L.jour = B.jour * (1 - 0.95 * cc);      // (reflets d'objectif et rayons : seulement si le soleil passe)
+    L.meteo = [c, b, this.mouille, p];
+    return L;
+  }
+}
+// <<< MÉTÉO

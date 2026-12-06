@@ -387,6 +387,32 @@ export class Sound {
     for (let i = 0; i < dur * 9; i++) this.souffle(t + i / 9 + Math.random() * 0.02, 2600, 1.2, 0.025, 0.05);      // le cliquetis du pignon
   }
   // <<< MOTEUR
+  // >>> MÉTÉO la pluie (un souffle filtré en boucle, plus un grondement sourd), le chuintement des pneus sur route mouillée, le tonnerre
+  pluieSons() {
+    if (this._pluie || !this.ctx || !this.monde) return this._pluie;
+    const c = this.ctx, boucle = (type, f, Q) => {
+      const n = c.createBufferSource(); n.buffer = this.bruitBuf(); n.loop = true; n.playbackRate.value = 0.5 + Math.random() * 0.1;
+      const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = Q;
+      const g = c.createGain(); g.gain.value = 0; n.connect(fl); fl.connect(g); g.connect(this.monde); n.start(0, Math.random());
+      return g;
+    };
+    this._pluie = { haut: boucle('bandpass', 3200, 0.35), bas: boucle('lowpass', 520, 0.5), pneus: boucle('highpass', 2600, 0.7) };
+    return this._pluie;
+  }
+  // loin : secondes entre l'éclair et le tonnerre (proche : un claquement sec, puis le grondement ; loin : un roulement sourd)
+  tonnerre(loin = 1.5) {
+    const c = this.ctx;
+    if (!c || c.state !== 'running' || !this.monde) return;
+    const t = c.currentTime + loin, proche = loin < 1.2, force = Math.min(1, 1.6 / (0.6 + loin));
+    const n = c.createBufferSource(); n.buffer = this.bruitBuf(); n.loop = true; n.playbackRate.value = 0.35;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7;
+    lp.frequency.setValueAtTime(proche ? 1800 : 500, t); lp.frequency.exponentialRampToValueAtTime(70, t + 3.2);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9 * force, t + (proche ? 0.04 : 0.35));
+    g.gain.setTargetAtTime(0.35 * force, t + 0.5, 0.4); g.gain.setTargetAtTime(0.0001, t + 1.6, 0.9);
+    n.connect(lp); lp.connect(g); g.connect(this.monde); n.start(t, Math.random()); n.stop(t + 6);
+    if (proche) this.souffle(t, 2400, 0.6, 0.5 * force, 0.18);
+  }
+  // <<< MÉTÉO
   update(dt, p, gas, brake = 0) {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
@@ -500,6 +526,15 @@ export class Sound {
         A.lp.frequency.setTargetAtTime(500 + 2600 * prox, t, 0.2);
         if (A.pn) A.pn.pan.setTargetAtTime(clamp(e.dd / (e.r + 1) * 1.4, -1, 1), t, 0.15);
       });
+    }
+    // --- MÉTÉO : la pluie, et les pneus qui chuintent sur la route mouillée
+    const M = this.meteo;
+    if (M && (M[3] > 0.02 || M[2] > 0.05 || this._pluie)) {
+      const R = this.pluieSons();
+      if (R) {
+        R.haut.gain.setTargetAtTime(M[3] * 0.22, t, 0.6); R.bas.gain.setTargetAtTime(M[3] * 0.16, t, 0.6);
+        R.pneus.gain.setTargetAtTime(M[2] * Math.min(1, v / 25) * 0.16, t, 0.15);
+      }
     }
     // --- les conducteurs bloqués derrière un accident s'impatientent
     if (W && W.traffic && t - (this.tKlaxon || 0) > 2.5) for (const c of W.traffic) {

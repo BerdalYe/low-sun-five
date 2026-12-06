@@ -173,8 +173,26 @@ uniform vec4 uOpt;         // GRAPHISMES : anticrénelage (0/1), netteté, aberr
 uniform float uVig;        // GRAPHISMES : vignette (0/1, plus en mode photo)
 uniform vec4 uGrade;       // PHOTO : saturation, contraste, chaleur, luminosité (1, 1, 0, 1 : rien)
 uniform float uBars;       // PHOTO : hauteur de chaque bande cinéma (fraction de l'image)
+uniform float uPluie;      // MÉTÉO : force de la pluie (0 à 1)
 out vec4 o;
 float hash21(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float sat1(float x){ return clamp(x, 0.0, 1.0); }
+float hash1(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
+// MÉTÉO la pluie devant l'objectif : deux couches de traits fins qui tombent en biais, plus serrés et plus lents au loin
+float pluieTraits(vec2 uv){
+  float s = 0.0;
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k), sc = mix(70.0, 150.0, fk);
+    vec2 q = vec2(uv.x * uAspect + uv.y * 0.16, uv.y);
+    float cl = floor(q.x * sc), r = hash1(cl + fk * 41.0);
+    if (r < mix(0.45, 0.3, fk)) continue;                      // pas une goutte par colonne
+    float y = fract(q.y * mix(0.9, 1.4, fk) + uTime * mix(2.4, 1.7, fk) * (0.8 + 0.4 * r) + r * 17.0);
+    float trait = smoothstep(mix(0.13, 0.08, fk), 0.0, y) * smoothstep(0.0, 0.006, y);
+    float x = abs(fract(q.x * sc) - 0.5);
+    s += trait * smoothstep(mix(0.10, 0.14, fk), 0.0, x) * mix(1.0, 0.55, fk);
+  }
+  return s;
+}
 void main(){
   vec2 uv = vUv;
   vec2 px = uTexel;
@@ -209,6 +227,7 @@ void main(){
     col.b = mix(col.b, texture(uTex, uv - c * ca).b, 0.85);
   }
 
+  if (uPluie > 0.01) { float pt = pluieTraits(uv) * uPluie; col = mix(col, col * 1.5 + vec3(0.035, 0.038, 0.042), sat1(pt * 0.55)); }      // MÉTÉO
   float gL = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(gL), col, uGrade.x);
   col = max((col - 0.5) * uGrade.y + 0.5, 0.0);

@@ -21,6 +21,7 @@ const OPTS = {
   station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
   touchSteer: [['auto', 'Auto'], ['tilt', 'Tilt'], ['buttons', 'Buttons'], ['swipe', 'Swipe']],
   heure: [['aube', 'Dawn'], ['matin', 'Morning'], ['midi', 'Noon'], ['apres', 'Afternoon'], ['doree', 'Sunset'], ['crepuscule', 'Dusk'], ['nuit', 'Night']],
+  meteo: [['clair', 'Clear'], ['nuageux', 'Cloudy'], ['couvert', 'Overcast'], ['pluie', 'Rain'], ['brouillard', 'Fog'], ['orage', 'Storm']],
   murphy: [['quiet', 'Quiet'], ['some', 'Some'], ['normal', 'Normal'], ['chatty', 'Chatty']],
 };
 const NOTES = {
@@ -121,6 +122,10 @@ export class Menu {
             <section><h3>Time of day</h3>
               ${row('Time', seg('heure'))}
               ${row('Dynamic time', tog('cycle'), 'The sun moves on from the time you picked: a full day and night in 20 minutes')}
+            </section>
+            <section><h3>Weather</h3>
+              ${row('Weather', seg('meteo'))}
+              ${row('Dynamic weather', tog('meteoDyn'), 'The weather changes by itself every few minutes, from clear skies to storms')}
             </section>
             <section><h3>Look</h3>
               ${row('Bloom', rng('bloom', 0, 2, 0.05))}
@@ -396,7 +401,7 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .gx-presets { display: flex; width: 100%; box-sizing: border-box; padding: 4px; border-radius: 12px; }
 #menu .gx-presets button { flex: 1; min-width: 0; padding: 11px 2px; font-size: 13px; letter-spacing: .02em; }
 @media (max-width: 560px) { #menu .gx-presets { flex-wrap: wrap; row-gap: 4px; } #menu .gx-presets button { flex: 1 0 calc(25% - 4px); } }
-@media (max-width: 560px) { #menu .gx-seg[data-k="heure"] { flex-wrap: wrap; row-gap: 4px; } #menu .gx-seg[data-k="heure"] button { flex: 1 0 calc(25% - 4px); } }      /* sept heures : deux rangées */      /* sept préréglages : deux rangées sur un téléphone */
+@media (max-width: 560px) { #menu .gx-seg[data-k="heure"], #menu .gx-seg[data-k="meteo"] { flex-wrap: wrap; row-gap: 4px; } #menu .gx-seg[data-k="heure"] button { flex: 1 0 calc(25% - 4px); } #menu .gx-seg[data-k="meteo"] button { flex: 1 0 calc(33% - 4px); } }      /* sept heures : deux rangées */      /* sept préréglages : deux rangées sur un téléphone */
 #menu .gx-tog { position: relative; flex-shrink: 0; width: 46px; height: 28px; border: 0; border-radius: 14px; padding: 0; background: rgba(255,255,255,.16); transition: background .18s; }
 #menu .gx-tog i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .2s cubic-bezier(.3,.7,.3,1.2); }
 #menu .gx-tog.on { background: #ffff00; }

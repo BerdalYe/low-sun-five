@@ -4,6 +4,18 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-06a', date: 'Dec 6, 2026', title: 'Weather and better lighting',
+    items: [
+      'Weather: pick Clear, Cloudy, Overcast, Rain, Fog or Storm in Settings → Graphics, or turn on Dynamic weather and it changes by itself every few minutes.',
+      'Clouds roll in and soften the light: under an overcast sky the sun fades, shadows go soft and the colours turn grey. Fog swallows the street a few dozen metres ahead.',
+      'Rain falls in front of the camera, splashes on the road and hisses under the tyres. The road soaks up over a minute, turns dark and glossy with puddles that mirror the sky, and dries slowly after the rain stops.',
+      'Wet roads reflect the lights: street lamps leave long golden streaks on the asphalt at night.',
+      'Your tyres throw up a spray of water on a wet road, more the faster you go.',
+      'Storms bring lightning flashes and thunder that rumbles in later the farther away the strike is.',
+      'Better lighting: cars light up as they pass under street lamps, and headlights and lamps come on in rain and fog, not only at night.',
+    ],
+  },
+  {
     id: '2026-12-05g', date: 'Dec 5, 2026', title: 'Time of day, real exhaust and engine sounds',
     items: [
       'Time of day: choose Dawn, Morning, Noon, Afternoon, Sunset, Dusk or Night in Settings → Graphics. Sun, sky, shadows, haze and colours all change; Sunset is the original look.',

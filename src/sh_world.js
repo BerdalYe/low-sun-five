@@ -123,6 +123,11 @@ void main(){
   alb = mix(alb, vec3(0.50, 0.49, 0.46), max(max(wht, edge), zb * 0.9) * wear);
   float paint = max(yel, max(wht, max(edge, zb)));
   gloss = mix(gloss, 0.75, paint * 0.6);
+  // MÉTÉO route mouillée : plus sombre et brillante, avec des flaques qui renvoient le ciel et les lumières
+  float wet = uMeteo.z;
+  float pud = smoothstep(0.56, 0.70, vnoise(vec2(d * 0.35 + 9.0, vSl * 0.12))) * smoothstep(0.3, 0.8, wet) * (1.0 - paint * 0.7);
+  alb *= 1.0 - 0.42 * wet - 0.25 * pud;
+  gloss = mix(gloss, 0.97, max(wet * 0.85, pud));
 
   // ombres
   float shP = palmShadow(vec2(s, d), 0.0, sunL, tEl);
@@ -130,14 +135,14 @@ void main(){
   float vis = (1.0 - shP) * (1.0 - shC);
   float ao = 1.0 - 0.88 * carContact(vec2(s, d));
 
-  vec3 N = normalize(vec3((grain - 0.5) * 0.09, 1.0, (grain2 - 0.5) * 0.09));
+  vec3 N = normalize(vec3((grain - 0.5) * 0.09 * (1.0 - 0.9 * pud), 1.0, (grain2 - 0.5) * 0.09 * (1.0 - 0.9 * pud)));      // (une flaque est lisse)
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 col = alb * (SUN_E * ndl * vis + ambient(N) * ao * (1.0 - 0.38 * shC));
   col += alb * (lampes(vec2(s, d), 0.0, N) + phares(vec2(s, d), 0.0)) * (0.6 + 0.4 * ao);      // HEURE : lampadaires et phares, la nuit
 
   // reflet rasant : le soleil et le ciel devant, les immeubles sombres côté ville
   float ndv = max(dot(N, V), 0.0);
-  float Fr = (0.015 + 0.25 * pow(1.0 - ndv, 3.0)) * gloss;
+  float Fr = (0.015 + 0.25 * pow(1.0 - ndv, 3.0)) * gloss + wet * (0.03 + 0.5 * pow(1.0 - ndv, 5.0)) + pud * 0.35;      // (MÉTÉO : mouillée, elle reflète)
   vec3 R = reflect(I, N);
   R.y = abs(R.y);
   float c = cos(vSDT.z), sn = sin(vSDT.z);
@@ -152,6 +157,7 @@ void main(){
   float speck = step(0.90, ntex(vec2(d, vSl) * 41.0).b);
   col += SUN_E * (pow(nh, 90.0) * 1.3 + pow(nh, 22.0) * 0.26) * gloss * vis * (0.25 + 0.75 * pow(1.0 - ndv, 2.0)) * (1.0 + 0.7 * speck);
 
+  col += lampesReflet(vec2(s, d), N, I, max(wet, pud));      // MÉTÉO : le long reflet des lampadaires sur la route mouillée
   // feux stop sur l'asphalte
   vec2 hp = vec2(d - uHero.y, s - (uHero.x - 3.6));
   col += vec3(0.9, 0.04, 0.02) * uHero.w * exp(-dot(hp * vec2(0.55, 0.42), hp * vec2(0.55, 0.42))) * 0.05;
@@ -326,6 +332,7 @@ void main(){
   float vis = 1.0 - palmShadow(vec2(s, d), max(vPos.y, 0.0), sunL, tEl);
   float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);      // CASSE : ombre de la voiture du joueur sur le trottoir
   float ndl = max(dot(Ng, uSunDir), 0.0);
+  alb *= 1.0 - 0.35 * uMeteo.z;      // MÉTÉO : trottoir mouillé
   vec3 col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
   col += alb * (lampes(vec2(s, d), vPos.y, Ng) + phares(vec2(s, d), vPos.y));      // HEURE
   o = enc(applyHaze(col, I, dist), 1.0);

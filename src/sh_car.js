@@ -707,6 +707,7 @@ vec3 habitacle(vec3 p, vec3 rd, vec3 rdW){
 // <<< DÉTAIL
 
 void main(){
+  gLumLoc = lampes(uCarRoad.xy, 1.0, vec3(0.0, 1.0, 0.0)) * 0.45;      // HEURE : la voiture passe sous les lampadaires
   vec3 rdW = normalize(vWorld - uCam);
   vec3 ro = (uCam - uCarPos) * uCarRot;
   vec3 rd = rdW * uCarRot;
