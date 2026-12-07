@@ -12,6 +12,7 @@ const notesVues = () => { try { return localStorage.getItem(NOTES_CLE); } catch 
 const OPTS = {
   preset: [['minimum', 'Min'], ['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['extreme', 'Extreme']],
   scale: [[0, 'Auto'], [0.5, '50%'], [0.72, '72%'], [0.85, '85%'], [1, '100%'], [1.25, '125%'], [1.5, '150%']],
+  fpsMax: [[0, 'Off'], [30, '30'], [60, '60'], [90, '90'], [120, '120'], [144, '144']],
   maxRes: [[640, '360p'], [1280, '720p'], [1920, '1080p'], [2560, '1440p'], [3840, '4K']],
   refl: [[0, 'Off'], [1, 'Low'], [2, 'Med'], [3, 'High'], [4, 'Ultra'], [5, 'Max']],
   cars: [[2, '2'], [4, '4'], [8, '8'], [14, '14'], [18, '18'], [26, '26'], [40, '40']],
@@ -110,6 +111,7 @@ export class Menu {
             <section><h3>Performance</h3>
               ${row('Render scale', seg('scale'), 'Auto lowers it when the frame rate drops. Above 100% renders sharper than your screen')}
               ${row('Max resolution', seg('maxRes'))}
+              ${row('Frame rate limit', seg('fpsMax'), 'Caps frames per second: steadier, cooler and easier on the battery. Off follows your screen')}
               ${row('Reflections', seg('refl'), 'Live environment on the paintwork')}
               ${row('Detailed cars', seg('cars'), 'Nearby cars drawn in full detail')}
               ${row('Car shadows', tog('shadows'))}

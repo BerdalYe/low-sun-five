@@ -1139,18 +1139,27 @@ function adapt(ms) {
   perf.acc = 0; perf.n = 0;
   perf.cool -= 1;
   perf.best = Math.min((perf.best || 16.7) * 1.01, avg);
-  const target = perf.best < 10.5 ? 8.34 : 16.67;          // écran 120 Hz ou 60 Hz
+  let target = perf.best < 10.5 ? 8.34 : 16.67;          // écran 120 Hz ou 60 Hz
+  if (cfg.s.fpsMax > 0) target = Math.max(target, 1000 / cfg.s.fpsMax);      // (limite choisie : 30 i/s n'est pas « lent », la résolution ne doit pas baisser pour ça)
   if (avg > target * 1.17) perf.slow++; else perf.slow = 0;
   if (perf.slow >= 2 && scaleIdx < SCALES.length - 1) { scaleIdx++; allocTargets(); perf.slow = 0; perf.cool = perf.retry; perf.retry = Math.min(60, perf.retry * 2); }
   else if (avg < target * 1.045 && perf.cool <= 0 && scaleIdx > 0) { scaleIdx--; allocTargets(); perf.cool = 6; }
 }
 
 const fpsBox = document.getElementById('fps');      // GRAPHISMES : affiché selon cfg.s.fps
-let last = 0, fAcc = 0, fN = 0;
+let last = 0, fAcc = 0, fN = 0, tProchaine = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   pollPad();   // MANETTE : lue même cachée, pour le changement d'écran du stand
   if (document.hidden || boothHidden) { last = now; return; }
+  // GRAPHISMES limite d'images par seconde : on saute des rafraîchissements de l'écran. L'heure de la prochaine image avance d'un pas fixe,
+  // pour tenir la moyenne même quand l'écran ne tombe pas juste (60 i/s sur un écran 144 Hz : une image tous les 2 ou 3 rafraîchissements)
+  const cap = cfg.s.fpsMax || 0;
+  if (cap > 0 && !CAP) {
+    const pas = 1000 / cap;
+    if (now < tProchaine - 1) return;
+    tProchaine = Math.max(tProchaine + pas, now - pas * 0.5);
+  }
   const ms = last ? now - last : 16.7;
   last = now;
   const dtR = Math.min(0.05, ms / 1000);

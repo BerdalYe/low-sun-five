@@ -4,6 +4,12 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-07a', date: 'Dec 7, 2026', title: 'Frame rate limit',
+    items: [
+      'Frame rate limit in Settings → Graphics: cap the game at 30, 60, 90, 120 or 144 frames per second for steadier motion, a cooler device and longer battery life. Off follows your screen, as before.',
+    ],
+  },
+  {
     id: '2026-12-06a', date: 'Dec 6, 2026', title: 'Weather and better lighting',
     items: [
       'Weather: pick Clear, Cloudy, Overcast, Rain, Fog or Storm in Settings → Graphics, or turn on Dynamic weather and it changes by itself every few minutes.',

@@ -2,6 +2,10 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 7, 2026: Frame rate limit
+
+- Frame rate limit in Settings → Graphics: cap the game at 30, 60, 90, 120 or 144 frames per second for steadier motion, a cooler device and longer battery life. Off follows your screen, as before.
+
 ## Dec 6, 2026: Weather and better lighting
 
 - Weather: pick Clear, Cloudy, Overcast, Rain, Fog or Storm in Settings → Graphics, or turn on Dynamic weather and it changes by itself every few minutes.
