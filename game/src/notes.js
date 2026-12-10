@@ -4,6 +4,13 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-11a', date: 'Dec 11, 2026', title: 'A new home, and a smoother game',
+    items: [
+      'Low Sun has a new home: low-sun.berdal.dev, with the game at low-sun.berdal.dev/game. The old address sends you there, and your best scores, settings and daily streak come along.',
+      'Smoother on the same graphics settings: the live reflections on your car cost about 40% less GPU time, with no visible difference.',
+    ],
+  },
+  {
     id: '2026-12-10a', date: 'Dec 10, 2026', title: 'Slippery rain, garage, and the ghost is back',
     items: [
       'Slippery rain: wet roads have less grip, so you need to brake earlier and the car slides sooner. Puddles are worse still: drive through one and the car skates for a moment, exactly where you see the water.',

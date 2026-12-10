@@ -1,6 +1,17 @@
 # Deploying Low Sun
 
-Live at **https://low-sun-five.berdal.dev**.
+Live at **https://low-sun.berdal.dev** (the website) and **https://low-sun.berdal.dev/game/** (the game).
+
+## Layout
+
+- The website is at the repository root: `index.html`, `style.css`, `site.js`, `img/`, `voice/`, `focal.woff`.
+- The game is in `game/`. Every path inside the game is relative, so it runs at `/game/` (and anywhere else).
+- The old address, **low-sun-five.berdal.dev**, serves the same files. Its front page sends players to the new address with their saved data (best scores, settings, daily streak, nickname) in the link, once the new address answers. Replays saved in the browser stay behind: they can't travel in a link.
+- Local testing with the same layout: `python tools/dev_server.py` (website at `http://localhost:5173/`, game at `/game/`). It reads the live leaderboards and never posts scores.
+
+## New address (one-time)
+
+In the Cloudflare dashboard: **Workers & Pages → low-sun-five → Settings → Domains & Routes → Add → Custom domain** → `low-sun.berdal.dev`. Keep `low-sun-five.berdal.dev` too: it's what sends old players over.
 
 The game runs as a **Cloudflare Worker with static assets**, connected to the GitHub repo **BerdalYe/low-sun-five**. Cloudflare serves the game's files as they are; the Worker (`worker/index.js`) only answers `/api/scores`, the leaderboards (world top 100, Near Miss top 100, one per daily challenge), stored in the **D1** database `low-sun-scores` (`worker/scores.js`).
 

@@ -4,8 +4,8 @@
 // - The rest (sounds, car, characters, images, font): the saved copy first, the network the first time. These files change
 //   name (or ?v=) when they change.
 // - Never: the leaderboards (/api/), anything that isn't a GET, partial requests (the streamed radio).
-const CACHE = 'lowsun-v1';
-const BASE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'lowsun-v2';      // v2: the game moved to /game/, every path is relative to this file
+const BASE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting()));
@@ -14,16 +14,16 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('lowsun-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-const frais = (url, req) => req.mode === 'navigate' || /\.(html|js|mjs|json|webmanifest)$/.test(url.pathname) || url.pathname === '/';
+const frais = (url, req) => req.mode === 'navigate' || /\.(html|js|mjs|json|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
 
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || req.headers.has('range')) return;
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/') || req.headers.has('range')) return;
   if (frais(url, req)) {
     e.respondWith(fetch(req).then((r) => {
       if (r.ok && r.status === 200) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return r;
-    }).catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((r) => r || caches.match('/index.html'))));
+    }).catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((r) => r || caches.match(new URL('./index.html', self.location).href))));
     return;
   }
   e.respondWith(caches.match(req).then((kept) => kept || fetch(req).then((r) => {

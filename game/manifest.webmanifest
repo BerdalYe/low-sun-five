@@ -1,0 +1,22 @@
+{
+  "name": "Low Sun",
+  "short_name": "Low Sun",
+  "description": "A sunset coast road, a classic coupé, traffic to weave through and everything to smash.",
+  "id": "./",
+  "start_url": "./?app=1",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#100d0a",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "apercu.jpg", "sizes": "1200x630", "type": "image/jpeg", "form_factor": "wide", "label": "Chain crashes on the boulevard" }
+  ]
+}

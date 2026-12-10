@@ -16,13 +16,15 @@ export const PRESETS = {
   extreme: { scale: 1.5, maxRes: 3840, refl: 5, cars: 40, shadows: true,  shadowDist: 600, peds: true,  aa: true, dof: true, post: true },      // render above the screen's resolution
 };
 // Reflections: cube size, faces redrawn per frame (half = 3 of 6), palm trees in the reflection.
+// PERFORMANCE: every level now redraws half the faces per frame (each face 30 times a second). On curved paint the difference
+// can't be seen, and the cube cost a third of the GPU time on High (2.6 ms of 7.7 at 1080p), more on Ultra and Max.
 export const REFL = [
   null,
-  { size: 128, half: true,  palms: false },
-  { size: 256, half: true,  palms: true },
-  { size: 256, half: false, palms: true },
-  { size: 512, half: false, palms: true },
-  { size: 1024, half: false, palms: true },
+  { size: 128, half: true, palms: false },
+  { size: 256, half: true, palms: true },
+  { size: 256, half: true, palms: true },
+  { size: 512, half: true, palms: true },
+  { size: 1024, half: true, palms: true },
 ];
 const LOOK = { fpsMax: 0, bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, fov: 1, fps: false, timeOfDay: 'sunset', timeCycle: false, weather: 'clear', weatherCycle: false };      // weather: clear, cloudy, overcast, rain, fog, storm      // timeOfDay: dawn, morning, noon, afternoon, sunset, dusk, night; timeCycle: time passes
 const SON = { vol: 1, music: 1, sfx: 1, engine: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, some, normal, chatty

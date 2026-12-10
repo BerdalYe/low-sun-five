@@ -10,4 +10,5 @@ package.json
 .assetsignore
 .gitignore
 *.md
-site
+murphy_voice_sample.mp3
+tools

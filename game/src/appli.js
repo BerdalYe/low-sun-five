@@ -11,7 +11,7 @@ export function startApp({ active = true } = {}) {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   // (locally, only with ?sw=1: a cache during development makes you doubt what you see)
   if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
-    addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('sw: ' + e)));
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('sw: ' + e)));
   }
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; notify(); });
   addEventListener('appinstalled', () => { installPrompt = null; notify(); });

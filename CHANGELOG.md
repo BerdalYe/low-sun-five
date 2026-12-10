@@ -2,6 +2,11 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 11, 2026: A new home, and a smoother game
+
+- Low Sun has a new home: low-sun.berdal.dev, with the game at low-sun.berdal.dev/game. The old address sends you there, and your best scores, settings and daily streak come along.
+- Smoother on the same graphics settings: the live reflections on your car cost about 40% less GPU time, with no visible difference.
+
 ## Dec 10, 2026: Slippery rain, garage, and the ghost is back
 
 - Slippery rain: wet roads have less grip, so you need to brake earlier and the car slides sooner. Puddles are worse still: drive through one and the car skates for a moment, exactly where you see the water.

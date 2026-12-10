@@ -4,9 +4,9 @@
 
 Cruise the coast at golden hour, weave through traffic for near misses, or plough into it and chain wrecks for points, with Murphy, your sarcastic in-car AI, commenting on every bad decision. It runs in the browser on a phone, a computer or with a gamepad. There's nothing to install.
 
-### ▶ [Play it at low-sun-five.berdal.dev](https://low-sun-five.berdal.dev)
+### ▶ [Play it at low-sun.berdal.dev/game](https://low-sun.berdal.dev/game/)
 
-![Low Sun: a black coupé flips over a pile-up on a pastel boulevard at sunset](apercu.jpg)
+![Low Sun: a black coupé flips over a pile-up on a pastel boulevard at sunset](game/apercu.jpg)
 
 ---
 
