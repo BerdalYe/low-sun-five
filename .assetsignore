@@ -10,3 +10,4 @@ package.json
 .assetsignore
 .gitignore
 *.md
+site
