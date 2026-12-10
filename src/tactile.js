@@ -1,49 +1,49 @@
-// Low Sun : commandes tactiles à boutons et plein écran.
-// - Pavé de conduite (réglage « Touch steering » = Buttons) : à gauche une barre de direction (le doigt glisse, la direction suit, en
-//   continu), à droite l'accélérateur, le frein (tenu à l'arrêt : marche arrière) et le frein à main. Chaque bouton suit son propre doigt.
-// - Plein écran : un bouton dans la barre du haut, la touche F, et le réglage « Fullscreen on start » (au premier toucher : le navigateur
-//   n'accepte le plein écran qu'après un geste du joueur). Sur iPhone, Safari ne le permet pas aux pages : le bouton ne s'affiche pas.
+// Low Sun: button touch controls and fullscreen.
+// - Driving pad ("Touch steering" setting = Buttons): on the left a steering bar (the finger slides, the steering follows,
+//   continuously), on the right the throttle, the brake (held when stopped: reverse) and the handbrake. Each button follows its own finger.
+// - Fullscreen: a button in the top bar, the F key, and the "Fullscreen on start" setting (on the first touch: the browser
+//   only accepts fullscreen after a player gesture). On iPhone, Safari doesn't allow it for pages: the button isn't shown.
 
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
-export const fsPossible = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
-export function pleinEcran(on = !fsEl()) {
+export const fsAvailable = () => !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+export function fullscreen(on = !fsEl()) {
   try {
     if (on && !fsEl()) { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: 'hide' })?.catch?.(() => {}); }
     else if (!on && fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {});
-  } catch (e) { /* refusé : rien */ }
+  } catch (e) { /* refused: nothing */ }
 }
 
-export class Tactile {
-  constructor({ cfg, isTouch, visible = true, buzz = () => {}, geste = () => {} }) {
-    this.cfg = cfg; this.isTouch = isTouch; this.buzz = buzz; this.geste = geste;      // geste : le premier toucher lance le jeu et le son, comme sur l'écran
+export class TouchPad {
+  constructor({ cfg, isTouch, visible = true, buzz = () => {}, gestureCb = () => {} }) {
+    this.cfg = cfg; this.isTouch = isTouch; this.buzz = buzz; this.gestureCb = gestureCb;      // gesture: the first touch starts the game and the sound, as on the screen
     this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0;
-    this.actif = false;
+    this.active = false;
     if (!visible) return;
     const css = document.createElement('style'); css.textContent = STYLE; document.head.appendChild(css);
-    this.fsBouton();
+    this.fsButton();
     if (isTouch) this.pave();
-    cfg.onChange(() => this.maj());
-    this.maj();
-    // réglage « plein écran au démarrage » : au premier toucher (ou clic, ou touche)
-    const premier = () => { if (this.cfg.s.autoFs) pleinEcran(true); removeEventListener('pointerup', premier, true); removeEventListener('keyup', premier, true); };
-    addEventListener('pointerup', premier, true); addEventListener('keyup', premier, true);
-    addEventListener('keydown', (e) => { if ((e.key === 'f' || e.key === 'F') && !e.repeat && e.target.tagName !== 'INPUT') pleinEcran(); });
+    cfg.onChange(() => this.updateAll());
+    this.updateAll();
+    // "fullscreen on start" setting: on the first touch (or click, or key)
+    const first_ = () => { if (this.cfg.s.autoFs) fullscreen(true); removeEventListener('pointerup', first_, true); removeEventListener('keyup', first_, true); };
+    addEventListener('pointerup', first_, true); addEventListener('keyup', first_, true);
+    addEventListener('keydown', (e) => { if ((e.key === 'f' || e.key === 'F') && !e.repeat && e.target.tagName !== 'INPUT') fullscreen(); });
   }
 
-  fsBouton() {
+  fsButton() {
     const b = this.fs = document.createElement('button');
     b.id = 'fsbtn'; b.className = 'hudbtn'; b.setAttribute('aria-label', 'Fullscreen');
-    const icone = () => { b.innerHTML = fsEl()
+    const icon = () => { b.innerHTML = fsEl()
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
       : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'; };
-    icone();
+    icon();
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
-    b.addEventListener('click', (e) => { e.stopPropagation(); pleinEcran(); });
-    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, icone);
-    if (fsPossible()) document.body.appendChild(b);
+    b.addEventListener('click', (e) => { e.stopPropagation(); fullscreen(); });
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, icon);
+    if (fsAvailable()) document.body.appendChild(b);
   }
 
-  // Le pavé : direction à gauche, pédales à droite
+  // The pad: steering on the left, pedals on the right
   pave() {
     const p = this.el = document.createElement('div');
     p.id = 'pave';
@@ -55,46 +55,46 @@ export class Tactile {
         <button class="pv-ga" data-b="gas" aria-label="Accelerate"><b>GAS</b></button>
       </div>`;
     document.body.appendChild(p);
-    // direction : le doigt posé n'importe où sur la barre, la direction suit sa position (centre = tout droit) ; on peut glisser d'un côté à l'autre
-    const dir = p.querySelector('.pv-dir'), curseur = dir.querySelector('i');
-    let doigt = null;
-    const lire = (e) => {
+    // steering: the finger placed anywhere on the bar, the steering follows its position (centre = straight ahead); you can slide from one side to the other
+    const dir = p.querySelector('.pv-dir'), cursor = dir.querySelector('i');
+    let finger = null;
+    const read = (e) => {
       const r = dir.getBoundingClientRect(), u = ((e.clientX - r.left) / r.width) * 2 - 1;
-      const k = Math.sign(u) * Math.min(1, Math.max(0, Math.abs(u) - 0.08) / 0.62);      // petite zone morte au centre, plein braquage avant le bord
+      const k = Math.sign(u) * Math.min(1, Math.max(0, Math.abs(u) - 0.08) / 0.62);      // small dead zone in the centre, full lock before the edge
       this.steer = k;
-      curseur.style.transform = `translateX(${(k * 0.5 * (r.width - 44)).toFixed(1)}px)`;
+      cursor.style.transform = `translateX(${(k * 0.5 * (r.width - 44)).toFixed(1)}px)`;
       dir.classList.toggle('g', k < -0.05); dir.classList.toggle('d', k > 0.05);
     };
-    dir.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); doigt = e.pointerId; try { dir.setPointerCapture(e.pointerId); } catch (_) {} lire(e); this.buzz(6); this.geste(); });
-    dir.addEventListener('pointermove', (e) => { if (e.pointerId === doigt) lire(e); });
-    const lache = (e) => { if (e.pointerId !== doigt) return; doigt = null; this.steer = 0; curseur.style.transform = ''; dir.classList.remove('g', 'd'); };
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) dir.addEventListener(ev, lache);
-    // pédales : tenues tant que le doigt reste posé
+    dir.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); finger = e.pointerId; try { dir.setPointerCapture(e.pointerId); } catch (_) {} read(e); this.buzz(6); this.gestureCb(); });
+    dir.addEventListener('pointermove', (e) => { if (e.pointerId === finger) read(e); });
+    const released = (e) => { if (e.pointerId !== finger) return; finger = null; this.steer = 0; cursor.style.transform = ''; dir.classList.remove('g', 'd'); };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) dir.addEventListener(ev, released);
+    // pedals: held as long as the finger stays down
     for (const b of p.querySelectorAll('[data-b]')) {
       const k = b.dataset.b;
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} this[k] = 1; b.classList.add('on'); this.buzz(k === 'hand' ? 12 : 6); this.geste(); });
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} this[k] = 1; b.classList.add('on'); this.buzz(k === 'hand' ? 12 : 6); this.gestureCb(); });
       const off = () => { this[k] = 0; b.classList.remove('on'); };
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off);
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     }
   }
 
-  // le mode de direction effectif ; tiltDispo : le téléphone envoie son inclinaison
+  // the effective steering mode; tiltDispo: the phone sends its tilt
   mode(tiltDispo) {
     const m = this.cfg.s.touchSteer;
     if (m === 'auto') return tiltDispo ? 'tilt' : 'swipe';
     return m;
   }
-  maj() {
-    this.actif = this.isTouch && this.cfg.s.touchSteer === 'buttons';
-    document.documentElement.classList.toggle('pad-buttons', this.actif);
-    if (!this.actif) { this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0; }
+  updateAll() {
+    this.active = this.isTouch && this.cfg.s.touchSteer === 'buttons';
+    document.documentElement.classList.toggle('pad-buttons', this.active);
+    if (!this.active) { this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0; }
   }
-  relacher() { this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0; if (this.el) for (const b of this.el.querySelectorAll('.on')) b.classList.remove('on'); }
+  releaseAll() { this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0; if (this.el) for (const b of this.el.querySelectorAll('.on')) b.classList.remove('on'); }
 }
 
 const STYLE = `
-/* à gauche, au-dessus du bouton « regarder derrière » : en haut il gênait le score (à droite) ou l'objectif du défi du jour (à gauche) */
+/* on the left, above the "look behind" button: at the top it got in the way of the score (right) or the daily challenge goal (left) */
 #fsbtn { left: max(12px, env(safe-area-inset-left)); top: calc(50% - 72px); }
 html.touch-ui #fsbtn { left: calc(max(12px, env(safe-area-inset-left)) + 3px); }
 html.framed #fsbtn { top: calc(50% - 72px); }
@@ -102,7 +102,7 @@ html.framed #fsbtn { top: calc(50% - 72px); }
 html.pad-buttons #pave { display: block; }
 #pave .pv-dir, #pave button { pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #pave .pv-dir { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px)); box-sizing: border-box; height: 84px;
-  width: clamp(120px, calc(100vw / var(--hud, 1) - 214px), 230px);      /* (dans un élément agrandi, vw l'est aussi : on divise par la taille du HUD, sinon la barre passait sous FREIN) */
+  width: clamp(120px, calc(100vw / var(--hud, 1) - 214px), 230px);      /* (in an enlarged element, vw is too: we divide by the HUD size, otherwise the bar went under BRAKE) */
   border-radius: 42px; background: rgba(0,0,0,.34); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; color: rgba(255,255,255,.7); font: 600 34px/1 Focal, system-ui, sans-serif; }
 #pave .pv-dir i { position: absolute; left: calc(50% - 22px); top: 20px; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.22); box-shadow: 0 0 0 1px rgba(255,255,255,.25); transition: transform .06s linear; }
 #pave .pv-dir.g .pv-g, #pave .pv-dir.d .pv-d { color: #ffff00; }
@@ -114,25 +114,25 @@ html.pad-buttons #pave { display: block; }
 #pave .pv-fr { grid-column: 1; grid-row: 2; width: 74px; height: 84px; border-radius: 18px; }
 #pave .pv-ga { grid-column: 2; grid-row: 1 / 3; width: 84px; height: 150px; border-radius: 22px; }
 #pave .pv-ga b, #pave .pv-fr b { font-weight: 700; }
-/* TÉLÉPHONE : un HUD plus compact, et rien sous les pouces. L'aide passe en haut, sous le score (en bas elle chevauchait le compteur). */
+/* PHONE: a more compact HUD, and nothing under the thumbs. The hint moves to the top, under the score (at the bottom it overlapped the speedometer). */
 html.touch-ui #speedo { transform: scale(.8); transform-origin: right bottom; }
 html.touch-ui #hint { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 92px); left: 64px; right: 64px; font-size: 13px; }
-html.pad-buttons #speedo { top: calc(max(10px, env(safe-area-inset-top)) + 54px); bottom: auto; transform: scale(.62); transform-origin: right top; }      /* les pédales prennent le bas : compteur en haut à droite */
+html.pad-buttons #speedo { top: calc(max(10px, env(safe-area-inset-top)) + 54px); bottom: auto; transform: scale(.62); transform-origin: right top; }      /* the pedals take the bottom: speedometer at the top right */
 html.pad-buttons #hint { left: 96px; right: 96px; }
-html.touch-ui #fps { right: auto; left: max(16px, env(safe-area-inset-left)); bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 44px); font-size: 11px; opacity: .8; }      /* sous le bouton du mode : en bas il tombait sur les pédales */
-html.pad-buttons #radio { bottom: calc(max(18px, calc(env(safe-area-inset-bottom) + 8px)) + 96px); max-width: max(140px, calc(100vw / var(--hud, 1) - 226px)); }      /* au-dessus de la barre de direction, pas sous les pédales */
+html.touch-ui #fps { right: auto; left: max(16px, env(safe-area-inset-left)); bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 44px); font-size: 11px; opacity: .8; }      /* under the mode button: at the bottom it landed on the pedals */
+html.pad-buttons #radio { bottom: calc(max(18px, calc(env(safe-area-inset-bottom) + 8px)) + 96px); max-width: max(140px, calc(100vw / var(--hud, 1) - 226px)); }      /* above the steering bar, not under the pedals */
 html.pad-buttons #radio em { max-width: none; }
 html.pad-buttons #sub { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 184px); max-width: calc(100vw - 28px); }
 html.pad-buttons #resetbtn { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 112px); }
-/* téléphone en paysage : peu de hauteur. Compteur en haut à droite quand les pédales prennent le bas, sous-titres et « Reset car »
-   entre la barre de direction et les pédales, pédales un peu moins hautes */
+/* phone in landscape: little height. Speedometer at the top right when the pedals take the bottom, subtitles and "Reset car"
+   between the steering bar and the pedals, slightly shorter pedals */
 @media (orientation: landscape) and (max-height: 520px) {
   html.touch-ui #speedo { transform: scale(.66); }
   html.touch-ui #hint { top: calc(max(10px, env(safe-area-inset-top)) + 88px); }
-  html.touch-ui #sub { bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * var(--hud, 1) * 124px); }      /* entre le bouton « regarder derrière » et le compteur */
-  html.touch-ui #radio { left: calc(max(14px, env(safe-area-inset-left)) + 62px); }      /* à droite des boutons du bord gauche : la radio peut monter sans les toucher */
+  html.touch-ui #sub { bottom: max(12px, env(safe-area-inset-bottom)); max-width: calc(100vw - 2 * var(--hud, 1) * 124px); }      /* between the "look behind" button and the speedometer */
+  html.touch-ui #radio { left: calc(max(14px, env(safe-area-inset-left)) + 62px); }      /* to the right of the left edge's buttons: the radio can go up without touching them */
   html.pad-buttons #speedo { top: calc(max(10px, env(safe-area-inset-top)) + 52px); bottom: auto; transform: scale(.6); transform-origin: right top; }
-  html.pad-buttons #sub { bottom: max(14px, env(safe-area-inset-bottom)); max-width: max(260px, calc(100vw - 2 * var(--hud, 1) * 258px)); }      /* entre la barre et les pédales ; s'il n'y tient pas, il monte au-dessus (hudplace.js) */
+  html.pad-buttons #sub { bottom: max(14px, env(safe-area-inset-bottom)); max-width: max(260px, calc(100vw - 2 * var(--hud, 1) * 258px)); }      /* between the bar and the pedals; if it doesn't fit, it moves up above (hudplace.js) */
   html.pad-buttons #radio { max-width: 320px; }
   html.pad-buttons #resetbtn { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); }
   #pave .pv-dir { height: 76px; border-radius: 38px; }

@@ -1,4 +1,4 @@
-// Boîtes instanciées (immeubles, murets, haies, parasols), palmiers, passants, ombres portées.
+// Instanced boxes (buildings, low walls, hedges, parasols), palm trees, pedestrians, cast shadows.
 import { HEAD, COMMON } from './sh_common.js';
 
 export const BOX_VS = HEAD + `
@@ -45,8 +45,8 @@ in vec2 vSD;
 flat in vec4 vSize;
 flat in vec4 vCol;
 flat in vec3 vPar;
-uniform vec4 uFeux[3];      // carrefours proches : abscisse, feu du boulevard, feu de la rue transversale
-uniform vec4 uTrous[8];     // CASSE : rez-de-chaussée cassés (abscisse, demi-largeur, haut, bas)
+uniform vec4 uTrafficLights[3];      // nearby junctions: distance, boulevard light, cross street light
+uniform vec4 uHoles[8];     // SMASH: broken ground floors (distance, half width, top, bottom)
 out vec4 o;
 
 float rectM(vec2 p, vec2 lo, vec2 hi, vec2 fw){
@@ -91,7 +91,7 @@ void main(){
   float faceW = frontal ? W : Dp;
   float y = vL.y;
   vec2 fw = vec2(max(fwidth(u), 1e-4), max(fwidth(y), 1e-4));
-  float far = sat(max(fw.x, fw.y) * 1.3);          // 1 quand un pixel couvre près d'un mètre
+  float far = sat(max(fw.x, fw.y) * 1.3);          // 1 when a pixel covers nearly a metre
   vec3 alb = base;
   float glass = 0.0;
   vec3 gcol = vec3(0.0);
@@ -99,12 +99,12 @@ void main(){
   float spec = 0.0;
 
   if (style == 0 && !roof) {
-    // petit immeuble pastel : bandeaux, casquettes blanches, fenêtres à cadre
+    // small pastel building: bands, white canopies, framed windows
     float fh = 3.3;
     float nfl = max(1.0, floor((H - 0.9) / fh + 0.5));
     float fl = min(floor(y / fh), nfl - 1.0);
     float fy = y - fl * fh;
-    float par = step(nfl * fh, y);
+    float parapet = step(nfl * fh, y);
     float nb = max(1.0, floor(faceW / 3.5 + 0.5));
     float bw = faceW / nb;
     float bi = floor(u / bw);
@@ -112,14 +112,14 @@ void main(){
     float hw = bw * 0.30;
     float w0 = fl < 0.5 ? 0.30 : 0.95;
     float w1 = fl < 0.5 ? 2.55 : 2.50;
-    float win = rectM(vec2(bu, fy), vec2(-hw, w0), vec2(hw, w1), fw) * (1.0 - par);
-    float frame = rectM(vec2(bu, fy), vec2(-hw - 0.09, w0 - 0.09), vec2(hw + 0.09, w1 + 0.09), fw) * (1.0 - par);
+    float win = rectM(vec2(bu, fy), vec2(-hw, w0), vec2(hw, w1), fw) * (1.0 - parapet);
+    float frame = rectM(vec2(bu, fy), vec2(-hw - 0.09, w0 - 0.09), vec2(hw + 0.09, w1 + 0.09), fw) * (1.0 - parapet);
     float mull = max(lineM(bu, 0.028, fw.x), lineM(fy - (w0 + w1) * 0.5 - 0.30, 0.022, fw.y));
-    float eb = rectM(vec2(u, fy), vec2(0.5, 2.64), vec2(faceW - 0.5, 2.84), fw) * (1.0 - par);
-    float ebSh = rectM(vec2(u, fy), vec2(0.5, 2.36), vec2(faceW - 0.5, 2.64), fw * 2.0) * (1.0 - par);
+    float eb = rectM(vec2(u, fy), vec2(0.5, 2.64), vec2(faceW - 0.5, 2.84), fw) * (1.0 - parapet);
+    float ebSh = rectM(vec2(u, fy), vec2(0.5, 2.36), vec2(faceW - 0.5, 2.64), fw * 2.0) * (1.0 - parapet);
     float sl = 0.0;
     for (int i = 0; i < 3; i++) sl += lineM(fy - (0.22 + 0.17 * float(i)), 0.035, fw.y);
-    sl *= step(0.5, fl) * rectM(vec2(u, 0.5), vec2(faceW * 0.12, 0.0), vec2(faceW * 0.88, 1.0), vec2(fw.x, 1.0)) * (1.0 - par);
+    sl *= step(0.5, fl) * rectM(vec2(u, 0.5), vec2(faceW * 0.12, 0.0), vec2(faceW * 0.88, 1.0), vec2(fw.x, 1.0)) * (1.0 - parapet);
     sl *= 1.0 - far;
     alb = base * (0.90 + 0.20 * fbm2(vec2(u * 0.7, y * 0.7) + seed * 40.0));
     alb *= 1.0 - 0.14 * smoothstep(0.45, 1.0, vnoise(vec2(u * 1.6 + seed * 9.0, y * 0.22)));
@@ -136,17 +136,17 @@ void main(){
     gcol = mix(gcol, vec3(1.55, 1.02, 0.50) * (0.55 + 0.45 * vnoise(vec2(bu * 5.0, fy * 3.0) + seed * 9.0)), max(shop * 0.72, step(0.90, gs) * step(0.5, fl) * 0.55));
     alb = mix(alb, vec3(0.80, 0.78, 0.74), win * mull);
   } else if (style == 1 && !roof) {
-    // immeuble moyen : bandeaux vitrés, balcons filants en façade
+    // medium building: glazed bands, continuous balconies along the facade
     float fh = 3.2;
     float nfl = max(1.0, floor((H - 1.0) / fh + 0.5));
     float fl = min(floor(y / fh), nfl - 1.0);
     float fy = y - fl * fh;
-    float par = step(nfl * fh, y);
+    float parapet = step(nfl * fh, y);
     float nb = max(1.0, floor(faceW / 4.2 + 0.5));
     float bw = faceW / nb;
     float bi = floor(u / bw);
     float bu = u - (bi + 0.5) * bw;
-    float win = rectM(vec2(bu, fy), vec2(-bw * 0.5 + 0.28, 0.95), vec2(bw * 0.5 - 0.28, 2.55), fw) * (1.0 - par);
+    float win = rectM(vec2(bu, fy), vec2(-bw * 0.5 + 0.28, 0.95), vec2(bw * 0.5 - 0.28, 2.55), fw) * (1.0 - parapet);
     alb = base * (0.90 + 0.18 * fbm2(vec2(u * 0.5, y * 0.5) + seed * 40.0));
     alb *= 1.0 - 0.12 * smoothstep(0.45, 1.0, vnoise(vec2(u * 1.4 + seed * 9.0, y * 0.2)));
     glass = win * (1.0 - lineM(bu, 0.03, fw.x) * 0.9);
@@ -154,16 +154,16 @@ void main(){
     if (frontal) {
       float slab = rectM(vec2(u, fy), vec2(0.4, -0.02), vec2(faceW - 0.4, 0.24), fw);
       float rail = rectM(vec2(u, fy), vec2(0.4, 0.24), vec2(faceW - 0.4, 1.20), fw);
-      float bal = lineM(fract(u / 0.14) - 0.5, 0.16, fw.x / 0.14) * (1.0 - far);
+      float ballSeen = lineM(fract(u / 0.14) - 0.5, 0.16, fw.x / 0.14) * (1.0 - far);
       float topr = lineM(fy - 1.20, 0.035, fw.y);
-      alb = mix(alb, vec3(0.80, 0.78, 0.74), max(slab, max(rail * bal * 0.75, topr * step(0.4, u) * step(u, faceW - 0.4))));
+      alb = mix(alb, vec3(0.80, 0.78, 0.74), max(slab, max(rail * ballSeen * 0.75, topr * step(0.4, u) * step(u, faceW - 0.4))));
       glass *= 1.0 - max(slab, rail * 0.55);
       occ *= 1.0 - 0.40 * rectM(vec2(u, fy), vec2(0.4, 2.75), vec2(faceW - 0.4, 3.25), fw * 2.0);
     }
     alb = mix(alb, vec3(0.80, 0.78, 0.74), smoothstep(H - 0.3 - fw.y, H - 0.3 + fw.y, y));
     alb *= mix(0.72, 1.0, smoothstep(0.4, 0.6, y));
   } else if (style == 2 && !roof) {
-    // tour de verre
+    // glass tower
     float fh = 3.6;
     float fl = floor(y / fh);
     float fy = y - fl * fh;
@@ -180,7 +180,7 @@ void main(){
     glass = (1.0 - mullV * 0.85) * (1.0 - crown);
     alb = mix(vec3(0.20, 0.21, 0.22), vec3(0.62, 0.61, 0.59), crown);
   } else if (style == 3 && !roof) {
-    // tour à balcons blancs
+    // tower with white balconies
     float fh = 3.3;
     float fl = floor(y / fh);
     float fy = y - fl * fh;
@@ -228,28 +228,28 @@ void main(){
     alb *= mix(0.80, 1.0, smoothstep(0.0, 0.35, y));
   }
 
-  // >>> CASSE rez-de-chaussée cassé : vitrine explosée (l'ouverture reste, noire) ou mur éventré (bord déchiqueté, maçonnerie à nu)
+  // >>> SMASH broken ground floor: shattered shop window (the opening stays, black) or smashed wall (jagged edge, bare masonry)
   if (style <= 1 && frontal && vNL.z > 0.5 && y < 3.6) {
     for (int i = 0; i < 8; i++) {
-      vec4 t = uTrous[i];
+      vec4 t = uHoles[i];
       float du = abs(vSD.x - t.x);
       if (t.y <= 0.0 || du > t.y + 0.7) continue;
-      float brut = step(t.w, -0.5);
+      float rough = step(t.w, -0.5);
       float nz = (vnoise(vec2(vSD.x, y) * 1.9 + seed * 7.0) - 0.5) * 0.7 + (vnoise(vec2(vSD.x, y) * 6.0) - 0.5) * 0.18;
-      float e = max(du - t.y, max(y - t.z, t.w - y)) + nz * brut;
+      float e = max(du - t.y, max(y - t.z, t.w - y)) + nz * rough;
       if (e < 0.0) {
-        // l'intérieur : sombre, un peu de lumière au sol près de l'ouverture, des éclats restés dans le cadre
-        float dent = (1.0 - brut) * step(0.72, vnoise(vec2(vSD.x * 9.0, y * 2.5) + seed * 3.0)) * smoothstep(-0.30, -0.02, e);
+        // the inside: dark, a little light on the floor near the opening, shards left in the frame
+        float dent = (1.0 - rough) * step(0.72, vnoise(vec2(vSD.x * 9.0, y * 2.5) + seed * 3.0)) * smoothstep(-0.30, -0.02, e);
         alb = mix(vec3(0.010, 0.010, 0.011) + vec3(0.05, 0.04, 0.03) * smoothstep(0.9, 0.0, y), vec3(0.20, 0.24, 0.24), dent);
         glass = 0.0; occ = 1.0;
-      } else if (e < 0.26 && brut > 0.5) {
+      } else if (e < 0.26 && rough > 0.5) {
         float k = 1.0 - e / 0.26;
         alb = mix(alb, vec3(0.30, 0.20, 0.15) * (0.6 + 0.8 * vnoise(vec2(vSD.x, y) * 11.0)), k);
         glass *= 1.0 - k;
       }
     }
   }
-  // <<< CASSE
+  // <<< SMASH
   vec2 sunL = sunLocal(vPar.z);
   float tEl = sunTanEl();
   float ndl = max(dot(N, uSunDir), 0.0);
@@ -257,36 +257,36 @@ void main(){
   if (ndl > 0.0 && vSD.y < 8.0) vis = 1.0 - palmShadow(vSD, vPos.y, sunL, tEl);
   float aoG = mix(0.78, 1.0, smoothstep(0.0, 2.5, vPos.y));
   vec3 col = alb * (SUN_E * ndl * vis * occ + ambient(N) * aoG * mix(0.7, 1.0, occ));
-  col += alb * lampes(vSD, vPos.y, N) * occ;      // HEURE : la nuit, les lampadaires éclairent façades et mobilier
+  col += alb * streetLights(vSD, vPos.y, N) * occ;      // TIME OF DAY: at night, the streetlights light facades and furniture
   col = mix(col, gcol, sat(glass));
-  // HEURE la nuit : environ une fenêtre sur deux est allumée (chaude, parfois la lueur bleue d'un écran), et la tête des lampadaires brille
-  if (uCielK.z > 0.01 && style != 5) {
+  // TIME OF DAY at night: about one window in two is lit (warm, sometimes the blue glow of a screen), and the streetlight heads shine
+  if (uSkyK.z > 0.01 && style != 5) {
     if (glass > 0.05) {
       float hw = hash21(floor(vec2(u / 3.2, y / 3.3)) + seed * 113.0);
       vec3 wc = mix(vec3(1.0, 0.70, 0.40), vec3(0.62, 0.74, 1.0), step(0.82, hw)) * (0.6 + 0.8 * fract(hw * 37.0));
-      col += wc * 1.5 * step(0.48, hw) * sat(glass) * uCielK.z;
+      col += wc * 1.5 * step(0.48, hw) * sat(glass) * uSkyK.z;
     }
-    if (vPos.y > 7.2 && abs(vSD.y + 6.55) < 0.4 && base.r > 0.4 && vNL.y < -0.5) col += vec3(1.0, 0.72, 0.38) * 16.0 * uCielK.z;
+    if (vPos.y > 7.2 && abs(vSD.y + 6.55) < 0.4 && base.r > 0.4 && vNL.y < -0.5) col += vec3(1.0, 0.72, 0.38) * 16.0 * uSkyK.z;
   }
   if (style == 5) {
     col = base * 5.0;
-    // >>> CARREFOUR feu tricolore vivant (vPar.x = 1 : feu du boulevard, 2 : feu de la rue transversale)
+    // >>> JUNCTION live traffic light (vPar.x = 1: boulevard light, 2: cross street light)
     if (vPar.x > 0.5) {
       float S = floor(vSD.x / 960.0 + 0.5) * 960.0;
-      vec2 etat = vec2(2.0);
-      for (int i = 0; i < 3; i++) if (abs(uFeux[i].x - S) < 1.0 && abs(vSD.x - S) < 20.0) etat = uFeux[i].yz;
-      float e = vPar.x < 1.5 ? etat.x : etat.y;
+      vec2 stateOf = vec2(2.0);
+      for (int i = 0; i < 3; i++) if (abs(uTrafficLights[i].x - S) < 1.0 && abs(vSD.x - S) < 20.0) stateOf = uTrafficLights[i].yz;
+      float e = vPar.x < 1.5 ? stateOf.x : stateOf.y;
       col = (e > 1.5 ? vec3(0.10, 1.0, 0.45) : (e > 0.5 ? vec3(1.0, 0.55, 0.05) : vec3(1.0, 0.07, 0.04))) * 5.0;
     }
-    // <<< CARREFOUR
+    // <<< JUNCTION
   }
   o = enc(applyHaze(col, I, dist), 1.0);
 }
 `;
 
-// >>> ARBRES palmiers : tronc annelé, fuselé, un peu courbe ; palmes plus fournies ; noix de coco ; et tout ce qu'il faut pour les abattre
-// (cassure déchiquetée, souche, tronc qui tombe et fléchit, couronne qui s'écrase, palmes détachées).
-// Un palmier debout ne fournit que iPosH et iPar : les autres attributs d'instance valent alors (0, 0, 0, 1).
+// >>> TREES palm trees: ringed, tapered, slightly curved trunk; fuller fronds; coconuts; and everything needed to fell them
+// (jagged break, stump, trunk that falls and flexes, crown that crushes, loose fronds).
+// A standing palm tree only provides iPosH and iPar: the other instance attributes are then (0, 0, 0, 1).
 export const PALM_VS = HEAD + `
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
@@ -294,61 +294,61 @@ layout(location=2) in vec2 aUV;
 layout(location=3) in float aKind;
 layout(location=4) in vec4 iPosH;
 layout(location=5) in vec4 iPar;
-layout(location=6) in vec4 iFall;     // sens de la flexion dans le repère du palmier (x, z) ; mode : 0 debout, 1 tronc abattu et sa couronne, 2 souche, 3 palme détachée ; hauteur du sol sous la couronne
-layout(location=7) in vec4 iQuat;     // orientation du morceau abattu (x, y, z, w)
-layout(location=8) in vec4 iBase;     // position du bout cassé (ou de la palme détachée) ; hauteur de la cassure au-dessus du pied
-layout(location=9) in vec4 iEtat;     // flexion du tronc, écrasement de la couronne, frémissement des palmes, traînée des palmes (palme détachée : x = fondu)
-layout(location=10) in vec4 iPlus;    // part des palmes déjà détachées, graine, 1 si les noix sont tombées, cambrure du tronc
+layout(location=6) in vec4 iFall;     // direction of the flex in the palm tree's frame (x, z); mode: 0 standing, 1 felled trunk and its crown, 2 stump, 3 loose frond; ground height under the crown
+layout(location=7) in vec4 iQuat;     // orientation of the felled piece (x, y, z, w)
+layout(location=8) in vec4 iBase;     // position of the broken end (or of the loose frond); height of the break above the foot
+layout(location=9) in vec4 iState;     // trunk flex, crown crush, frond quiver, frond drag (loose frond: x = fade)
+layout(location=10) in vec4 iPlus;    // share of fronds already detached, seed, 1 if the coconuts have fallen, trunk bend
 uniform mat4 uViewProj;
 uniform float uTime;
 out vec3 vPos;
 out vec3 vN;
 out vec2 vUV;
-out float vKind;                      // kind du sommet + 4 × mode + 16 × graine (sur 64 valeurs)
-out vec2 vCut;                        // tronc : hauteur dans la zone d'éclats (m) ; palmes : fondu. Puis hauteur relative le long du tronc.
-// (peu de sorties, et aucune marquée « flat » : sur une puce à tuiles, chaque flottant sorti par sommet se paie)
-const float ECL = 0.20;               // demi-hauteur de la zone d'éclats autour de la cassure (comme ECLAT dans casse.js)
+out float vKind;                      // vertex kind + 4 × mode + 16 × seed (over 64 values)
+out vec2 vCut;                        // trunk: height in the splinter zone (m); fronds: fade. Then relative height along the trunk.
+// (few outputs, and none marked "flat": on a tiled GPU, each float output per vertex costs)
+const float ECL = 0.20;               // half height of the splinter zone around the break (like ECLAT in casse.js)
 vec3 rotq(vec4 q, vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-float rayon(float h){ return mix(0.205, 0.108, pow(h, 0.85)) + 0.11 * exp(-h * 16.0) + 0.05 * smoothstep(0.90, 0.97, h); }
-vec2 courbe(float h, vec2 lean, float rot){ return lean * pow(h, 1.7) + vec2(cos(rot * 5.0), sin(rot * 5.0)) * (0.75 * h * (1.0 - h)); }
+float radius(float h){ return mix(0.205, 0.108, pow(h, 0.85)) + 0.11 * exp(-h * 16.0) + 0.05 * smoothstep(0.90, 0.97, h); }
+vec2 curve(float h, vec2 lean, float rot){ return lean * pow(h, 1.7) + vec2(cos(rot * 5.0), sin(rot * 5.0)) * (0.75 * h * (1.0 - h)); }
 void main(){
   float H = iPosH.w, rot = iPar.x, sc = iPar.w, mode = iFall.z, hc = iBase.w;
   vec2 lean = iPar.yz;
   float c = cos(rot), s = sin(rot);
   float kc = floor(aKind + 0.01), fi = fract(aKind + 0.001) * 64.0;
-  vec3 pl, n, wp;                     // position et normale au repos, par rapport au pied
+  vec3 pl, n, wp;                     // position and normal at rest, relative to the foot
   vec2 cut = vec2(kc < 0.5 ? 99.0 : 1.0, 0.0);
   vec2 uv = aUV;
-  bool vide = false;                  // sommet escamoté
-  float tt = 1.0;                     // position le long du morceau qui tombe : 0 à la cassure, 1 au sommet
+  bool empty = false;                  // vertex hidden
+  float tt = 1.0;                     // position along the falling piece: 0 at the break, 1 at the top
   if (mode > 2.5) {
-    // palme détachée : elle tourne autour de son milieu et ondule en planant
+    // loose frond: it turns around its middle and undulates as it glides
     vec3 p = (aPos - iPosH.xyz) * sc;
     float u = aUV.y - 0.5;
-    p.y += sin(uTime * 4.3 + iPlus.y * 40.0 + aUV.y * 2.0) * iEtat.z * u * u * 2.4;
+    p.y += sin(uTime * 4.3 + iPlus.y * 40.0 + aUV.y * 2.0) * iState.z * u * u * 2.4;
     wp = iBase.xyz + rotq(iQuat, p);
     wp.y = max(wp.y, iFall.w + 0.03 + 0.05 * abs(aUV.x) + 0.10 * fract(aUV.y * 2.3 + iPlus.y * 7.0));
     n = rotq(iQuat, aNrm);
-    vide = kc < 0.5 || kc > 2.5;
-    cut.x = iEtat.x;
+    empty = kc < 0.5 || kc > 2.5;
+    cut.x = iState.x;
   } else {
     if (kc < 0.5) {
       float cap = aPos.y < -0.5 ? 1.0 : aPos.y > 1.5 ? 2.0 : 0.0;
       float h0 = mode > 0.5 && mode < 1.5 ? (hc - ECL) / H : 0.0, h1 = mode > 1.5 ? (hc + ECL) / H : 1.0;
       float hh = mix(h0, h1, clamp(aPos.y, 0.0, 1.0));
       if (cap > 0.5) {
-        // bouchon : le cœur du bois, en retrait dans la zone d'éclats ; il n'existe que du côté de la cassure
-        vide = mode < 0.5 || (mode < 1.5) != (cap < 1.5);
+        // cap: the heartwood, set back in the splinter zone; it only exists on the side of the break
+        empty = mode < 0.5 || (mode < 1.5) != (cap < 1.5);
         float ctr = step(dot(aPos.xz, aPos.xz), 0.25);
         hh = (mode < 1.5 ? hc + ECL * 0.45 : hc - ECL * 0.45) / H;
-        float rr = rayon(hh) * 0.985;
-        vec2 bend = courbe(hh, lean, rot);
+        float rr = radius(hh) * 0.985;
+        vec2 bend = curve(hh, lean, rot);
         pl = vec3(aPos.x * rr + bend.x, hh * H - ctr * ECL * (mode < 1.5 ? 0.9 : 0.45), aPos.z * rr + bend.y);
         n = vec3(aPos.x * 0.6, cap < 1.5 ? -1.0 : 1.0, aPos.z * 0.6);
         uv = aPos.xz;
       } else {
-        float rr = rayon(hh);
-        vec2 bend = courbe(hh, lean, rot);
+        float rr = radius(hh);
+        vec2 bend = curve(hh, lean, rot);
         pl = vec3(aPos.x * rr + bend.x, hh * H, aPos.z * rr + bend.y);
         n = vec3(aPos.x, 0.0, aPos.z);
         uv = vec2(aUV.x, hh * H);
@@ -362,32 +362,32 @@ void main(){
       if (kc < 2.5) {
         p.y += sin(uTime * 1.4 + rot * 7.0 + aUV.y * 2.5) * 0.11 * u2 * sc;
         if (mode > 0.5) {
-          // frémissement : chaque palme vibre à sa façon après le choc
-          p.y += sin(uTime * 27.0 + fi * 2.1) * iEtat.z * 0.22 * u2 * sc;
-          p.xz += vec2(cos(fi * 1.3), sin(fi * 1.3)) * (sin(uTime * 21.0 + fi * 3.7) * iEtat.z * 0.16 * u2 * sc);
-          vide = fract(fi * 0.618 + iPlus.y) < iPlus.x;
+          // quiver: each frond vibrates in its own way after the impact
+          p.y += sin(uTime * 27.0 + fi * 2.1) * iState.z * 0.22 * u2 * sc;
+          p.xz += vec2(cos(fi * 1.3), sin(fi * 1.3)) * (sin(uTime * 21.0 + fi * 3.7) * iState.z * 0.16 * u2 * sc);
+          empty = fract(fi * 0.618 + iPlus.y) < iPlus.x;
         }
-      } else vide = iPlus.z > 0.5;
+      } else empty = iPlus.z > 0.5;
       vec3 pr = vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
-      if (mode > 0.5 && kc < 2.5) pr.xz -= iFall.xy * (iEtat.w * u2 * 3.2 * sc);      // les palmes traînent derrière la couronne qui tombe
+      if (mode > 0.5 && kc < 2.5) pr.xz -= iFall.xy * (iState.w * u2 * 3.2 * sc);      // the fronds drag behind the falling crown
       pl = vec3(lean.x, H, lean.y) + pr;
       n = vec3(aNrm.x * c - aNrm.z * s, aNrm.y, aNrm.x * s + aNrm.z * c);
-      if (mode > 1.5) vide = true;
+      if (mode > 1.5) empty = true;
     }
     if (mode > 0.5 && mode < 1.5) {
-      // morceau abattu : il tourne d'un bloc autour de son bout cassé, fléchit (bout qui fouette) et se cambre (milieu qui plie)
-      vec2 b0 = courbe(hc / H, lean, rot);
+      // felled piece: it turns as a block around its broken end, flexes (the end whips) and bends (the middle folds)
+      vec2 b0 = curve(hc / H, lean, rot);
       float L = H - hc;
       vec3 rel = pl - vec3(b0.x, hc, b0.y);
-      rel.xz += iFall.xy * (L * (iEtat.x * tt * tt + iPlus.w * 4.0 * tt * (1.0 - tt)));
+      rel.xz += iFall.xy * (L * (iState.x * tt * tt + iPlus.w * 4.0 * tt * (1.0 - tt)));
       wp = iBase.xyz + rotq(iQuat, rel);
       n = rotq(iQuat, n);
       if (kc > 0.5 && kc < 2.5) {
-        // couronne : au sol, les palmes du dessus s'affaissent et s'étalent, celles du dessous s'écrasent
-        vec3 cw = iBase.xyz + rotq(iQuat, vec3(lean.x - b0.x + iFall.x * L * iEtat.x, L, lean.y - b0.y + iFall.y * L * iEtat.x));
+        // crown: on the ground, the upper fronds sag and spread, the lower ones crush
+        vec3 cw = iBase.xyz + rotq(iQuat, vec3(lean.x - b0.x + iFall.x * L * iState.x, L, lean.y - b0.y + iFall.y * L * iState.x));
         vec3 off = wp - cw;
-        float k = iEtat.y, up = max(off.y, 0.0);
-        float dy = up * k * (0.20 + 0.50 * aUV.y * sqrt(aUV.y));              // le pied de la palme tient, son bout retombe en arc
+        float k = iState.y, up = max(off.y, 0.0);
+        float dy = up * k * (0.20 + 0.50 * aUV.y * sqrt(aUV.y));              // the frond's base holds, its tip droops in an arc
         off.xz += normalize(off.xz + vec2(1e-3)) * (dy * 0.55);
         off.y -= dy + 0.22 * k * aUV.y * aUV.y * sc;
         wp = cw + off;
@@ -395,13 +395,13 @@ void main(){
       }
     } else wp = iPosH.xyz + pl;
   }
-  if (vide) wp = vec3(0.0);
+  if (empty) wp = vec3(0.0);
   vPos = wp;
   vN = n;
   vUV = uv;
   vKind = aKind + 4.0 * mode + 16.0 * floor(fract(iPlus.y) * 64.0);
   vCut = cut;
-  gl_Position = vide ? vec4(2.0, 2.0, 2.0, 1.0) : uViewProj * vec4(wp, 1.0);
+  gl_Position = empty ? vec4(2.0, 2.0, 2.0, 1.0) : uViewProj * vec4(wp, 1.0);
 }
 `;
 
@@ -412,7 +412,7 @@ in vec2 vUV;
 in float vKind;
 in vec2 vCut;
 out vec4 o;
-// Ligne de déchirure autour du tronc (0 à 0,40 m) : des dents inégales. La souche garde ce que le tronc abattu perd.
+// Tear line around the trunk (0 to 0.40 m): uneven teeth. The stump keeps what the felled trunk loses.
 float dent(float a, float g){
   float x = a * 9.0, k = floor(x), f = fract(x);
   float d = hash11(k * 7.3 + g * 91.0) * (1.0 - abs(2.0 * f - 1.0));
@@ -424,46 +424,46 @@ void main(){
   vec3 toF = vPos - uCam;
   float dist = length(toF);
   vec3 I = toF / dist;
-  if (dist < 3.4 && hash21(gl_FragCoord.xy) > (dist - 1.5) / 1.9) discard;      // CASSE : la caméra suit la voiture entre les palmiers, un tronc qui la frôle s'efface
+  if (dist < 3.4 && hash21(gl_FragCoord.xy) > (dist - 1.5) / 1.9) discard;      // SMASH: the camera follows the car between the palm trees, a trunk grazing it fades out
   vec3 N = normalize(vN);
-  float g64 = floor(vKind * 0.0625 + 0.0005), km = vKind - 16.0 * g64, graine = g64 / 64.0;
+  float g64 = floor(vKind * 0.0625 + 0.0005), km = vKind - 16.0 * g64, seedOf = g64 / 64.0;
   float mode = floor(km * 0.25 + 0.001), kl = km - 4.0 * mode, kc = floor(kl + 0.01);
   vec3 col;
   if (kc < 0.5) {
     vec3 alb;
     float frais = 0.0, ombre = 1.0;
-    if (mode > 0.5 && dot(N, I) > 0.0) { N = -N; frais = 1.0; ombre = 0.62; }      // on voit l'intérieur du tronc cassé
+    if (mode > 0.5 && dot(N, I) > 0.0) { N = -N; frais = 1.0; ombre = 0.62; }      // we see the inside of the broken trunk
     if (kl > 0.1) {
-      // cœur du bois mis à nu : clair, fibreux, piqué de points sombres
+      // bare heartwood: light, fibrous, dotted with dark specks
       float r = length(vUV);
-      float pts = smoothstep(0.50, 0.75, vnoise(vUV * 21.0 + graine * 40.0));
-      alb = mix(vec3(0.60, 0.46, 0.27), vec3(0.72, 0.60, 0.40), vnoise(vUV * 5.0 + graine * 9.0)) * (1.0 - 0.45 * pts) * (0.72 + 0.28 * smoothstep(1.0, 0.55, r));
+      float pts = smoothstep(0.50, 0.75, vnoise(vUV * 21.0 + seedOf * 40.0));
+      alb = mix(vec3(0.60, 0.46, 0.27), vec3(0.72, 0.60, 0.40), vnoise(vUV * 5.0 + seedOf * 9.0)) * (1.0 - 0.45 * pts) * (0.72 + 0.28 * smoothstep(1.0, 0.55, r));
     } else {
       float hm = vUV.y, an = vUV.x;
       if (mode > 0.5) {
-        float e = vCut.x - dent(an, graine);
+        float e = vCut.x - dent(an, seedOf);
         if (mode > 1.5) e = -e;
         if (e < 0.0) discard;
-        frais = max(frais, 1.0 - smoothstep(0.0, 0.035, e));                       // tranche claire au bord de la déchirure
+        frais = max(frais, 1.0 - smoothstep(0.0, 0.035, e));                       // light edge at the rim of the tear
       }
-      // écorce : des anneaux serrés (les cicatrices des palmes), des fibres, un pied plus sombre, du vert-de-gris sous la couronne
+      // bark: tight rings (the scars of the fronds), fibres, a darker foot, verdigris under the crown
       float w = vnoise(vec2(an * 16.0, hm * 1.3));
       float ph = hm * (7.5 + 3.5 * vCut.y) + (w - 0.5) * 0.45;
       float fr = fract(ph), id = floor(ph);
-      float net = 1.0 - sat(fwidth(ph) * 1.6);                                     // au loin les anneaux se fondent
-      float lip = mix(0.84, smoothstep(0.0, 0.22, fr) * (1.0 - smoothstep(0.86, 1.0, fr)), net);
-      alb = vec3(0.35, 0.300, 0.245) * (0.88 + 0.22 * hash11(id * 1.7 + graine * 13.0) * net);
+      float sharp = 1.0 - sat(fwidth(ph) * 1.6);                                     // far away the rings blend
+      float lip = mix(0.84, smoothstep(0.0, 0.22, fr) * (1.0 - smoothstep(0.86, 1.0, fr)), sharp);
+      alb = vec3(0.35, 0.300, 0.245) * (0.88 + 0.22 * hash11(id * 1.7 + seedOf * 13.0) * sharp);
       alb *= 0.70 + 0.30 * lip;
       alb *= 0.78 + 0.44 * vnoise(vec2(an * 44.0, hm * 2.4));
       alb = mix(alb, alb * vec3(0.78, 0.88, 0.66), smoothstep(0.82, 1.0, vCut.y) * 0.6);
       alb *= mix(0.72, 1.0, smoothstep(0.0, 0.07, vCut.y)) * mix(1.0, 0.62, smoothstep(0.93, 1.0, vCut.y));
-      if (mode < 0.5 || mode > 1.5) N = normalize(N + vec3(0.0, (fr - 0.45) * 0.55 * net, 0.0));      // debout, chaque anneau fait un léger bourrelet
+      if (mode < 0.5 || mode > 1.5) N = normalize(N + vec3(0.0, (fr - 0.45) * 0.55 * sharp, 0.0));      // standing, each ring makes a slight ridge
       if (frais > 0.0) alb = mix(alb, vec3(0.66, 0.52, 0.31) * (0.62 + 0.6 * vnoise(vec2(an * 70.0, hm * 6.0))), frais);
     }
     float ndl = max(dot(N, uSunDir), 0.0);
     col = alb * (SUN_E * ndl + ambient(N)) * ombre;
   } else if (kc > 2.5) {
-    // noix de coco : vertes ou brunes, à l'ombre de la couronne
+    // coconuts: green or brown, in the crown's shade
     float hn = hash11(vUV.x * 71.0 + 3.0);
     vec3 alb = mix(vec3(0.150, 0.095, 0.045), vec3(0.150, 0.170, 0.050), step(0.45, hn)) * (0.8 + 0.4 * vnoise(vPos.xy * 30.0));
     float ndl = max(dot(N, uSunDir), 0.0);
@@ -472,36 +472,36 @@ void main(){
   } else {
     float u = vUV.x, v = vUV.y;
     float au = abs(u);
-    if (vCut.x < 0.999 && hash21(gl_FragCoord.xy + 17.0) > vCut.x) discard;       // palme détachée qui s'efface
+    if (vCut.x < 0.999 && hash21(gl_FragCoord.xy + 17.0) > vCut.x) discard;       // loose frond fading out
     float fid = floor((kl - kc) * 64.0 + 0.5), hv = hash11(fid * 3.7 + 1.3);
     float fl = v * 40.0 + au * 3.0;
-    // contour de la palme, folioles inégales et pointues
-    float prof = (sin(PI * pow(v, 0.72)) * 0.96 + 0.04) * (0.80 + 0.20 * hash11(floor(fl) + fid * 31.0));
-    float e = sat(au / max(prof, 0.05));
-    float tri = abs(fract(fl) - 0.5) * 2.0;
+    // frond outline, uneven pointed leaflets
+    float depthOf = (sin(PI * pow(v, 0.72)) * 0.96 + 0.04) * (0.80 + 0.20 * hash11(floor(fl) + fid * 31.0));
+    float e = sat(au / max(depthOf, 0.05));
+    float sorted = abs(fract(fl) - 0.5) * 2.0;
     float t0 = mix(0.12, 0.60, e * e);
-    float comb = smoothstep(t0, t0 + 0.22, tri);
+    float comb = smoothstep(t0, t0 + 0.22, sorted);
     comb = mix(comb, 0.92 - 0.50 * e * e, sat(fwidth(fl) * 1.5));
-    float edge = 1.0 - smoothstep(prof - 0.06, prof, au);
+    float edge = 1.0 - smoothstep(depthOf - 0.06, depthOf, au);
     float rachis = 1.0 - smoothstep(0.03, 0.07, au);
     float a = edge * max(comb, rachis);
     if (a < 0.5) discard;
     if (dot(N, -I) < 0.0) N = -N;
     vec3 alb = mix(vec3(0.045, 0.080, 0.020), vec3(0.105, 0.140, 0.035), v) * (0.80 + 0.40 * hv);
-    alb = mix(alb, vec3(0.150, 0.135, 0.035), smoothstep(0.72, 1.0, hv) * 0.45 + smoothstep(0.70, 1.0, e) * 0.22);      // palmes plus jaunes, pointes qui sèchent
+    alb = mix(alb, vec3(0.150, 0.135, 0.035), smoothstep(0.72, 1.0, hv) * 0.45 + smoothstep(0.70, 1.0, e) * 0.22);      // yellower fronds, drying tips
     alb = mix(alb, vec3(0.115, 0.085, 0.045) * (0.80 + 0.40 * hv), step(1.5, kc));
     alb = mix(alb, vec3(0.135, 0.140, 0.050), rachis * 0.6);
     float ndl = abs(dot(N, uSunDir));
     float back = pow(max(dot(I, uSunDir), 0.0), 3.0);
     col = alb * (SUN_E * (ndl * 0.70 + back * 0.32 + pow(max(dot(I, uSunDir), 0.0), 9.0) * 0.40 * smoothstep(0.55, 1.0, e)) + ambient(N) * 0.55);
     vec3 Hh = normalize(uSunDir - I);
-    col += SUN_E * pow(max(dot(N, Hh), 0.0), 26.0) * 0.14 * (0.6 + 0.8 * tri);
+    col += SUN_E * pow(max(dot(N, Hh), 0.0), 26.0) * 0.14 * (0.6 + 0.8 * sorted);
     col *= mix(0.40, 1.0, smoothstep(0.0, 0.45, v));
   }
   o = enc(applyHaze(col, I, dist), 1.0);
 }
 `;
-// <<< ARBRES
+// <<< TREES
 
 export const PEOPLE_VS = HEAD + `
 layout(location=0) in vec2 aQ;
@@ -512,7 +512,7 @@ uniform vec3 uCamR;
 uniform float uTime;
 uniform float uBuildTime;
 uniform vec3 uCam;
-uniform float uVolume;      // PIETONS : en deçà de cette distance, le passant est dessiné en volume ailleurs
+uniform float uVolume;      // PEDESTRIANS: closer than this distance, the pedestrian is drawn in 3D elsewhere
 out vec3 vPos;
 out vec2 vUV;
 flat out vec4 vInfo;
@@ -526,7 +526,7 @@ void main(){
   vUV = vec2(aQ.x * 0.36, aQ.y * 1.06);
   vInfo = vec4(iPar.x, iPar.y, dot(fw, r) * sign(iPar.y + 1e-5), iPar.w);
   gl_Position = uViewProj * vec4(wp, 1.0);
-  if (uVolume > 0.0 && distance(base.xz, uCam.xz) < uVolume && iPar.w > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);      // PIETONS
+  if (uVolume > 0.0 && distance(base.xz, uCam.xz) < uVolume && iPar.w > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);      // PEDESTRIANS
 }
 `;
 
@@ -644,7 +644,7 @@ void main(){
   float id = float(gl_InstanceID);
   float a = h1(id * 3.1), b = h1(id * 7.7 + 1.0), c = h1(id * 12.9 + 2.0);
   float t = uTime * (0.10 + 0.08 * a) + id * 2.4;
-  // vol en grands cercles lents, du côté de la mer, devant la voiture
+  // flying in big slow circles, on the sea side, in front of the car
   vec2 fw = vec2(sin(uHeading), cos(uHeading)), rt = vec2(cos(uHeading), -sin(uHeading));
   float ahead = 70.0 + 260.0 * b + 45.0 * sin(t), side = 30.0 + 70.0 * a + 35.0 * cos(t * 1.3);
   vec3 center = vec3(uCam.x + fw.x * ahead + rt.x * side, 16.0 + 26.0 * c + 4.0 * sin(t * 2.1), uCam.z + fw.y * ahead + rt.y * side);

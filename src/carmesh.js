@@ -1,16 +1,16 @@
-// Voiture du joueur en maillage : lecture du fichier GLB (sans bibliothèque), tampons, dessin.
-// Le fichier vient de Blender : X = côté gauche, Y = haut, Z = avant. Le jeu a +X à droite : on retourne X et le sens des triangles.
+// The player's car as a mesh: reads the GLB file (no library), buffers, drawing.
+// The file comes from Blender: X = left side, Y = up, Z = forward. The game has +X to the right: we flip X and the triangle winding.
 import { Program } from './glx.js';
 import { CARMESH_VS, CARMESH_FS, CARMESH_DEPTH_FS } from './sh_carmesh.js';
 
 const MATS = ['paint', 'chrome', 'glass', 'rubber', 'black', 'lens_red', 'lens_clear', 'lens_amber', 'reflector', 'leather',
   'interior_dark', 'wheel_metal', 'brake', 'under', 'wood', 'dial'];
 const TRANSP = new Set(['glass', 'lens_clear']);
-// Groupes de pièces : 0 le reste, 1 pare-chocs avant, 2 pare-chocs arrière, 3 et 4 rétroviseurs gauche et droit,
-// 5 capot, 6 coffre, 7 et 8 portières gauche et droite. Les quatre derniers sont découpés dans la coque à la lecture.
+// Part groups: 0 the rest, 1 front bumper, 2 rear bumper, 3 and 4 left and right mirrors,
+// 5 hood, 6 trunk, 7 and 8 left and right doors. The last four are cut out of the shell on load.
 const GROUPES = [['front_bumper', 1], ['rear_bumper', 2], ['ext_mirror_L', 3], ['ext_mirror_R', 4], ['ext_handle_L', 7], ['ext_handle_R', 8]];
 const NG = 9;
-function groupeDansCoque(cx, cy, cz, nx, ny) {
+function groupInShell(cx, cy, cz, nx, ny) {
   if (ny > 0.45 && Math.abs(cx) < 0.79 && cy > 0.74 && cz > 1.00 && cz < 2.17) return 5;
   if (ny > 0.45 && Math.abs(cx) < 0.73 && cy > 0.83 && cz < -1.60 && cz > -2.22) return 6;
   if (Math.abs(nx) > 0.45 && Math.abs(cx) > 0.76 && cy > 0.27 && cy < 1.30 && cz > -0.42 && cz < 0.72) return cx < 0 ? 7 : 8;
@@ -18,9 +18,9 @@ function groupeDansCoque(cx, cy, cz, nx, ny) {
 }
 const NCOMP = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 
-function lireGlb(buf) {
+function readGlb(buf) {
   const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('fichier GLB invalide');
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('invalid GLB file');
   const jl = dv.getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
   const bin0 = 20 + jl + 8;
@@ -30,9 +30,9 @@ function lireGlb(buf) {
     const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array, 5122: Int16Array, 5120: Int8Array }[a.componentType];
     const stride = bv.byteStride || T.BYTES_PER_ELEMENT * nc;
     const out = new Float32Array(a.count * nc);
-    const lire = { 5126: 'getFloat32', 5125: 'getUint32', 5123: 'getUint16', 5121: 'getUint8', 5122: 'getInt16', 5120: 'getInt8' }[a.componentType];
+    const read = { 5126: 'getFloat32', 5125: 'getUint32', 5123: 'getUint16', 5121: 'getUint8', 5122: 'getInt16', 5120: 'getInt8' }[a.componentType];
     const norm = a.normalized ? { 5123: 1 / 65535, 5121: 1 / 255, 5122: 1 / 32767, 5120: 1 / 127 }[a.componentType] || 1 : 1;
-    for (let k = 0; k < a.count; k++) for (let c = 0; c < nc; c++) out[k * nc + c] = dv[lire](off + k * stride + c * T.BYTES_PER_ELEMENT, true) * norm;
+    for (let k = 0; k < a.count; k++) for (let c = 0; c < nc; c++) out[k * nc + c] = dv[read](off + k * stride + c * T.BYTES_PER_ELEMENT, true) * norm;
     return { data: out, nc, count: a.count };
   };
   const local = (n) => {
@@ -70,12 +70,12 @@ export class CarMesh {
   constructor(gl) {
     this.gl = gl;
     this.ready = false;
-    this.prog = new Program(gl, CARMESH_VS, CARMESH_FS, 'voiture-maillage');
+    this.prog = new Program(gl, CARMESH_VS, CARMESH_FS, 'car-mesh');
     this.wheels = [];
     this.tris = 0;
-    // carte d'ombre : la voiture seule, vue du soleil, dans son propre repère
-    this.progOmbre = new Program(gl, CARMESH_VS, CARMESH_DEPTH_FS, 'voiture-ombre');
-    this.shN = 2048;      // OMBRES : carte d'ombre plus fine (1024 avant)
+    // shadow map: the car alone, seen from the sun, in its own frame
+    this.shadowProg = new Program(gl, CARMESH_VS, CARMESH_DEPTH_FS, 'car-shadow');
+    this.shN = 2048;      // SHADOWS: finer shadow map (1024 before)
     this.shTex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, this.shTex);
@@ -95,34 +95,34 @@ export class CarMesh {
     this.id3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   }
 
-  // Rend la voiture vue du soleil. sun : direction du soleil dans le monde ; rot : matrice 3×3 voiture → monde (par colonnes).
-  // poser(prog) laisse l'appelant poser ses uniformes de dégâts ; la pose, elle, reste l'identité.
-  renderShadow(c, sun, rot, poser, dm) {
+  // Renders the car seen from the sun. sun: sun direction in the world; rot: 3×3 car → world matrix (by columns).
+  // poser(prog) lets the caller set its damage uniforms; the pose itself stays the identity.
+  renderShadow(c, sun, rot, putDown, dm) {
     if (!this.shOk) return;
-    const gl = this.gl, pr = this.progOmbre, M = this.shMat;
+    const gl = this.gl, pr = this.shadowProg, M = this.shMat;
     const L = [rot[0] * sun[0] + rot[1] * sun[1] + rot[2] * sun[2], rot[3] * sun[0] + rot[4] * sun[1] + rot[5] * sun[2], rot[6] * sun[0] + rot[7] * sun[1] + rot[8] * sun[2]];
     const f = [-L[0], -L[1], -L[2]];
     let r = [f[2], 0, -f[0]];                                   // haut × avant
     const rl = Math.hypot(r[0], r[1], r[2]) || 1; r = [r[0] / rl, r[1] / rl, r[2] / rl];
     const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
     const R = 2.95, cx = 0, cy = 0.66, cz = 0;
-    const ligne = (v, k) => { M[k] = v[0] / R; M[4 + k] = v[1] / R; M[8 + k] = v[2] / R; M[12 + k] = -(cx * v[0] + cy * v[1] + cz * v[2]) / R; };
-    ligne(r, 0); ligne(u, 1); ligne(f, 2);
+    const line = (v, k) => { M[k] = v[0] / R; M[4 + k] = v[1] / R; M[8 + k] = v[2] / R; M[12 + k] = -(cx * v[0] + cy * v[1] + cz * v[2]) / R; };
+    line(r, 0); line(u, 1); line(f, 2);
     M[3] = 0; M[7] = 0; M[11] = 0; M[15] = 1;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb);
     gl.viewport(0, 0, this.shN, this.shN);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     pr.use();
-    if (poser) poser(pr);
+    if (putDown) putDown(pr);
     pr.set('uViewProj', M); pr.set('uCarPos', 0, 0, 0); pr.set('uCarRot', this.id3);
     gl.bindVertexArray(this.va);
-    pr.set('uRoue', 0, 0, 0, 0); pr.set('uSpin', 0, 0);
-    const P = this.partis(dm), W = this._roues;
+    pr.set('uWheelSpin', 0, 0, 0, 0); pr.set('uSpin', 0, 0);
+    const P = this.goneList(dm), W = this._roues;
     for (let g = 0; g < NG; g++) if (!P[g] && this.opaque[g][1]) gl.drawElements(gl.TRIANGLES, this.opaque[g][1], gl.UNSIGNED_INT, this.opaque[g][0] * 4);
     for (const w of this.wheels) {
-      if (W[w.rang]) continue;
-      pr.set('uRoue', w.piv[0], w.piv[1], w.piv[2], 1);
+      if (W[w.rank]) continue;
+      pr.set('uWheelSpin', w.piv[0], w.piv[1], w.piv[2], 1);
       pr.set('uSpin', c.wheel % (Math.PI * 2), w.front ? c.steer * 0.32 : 0);
       gl.drawElements(gl.TRIANGLES, w.count, gl.UNSIGNED_INT, w.start * 4);
     }
@@ -131,19 +131,19 @@ export class CarMesh {
 
   async load(url) {
     const r = await fetch(url);
-    if (!r.ok) throw new Error('voiture introuvable : ' + r.status);
-    this.build(lireGlb(await r.arrayBuffer()));
+    if (!r.ok) throw new Error('car not found: ' + r.status);
+    this.build(readGlb(await r.arrayBuffer()));
     this.ready = true;
     return this;
   }
 
   build(pieces) {
     const gl = this.gl;
-    const V = [];                                   // 8 flottants par sommet
-    const lots = { opaque: Array.from({ length: NG }, () => []), verre: Array.from({ length: NG }, () => []), roues: [] };
+    const V = [];                                   // 8 floats per vertex
+    const batches = { opaque: Array.from({ length: NG }, () => []), verre: Array.from({ length: NG }, () => []), wheelSet: [] };
     let nv = 0;
-    const inconnues = new Set();
-    const copies = new Map();                      // sommet de la coque recopié dans un groupe : (indice × 16 + groupe) → indice
+    const unknowns = new Set();
+    const dupes = new Map();                      // shell vertex copied into a group: (index × 16 + group) → index
     for (const pc of pieces) {
       const roue = /^wheel_/.test(pc.name), M = pc.M;
       const grp = (GROUPES.find(g => pc.name.startsWith(g[0])) || [0, 0])[1];
@@ -151,7 +151,7 @@ export class CarMesh {
       const wOp = [], wVe = [];
       for (const pr of pc.prims) {
         let mi = MATS.indexOf(pr.mat.replace(/\.\d+$/, ''));
-        if (mi < 0) { inconnues.add(pr.mat); mi = 4; }
+        if (mi < 0) { unknowns.add(pr.mat); mi = 4; }
         const base = nv, P = pr.pos.data, N = pr.nrm ? pr.nrm.data : null, C = pr.col;
         for (let k = 0; k < pr.pos.count; k++) {
           const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2];
@@ -166,36 +166,36 @@ export class CarMesh {
           V.push(-px, py, pz, -nx, ny, nz, mi + 32 * grp, C ? C.data[k * C.nc] : 1);
           nv++;
         }
-        const verre = TRANSP.has(pr.mat), coque = !roue && !grp && /^body_(shell|glass|trim)/.test(pc.name);
+        const verre = TRANSP.has(pr.mat), shell = !roue && !grp && /^body_(shell|glass|trim)/.test(pc.name);
         for (let k = 0; k + 2 < pr.idx.length; k += 3) {
           const a = base + pr.idx[k], b = base + pr.idx[k + 2], c = base + pr.idx[k + 1];
           let g = grp;
-          if (coque) {
+          if (shell) {
             const cx = (V[a * 8] + V[b * 8] + V[c * 8]) / 3, cy = (V[a * 8 + 1] + V[b * 8 + 1] + V[c * 8 + 1]) / 3, cz = (V[a * 8 + 2] + V[b * 8 + 2] + V[c * 8 + 2]) / 3;
-            g = groupeDansCoque(cx, cy, cz, (V[a * 8 + 3] + V[b * 8 + 3] + V[c * 8 + 3]) / 3, (V[a * 8 + 4] + V[b * 8 + 4] + V[c * 8 + 4]) / 3);
-            if (verre && g < 7) g = 0;                     // seules les vitres de porte suivent leur pièce
-            // le triangle change de groupe : ses sommets aussi (copiés, une fois par groupe), pour que le nuanceur sache quelle pièce il
-            // dessine (capot et portes pivotent sur leur charnière quand leur serrure a lâché)
+            g = groupInShell(cx, cy, cz, (V[a * 8 + 3] + V[b * 8 + 3] + V[c * 8 + 3]) / 3, (V[a * 8 + 4] + V[b * 8 + 4] + V[c * 8 + 4]) / 3);
+            if (verre && g < 7) g = 0;                     // only the door windows follow their part
+            // the triangle changes group: its vertices too (copied, once per group), so the shader knows which part it
+            // is drawing (hood and doors swing on their hinge when their latch has given way)
             if (g) {
               const dup = (i) => {
                 const key = i * 16 + g;
-                let j = copies.get(key);
-                if (j === undefined) { j = nv++; copies.set(key, j); for (let q = 0; q < 8; q++) V.push(V[i * 8 + q]); V[j * 8 + 6] = mi + 32 * g; }
+                let j = dupes.get(key);
+                if (j === undefined) { j = nv++; dupes.set(key, j); for (let q = 0; q < 8; q++) V.push(V[i * 8 + q]); V[j * 8 + 6] = mi + 32 * g; }
                 return j;
               };
-              (verre ? lots.verre : lots.opaque)[g].push(dup(a), dup(b), dup(c));
+              (verre ? batches.verre : batches.opaque)[g].push(dup(a), dup(b), dup(c));
               continue;
             }
           }
-          (roue ? (verre ? wVe : wOp) : (verre ? lots.verre : lots.opaque)[g]).push(a, b, c);
+          (roue ? (verre ? wVe : wOp) : (verre ? batches.verre : batches.opaque)[g]).push(a, b, c);
         }
       }
-      if (roue) lots.roues.push({ name: pc.name, piv, idx: wOp.concat(wVe), front: piv[2] > 0 });
+      if (roue) batches.wheelSet.push({ name: pc.name, piv, idx: wOp.concat(wVe), front: piv[2] > 0 });
     }
-    if (inconnues.size) console.warn('matières inconnues dans la voiture :', [...inconnues].join(', '));
-    // >>> BAIE MOTEUR le modèle n'a rien sous le capot : quand le capot part (groupe 5), on voyait un trou noir d'où sortait la fumée.
-    // Une baie simple, toujours là mais cachée par le capot : fond, ailes intérieures, tablier, bloc moteur, couvre-culasses chromés,
-    // filtre à air, radiateur, batterie. Tout reste sous la tôle du capot (y < 0,83 ; capot entre z 1,00 et 2,17, |x| < 0,79).
+    if (unknowns.size) console.warn('unknown materials in the car:', [...unknowns].join(', '));
+    // >>> ENGINE BAY the model has nothing under the hood: when the hood came off (group 5), you saw a black hole with smoke coming out.
+    // A simple bay, always there but hidden by the hood: floor, inner wings, firewall, engine block, chrome valve covers,
+    // air filter, radiator, battery. Everything stays under the hood panel (y < 0.83; hood between z 1.00 and 2.17, |x| < 0.79).
     const boite = (cx, cy, cz, hx, hy, hz, mat) => {
       const mi = MATS.indexOf(mat), C = [cx, cy, cz], H = [hx, hy, hz];
       for (let a = 0; a < 3; a++) for (const sg of [1, -1]) {
@@ -206,30 +206,30 @@ export class CarMesh {
           V.push(q[0], q[1], q[2], n[0], n[1], n[2], mi, 1);
           nv++;
         }
-        // sens des triangles : vers l'extérieur (la face opposée tourne dans l'autre sens)
-        if (sg > 0) lots.opaque[0].push(base, base + 1, base + 2, base, base + 2, base + 3);
-        else lots.opaque[0].push(base, base + 2, base + 1, base, base + 3, base + 2);
+        // triangle winding: facing outwards (the opposite face turns the other way)
+        if (sg > 0) batches.opaque[0].push(base, base + 1, base + 2, base, base + 2, base + 3);
+        else batches.opaque[0].push(base, base + 2, base + 1, base, base + 3, base + 2);
       }
     };
-    boite(0, 0.40, 1.58, 0.76, 0.015, 0.55, 'under');                 // fond de la baie
-    boite(-0.76, 0.61, 1.58, 0.015, 0.21, 0.55, 'interior_dark');     // ailes intérieures
+    boite(0, 0.40, 1.58, 0.76, 0.015, 0.55, 'under');                 // bay floor
+    boite(-0.76, 0.61, 1.58, 0.015, 0.21, 0.55, 'interior_dark');     // inner wings
     boite(0.76, 0.61, 1.58, 0.015, 0.21, 0.55, 'interior_dark');
-    boite(0, 0.62, 1.03, 0.76, 0.22, 0.015, 'interior_dark');         // tablier
-    boite(0, 0.60, 2.11, 0.62, 0.19, 0.03, 'black');                  // radiateur
-    boite(0, 0.58, 1.44, 0.26, 0.16, 0.36, 'wheel_metal');            // bloc moteur
-    boite(-0.17, 0.77, 1.44, 0.09, 0.03, 0.33, 'chrome');             // couvre-culasses
+    boite(0, 0.62, 1.03, 0.76, 0.22, 0.015, 'interior_dark');         // firewall
+    boite(0, 0.60, 2.11, 0.62, 0.19, 0.03, 'black');                  // radiator
+    boite(0, 0.58, 1.44, 0.26, 0.16, 0.36, 'wheel_metal');            // engine block
+    boite(-0.17, 0.77, 1.44, 0.09, 0.03, 0.33, 'chrome');             // valve covers
     boite(0.17, 0.77, 1.44, 0.09, 0.03, 0.33, 'chrome');
-    boite(0, 0.80, 1.40, 0.17, 0.025, 0.17, 'black');                 // filtre à air
-    boite(0, 0.66, 1.90, 0.05, 0.05, 0.20, 'rubber');                 // durite vers le radiateur
-    boite(0.52, 0.62, 1.78, 0.12, 0.10, 0.15, 'black');               // batterie
-    boite(-0.50, 0.66, 1.70, 0.10, 0.12, 0.10, 'wheel_metal');        // vase d'expansion
-    // <<< BAIE MOTEUR
+    boite(0, 0.80, 1.40, 0.17, 0.025, 0.17, 'black');                 // air filter
+    boite(0, 0.66, 1.90, 0.05, 0.05, 0.20, 'rubber');                 // hose to the radiator
+    boite(0.52, 0.62, 1.78, 0.12, 0.10, 0.15, 'black');               // battery
+    boite(-0.50, 0.66, 1.70, 0.10, 0.12, 0.10, 'wheel_metal');        // expansion tank
+    // <<< ENGINE BAY
     const I = [];
-    const ranger = (L) => L.map(l => { const r = [I.length, l.length]; for (const v of l) I.push(v); return r; });
-    this.opaque = ranger(lots.opaque);
-    // rang d'une roue dans les dégâts : AVG, AVD, ARG, ARD
-    this.wheels = lots.roues.map(w => { const r = { name: w.name, piv: w.piv, front: w.front, rang: (w.front ? 0 : 2) + (w.piv[0] > 0 ? 1 : 0), start: I.length, count: w.idx.length }; for (const v of w.idx) I.push(v); return r; });
-    this.verre = ranger(lots.verre);
+    const tidy = (L) => L.map(l => { const r = [I.length, l.length]; for (const v of l) I.push(v); return r; });
+    this.opaque = tidy(batches.opaque);
+    // a wheel's slot in the damage: FL, FR, RL, RR
+    this.wheels = batches.wheelSet.map(w => { const r = { name: w.name, piv: w.piv, front: w.front, rank: (w.front ? 0 : 2) + (w.piv[0] > 0 ? 1 : 0), start: I.length, count: w.idx.length }; for (const v of w.idx) I.push(v); return r; });
+    this.verre = tidy(batches.verre);
     this.tris = I.length / 3;
     this.va = gl.createVertexArray();
     gl.bindVertexArray(this.va);
@@ -243,8 +243,8 @@ export class CarMesh {
     gl.bindVertexArray(null);
   }
 
-  // Quels groupes ont quitté la voiture, d'après les dégâts du module de crash (dm peut être absent).
-  partis(dm) {
+  // Which groups have left the car, from the crash module's damage (dm may be missing).
+  goneList(dm) {
     const P = this._partis || (this._partis = new Uint8Array(NG)), W = this._roues || (this._roues = new Uint8Array(4));
     P.fill(0); W.fill(0);
     if (!dm) return P;
@@ -255,43 +255,43 @@ export class CarMesh {
     return P;
   }
 
-  // Les uniformes de pose (uCarPos, uCarRot, uCarRoad, uCarState, uPaint…) sont posés par l'appelant, comme pour la voiture tracée au rayon.
+  // The pose uniforms (uCarPos, uCarRot, uCarRoad, uCarState, uPaint…) are set by the caller, as for the ray-traced car.
   drawOpaque(c, dm) {
-    const gl = this.gl, pr = this.prog, P = this.partis(dm), W = this._roues;
+    const gl = this.gl, pr = this.prog, P = this.goneList(dm), W = this._roues;
     gl.bindVertexArray(this.va);
-    pr.set('uPass', 0); pr.set('uRoue', 0, 0, 0, 0); pr.set('uSpin', 0, 0);
+    pr.set('uPass', 0); pr.set('uWheelSpin', 0, 0, 0, 0); pr.set('uSpin', 0, 0);
     for (let g = 0; g < NG; g++) if (!P[g] && this.opaque[g][1]) gl.drawElements(gl.TRIANGLES, this.opaque[g][1], gl.UNSIGNED_INT, this.opaque[g][0] * 4);
     for (const w of this.wheels) {
-      if (W[w.rang]) continue;
-      pr.set('uRoue', w.piv[0], w.piv[1], w.piv[2], 1);
+      if (W[w.rank]) continue;
+      pr.set('uWheelSpin', w.piv[0], w.piv[1], w.piv[2], 1);
       pr.set('uSpin', c.wheel % (Math.PI * 2), w.front ? c.steer * 0.32 : 0);
       gl.drawElements(gl.TRIANGLES, w.count, gl.UNSIGNED_INT, w.start * 4);
     }
   }
 
   drawGlass(dm) {
-    const gl = this.gl, pr = this.prog, P = this.partis(dm);
+    const gl = this.gl, pr = this.prog, P = this.goneList(dm);
     gl.bindVertexArray(this.va);
-    pr.set('uPass', 1); pr.set('uRoue', 0, 0, 0, 0); pr.set('uSpin', 0, 0);
+    pr.set('uPass', 1); pr.set('uWheelSpin', 0, 0, 0, 0); pr.set('uSpin', 0, 0);
     for (let g = 0; g < NG; g++) if (!P[g] && this.verre[g][1]) gl.drawElements(gl.TRIANGLES, this.verre[g][1], gl.UNSIGNED_INT, this.verre[g][0] * 4);
   }
 
-  // Une pièce détachée de la voiture du joueur, à sa pose (liste de crash.pieces()) : la vraie pièce du maillage, pas une boîte.
-  // Un sommet v se dessine en pos + rot · (v - centre) : il suffit de poser uCarRot = rot et uCarPos = pos - rot · centre.
+  // A part detached from the player's car, at its pose (list from crash.pieces()): the real mesh part, not a box.
+  // A vertex v is drawn at pos + rot · (v - centre): just set uCarRot = rot and uCarPos = pos - rot · centre.
   drawPiece(e) {
     const gl = this.gl, pr = this.prog, R = e.rot;
-    let plage = null, ctr = e.centre, roue = null;
-    if (e.sorte === 'roue') { roue = this.wheels.find(w => w.rang === e.rang); if (!roue) return; ctr = roue.piv; plage = [roue.start, roue.count]; }
+    let span = null, ctr = e.centreOf, roue = null;
+    if (e.subKind === 'roue') { roue = this.wheels.find(w => w.rank === e.rank); if (!roue) return; ctr = roue.piv; span = [roue.start, roue.count]; }
     else {
-      const g = { capot: 5, coffre: 6, porte: 7 + (e.rang ? 1 : 0), parechoc: 1 + (e.rang ? 1 : 0), retro: 3 + (e.rang ? 1 : 0) }[e.sorte];
+      const g = { capot: 5, coffre: 6, porte: 7 + (e.rank ? 1 : 0), parechoc: 1 + (e.rank ? 1 : 0), retro: 3 + (e.rank ? 1 : 0) }[e.subKind];
       if (g === undefined || !this.opaque[g][1]) return;
-      plage = this.opaque[g];
+      span = this.opaque[g];
     }
     pr.set('uCarRot', R);
     pr.set('uCarPos', e.pos[0] - (R[0] * ctr[0] + R[3] * ctr[1] + R[6] * ctr[2]), e.pos[1] - (R[1] * ctr[0] + R[4] * ctr[1] + R[7] * ctr[2]), e.pos[2] - (R[2] * ctr[0] + R[5] * ctr[1] + R[8] * ctr[2]));
     pr.set('uDmgOn', 0); pr.set('uShadowOn', 0); pr.set('uPass', 0); pr.set('uSpin', 0, 0);
-    if (roue) pr.set('uRoue', roue.piv[0], roue.piv[1], roue.piv[2], 1); else pr.set('uRoue', 0, 0, 0, 0);
+    if (roue) pr.set('uWheelSpin', roue.piv[0], roue.piv[1], roue.piv[2], 1); else pr.set('uWheelSpin', 0, 0, 0, 0);
     gl.bindVertexArray(this.va);
-    gl.drawElements(gl.TRIANGLES, plage[1], gl.UNSIGNED_INT, plage[0] * 4);
+    gl.drawElements(gl.TRIANGLES, span[1], gl.UNSIGNED_INT, span[0] * 4);
   }
 }

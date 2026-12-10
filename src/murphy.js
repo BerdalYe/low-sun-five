@@ -1,9 +1,9 @@
-// Low Sun : les répliques de Murphy, l'IA de bord, en plus de celles déjà enregistrées (sons/sons.json).
-// Chaque réplique a un fichier prévu (f) : Murphy ne la dit que si ce fichier existe dans sons/voix et est listé dans sons.json
-// (une réplique sans enregistrement reste muette). Voix générées : voir C:\Dev\murphy-voice (generer.py, integrer.py).
-// Les catégories reprennent celles de sons.json (debut, choc_fort…) et en ajoutent pour les nouveaux modes.
+// Low Sun: the lines of Murphy, the onboard AI, on top of those already recorded (sons/sons.json).
+// Each line has a planned file (f): Murphy only says it if that file exists in sons/voix and is listed in sons.json
+// (a line without a recording stays silent). Generated voices: see C:\Dev\murphy-voice (generer.py, integrer.py).
+// The categories follow those of sons.json (debut, choc_fort…) and add some for the new modes.
 
-const L = (cat, textes) => textes.map((t, i) => ({ f: `voix/${cat}_n${i + 1}.mp3`, t }));
+const L = (cat, texts) => texts.map((t, i) => ({ f: `voix/${cat}_n${i + 1}.mp3`, t }));
 
 export const LIGNES = {
   debut: L('debut', [
@@ -125,7 +125,7 @@ export const LIGNES = {
     "Slowing down. The other drivers are applauding.",
     "Ah, the brake pedal. Glad you two finally met.",
   ]),
-  // nouvelles catégories
+  // new categories
   recul: L('recul', [
     "Reverse? Running away from your problems. Literally.",
     "Backing up. The most responsible thing you've done all day.",
@@ -274,7 +274,7 @@ export const LIGNES = {
   ]),
 };
 
-// Leçons du premier tour (dites dans l'ordre, une par étape du didacticiel)
+// First round lessons (said in order, one per tutorial step)
 export const TUTO = L('tuto', [
   "Welcome to Low Sun. I'm Murphy, your co-pilot and emotional support. Let's see if you can drive. Speed up.",
   "Good. Now change lanes. Left, right. It's called steering. It's in the manual.",
@@ -284,7 +284,7 @@ export const TUTO = L('tuto', [
   "That's the basics. The menu has Near Miss, the daily challenge, replays and photo mode. Now go break something.",
 ]);
 
-// Animateurs des stations de radio (pas Murphy : ils s'affichent dans le cadre de la radio)
+// Radio station hosts (not Murphy: they show in the radio's box)
 export const DJ = {
   funk: [
     "You're locked on Low Sun FM. Funk, sun, and somebody else's insurance.",

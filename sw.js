@@ -1,9 +1,9 @@
-// Low Sun : le service worker de l'application installée. Le jeu se joue hors ligne une fois chargé une première fois.
-// - La page, le code et les données (html, js, json, manifeste) : réseau d'abord (une mise à jour arrive tout de suite), la copie gardée
-//   sinon (hors ligne).
-// - Le reste (sons, voiture, personnages, images, police) : la copie gardée d'abord, le réseau la première fois. Ces fichiers changent de
-//   nom (ou de ?v=) quand ils changent.
-// - Jamais : les classements (/api/), ce qui n'est pas un GET, les requêtes partielles (la radio en flux).
+// Low Sun: the installed app's service worker. The game plays offline once loaded a first time.
+// - The page, the code and the data (html, js, json, manifest): network first (an update arrives right away), the saved copy
+//   otherwise (offline).
+// - The rest (sounds, car, characters, images, font): the saved copy first, the network the first time. These files change
+//   name (or ?v=) when they change.
+// - Never: the leaderboards (/api/), anything that isn't a GET, partial requests (the streamed radio).
 const CACHE = 'lowsun-v1';
 const BASE = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
@@ -21,13 +21,13 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || req.headers.has('range')) return;
   if (frais(url, req)) {
     e.respondWith(fetch(req).then((r) => {
-      if (r.ok && r.status === 200) { const copie = r.clone(); caches.open(CACHE).then((c) => c.put(req, copie)); }
+      if (r.ok && r.status === 200) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return r;
     }).catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((r) => r || caches.match('/index.html'))));
     return;
   }
-  e.respondWith(caches.match(req).then((gardee) => gardee || fetch(req).then((r) => {
-    if (r.ok && r.status === 200) { const copie = r.clone(); caches.open(CACHE).then((c) => c.put(req, copie)); }
+  e.respondWith(caches.match(req).then((kept) => kept || fetch(req).then((r) => {
+    if (r.ok && r.status === 200) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return r;
   })));
 });

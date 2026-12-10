@@ -1,39 +1,39 @@
-// Low Sun : l'application installable. Enregistre le service worker (sw.js, jeu hors ligne) et garde la proposition d'installation du
-// navigateur (Chrome, Edge : Android et ordinateur) pour le bouton « Install » du menu. Safari n'en fait pas : sur iPhone et iPad on explique
-// le geste (Partager → Sur l'écran d'accueil), sur Mac (Fichier → Ajouter au Dock).
+// Low Sun: the installable app. Registers the service worker (sw.js, offline play) and keeps the browser's install prompt
+// (Chrome, Edge: Android and desktop) for the menu's "Install" button. Safari has none: on iPhone and iPad we explain
+// the gesture (Share → Add to Home Screen), on Mac (File → Add to Dock).
 
-let invite = null;
-const ecoute = [];
-const prevenir = () => { for (const f of ecoute) f(); };
+let installPrompt = null;
+const listeners = [];
+const notify = () => { for (const f of listeners) f(); };
 
-export function demarrerAppli({ actif = true } = {}) {
-  if (!actif) return;
+export function startApp({ active = true } = {}) {
+  if (!active) return;
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  // (en local, seulement avec ?sw=1 : un cache pendant le développement fait douter de ce qu'on voit)
+  // (locally, only with ?sw=1: a cache during development makes you doubt what you see)
   if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
-    addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('sw : ' + e)));
+    addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('sw: ' + e)));
   }
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); invite = e; prevenir(); });
-  addEventListener('appinstalled', () => { invite = null; prevenir(); });
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; notify(); });
+  addEventListener('appinstalled', () => { installPrompt = null; notify(); });
 }
 
 export const installee = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
 const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const safariMac = () => /Macintosh/.test(navigator.userAgent) && /Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|Edg\//.test(navigator.userAgent) && navigator.maxTouchPoints <= 1;
 
-// Ce que le menu peut proposer : 'installee' (rien), 'bouton' (le navigateur installe), 'ios', 'mac', ou 'menu' (par le menu du navigateur)
-export function etatAppli() {
+// What the menu can offer: 'installee' (nothing), 'bouton' (the browser installs), 'ios', 'mac', or 'menu' (through the browser's menu)
+export function appState() {
   if (installee()) return 'installee';
-  if (invite) return 'bouton';
+  if (installPrompt) return 'bouton';
   if (ios()) return 'ios';
   if (safariMac()) return 'mac';
   return 'menu';
 }
 export async function installer() {
-  if (!invite) return false;
-  invite.prompt();
-  const r = await invite.userChoice.catch(() => null);
-  invite = null; prevenir();
+  if (!installPrompt) return false;
+  installPrompt.prompt();
+  const r = await installPrompt.userChoice.catch(() => null);
+  installPrompt = null; notify();
   return !!(r && r.outcome === 'accepted');
 }
-export const surAppli = (f) => ecoute.push(f);
+export const onAppChange = (f) => listeners.push(f);

@@ -1,4 +1,4 @@
-// Petits outils WebGL2 : programmes, cibles de rendu, matrices.
+// Small WebGL2 tools: programs, render targets, matrices.
 
 function compile(gl, type, src, name) {
   const sh = gl.createShader(type);
@@ -39,7 +39,7 @@ export class Program {
       this.u[base] = { loc: gl.getUniformLocation(p, info.name), type: info.type, size: info.size };
     }
   }
-  // HEURE : des réglages communs à tous les nuanceurs (l'éclairage de l'heure du jour). Posés une fois par programme à chaque changement.
+  // TIME OF DAY: settings shared by all shaders (the time of day's lighting). Set once per program on each change.
   use() {
     this.gl.useProgram(this.p);
     if (this.gver !== Program.gver) { this.gver = Program.gver; for (const k in Program.globals) if (this.u[k]) { const v = Program.globals[k]; this.set(k, v[0], v[1], v[2], v[3]); } }
@@ -76,7 +76,7 @@ export function makeTexture(gl, w, h, { internal, format, type, filter = gl.LINE
   return t;
 }
 
-// Cible de rendu couleur, avec tampon de profondeur en option.
+// Colour render target, with an optional depth buffer.
 export function makeTarget(gl, w, h, fmt, depth = false) {
   const tex = makeTexture(gl, w, h, fmt);
   const fb = gl.createFramebuffer();
@@ -84,7 +84,7 @@ export function makeTarget(gl, w, h, fmt, depth = false) {
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
   let rb = null, depthTex = null;
   if (depth === 'tex') {
-    // PROFONDEUR : la profondeur dans une texture, pour le flou de mise au point
+    // DEPTH: depth in a texture, for the depth of field blur
     depthTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, depthTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
@@ -111,7 +111,7 @@ export function freeTarget(gl, t) {
   if (t.depthTex) gl.deleteTexture(t.depthTex);
 }
 
-// --- matrices 4×4 en colonnes ---
+// --- 4×4 matrices in columns ---
 export function perspective(out, fovy, aspect, near, far) {
   const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
   out.fill(0);
@@ -119,7 +119,7 @@ export function perspective(out, fovy, aspect, near, far) {
   return out;
 }
 
-// Vue à partir d'une base orthonormée (droite, haut, avant) et d'une position.
+// View from an orthonormal basis (right, up, forward) and a position.
 export function viewFromBasis(out, r, u, f, p) {
   out[0] = r[0]; out[4] = r[1]; out[8] = r[2];   out[12] = -(r[0] * p[0] + r[1] * p[1] + r[2] * p[2]);
   out[1] = u[0]; out[5] = u[1]; out[9] = u[2];   out[13] = -(u[0] * p[0] + u[1] * p[1] + u[2] * p[2]);

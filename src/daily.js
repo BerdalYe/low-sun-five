@@ -1,81 +1,81 @@
-// Low Sun : le défi du jour. Chaque jour (heure UTC), tout le monde a la même route, le même départ et la même circulation
-// (graine tirée de la date), un mode et un chrono. Meilleur score du jour, essais et série de jours joués restent sur l'appareil.
+// Low Sun: the daily challenge. Every day (UTC), everyone gets the same road, the same start and the same traffic
+// (seed drawn from the date), a mode and a timer. The day's best score, attempts and streak of days played stay on the device.
 
 import { LIGNES } from './murphy.js';
 const CLE = 'lowsun.daily';
-const DEBUT = Date.UTC(2026, 11, 1);      // défi n° 1 : 1er décembre 2026
+const DEBUT = Date.UTC(2026, 11, 1);      // challenge no. 1: December 1, 2026
 const JOUR = 86400000;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const TYPES = [
-  { mode: 'nearmiss', duree: 90, titre: 'Near Miss · 90 seconds', court: 'Near Miss',
-    desc: 'Same road and traffic for everyone today. Score as many near misses as you can in 90 seconds. Touching anything loses your combo.',
-    but: 'Pass cars as close as you can', aide: 'Closer and faster scores more. Oncoming cars score extra. Chain passes for a combo; touching anything loses it.' },
-  { mode: 'crash', duree: 60, titre: 'Crash · 60 seconds', court: 'Crash',
-    desc: 'Same road and traffic for everyone today. Cause as much damage as you can in 60 seconds. Your car respawns, the clock keeps running.',
-    but: 'Wreck as much as you can', aide: 'Hit cars and smash the scenery. Each extra car in a pile-up raises the multiplier. Barrel rolls score bonus points.' },
+  { mode: 'nearmiss', lengthSec: 90, title: 'Near Miss · 90 seconds', short: 'Near Miss',
+    description: 'Same road and traffic for everyone today. Score as many near misses as you can in 90 seconds. Touching anything loses your combo.',
+    but: 'Pass cars as close as you can', helpText: 'Closer and faster scores more. Oncoming cars score extra. Chain passes for a combo; touching anything loses it.' },
+  { mode: 'crash', lengthSec: 60, title: 'Crash · 60 seconds', short: 'Crash',
+    description: 'Same road and traffic for everyone today. Cause as much damage as you can in 60 seconds. Your car respawns, the clock keeps running.',
+    but: 'Wreck as much as you can', helpText: 'Hit cars and smash the scenery. Each extra car in a pile-up raises the multiplier. Barrel rolls score bonus points.' },
 ];
-// hachage de la date en graine (FNV-1a)
-function graine(txt) { let h = 2166136261; for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-const cleDu = (t) => new Date(t).toISOString().slice(0, 10);
+// hash of the date into a seed (FNV-1a)
+function seedOf(txt) { let h = 2166136261; for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const keyOf = (t) => new Date(t).toISOString().slice(0, 10);
 
 export class Daily {
   constructor({ visible = true }) {
-    this.actif = false; this.t = 0; this.compte = 0; this.resultat = false;
+    this.active = false; this.t = 0; this.countdown = 0; this.resultInfo = false;
     this.onEnd = null;
-    try { this.histo = JSON.parse(localStorage.getItem(CLE) || '{}') || {}; } catch { this.histo = {}; }
+    try { this.history = JSON.parse(localStorage.getItem(CLE) || '{}') || {}; } catch { this.history = {}; }
     if (visible) this.build();
   }
-  get jour() {
-    const now = Date.now(), cle = cleDu(now), num = Math.floor((Date.parse(cle) - DEBUT) / JOUR) + 1, g = graine('lowsun-' + cle);
-    return { cle, num, graine: g, ...TYPES[num % TYPES.length], depart: { k: 1 + (g % 14), ou: [-640, -330, 130, 470][(g >>> 8) % 4], voie: (g >>> 12) & 1 ? 1.95 : 5.45 } };
+  get today() {
+    const now = Date.now(), storeKey = keyOf(now), num = Math.floor((Date.parse(storeKey) - DEBUT) / JOUR) + 1, g = seedOf('lowsun-' + storeKey);
+    return { storeKey, num, seedOf: g, ...TYPES[num % TYPES.length], launch: { k: 1 + (g % 14), ou: [-640, -330, 130, 470][(g >>> 8) % 4], laneOf: (g >>> 12) & 1 ? 1.95 : 5.45 } };
   }
-  get moi() { return this.histo[this.jour.cle] || { best: 0, tries: 0 }; }
-  serie() {
+  get moi() { return this.history[this.today.storeKey] || { best: 0, tries: 0 }; }
+  seriesOf() {
     let n = 0, t = Date.now();
-    if (!this.histo[cleDu(t)]?.tries) t -= JOUR;      // pas encore joué aujourd'hui : la série court encore depuis hier
-    while (this.histo[cleDu(t)]?.tries) { n++; t -= JOUR; }
+    if (!this.history[keyOf(t)]?.tries) t -= JOUR;      // not played yet today: the streak still runs from yesterday
+    while (this.history[keyOf(t)]?.tries) { n++; t -= JOUR; }
     return n;
   }
   info() {
-    const j = this.jour, m = this.moi, reste = (Math.floor(Date.now() / JOUR) + 1) * JOUR - Date.now();
-    const h = Math.floor(reste / 3600000), mn = Math.floor(reste / 60000) % 60;
-    return { num: j.num, titre: j.titre, desc: j.desc, best: m.best, bestTxt: fmt(m.best), tries: m.tries, streak: this.serie(), actif: this.actif, dans: h ? `${h}h ${mn}m` : `${mn}m` };
+    const j = this.today, m = this.moi, rest_of = (Math.floor(Date.now() / JOUR) + 1) * JOUR - Date.now();
+    const h = Math.floor(rest_of / 3600000), mn = Math.floor(rest_of / 60000) % 60;
+    return { num: j.num, title: j.title, description: j.description, best: m.best, bestTxt: fmt(m.best), tries: m.tries, streak: this.seriesOf(), active: this.active, within: h ? `${h}h ${mn}m` : `${mn}m` };
   }
 
-  // l'hôte remet le monde en place (graine, départ, mode), puis le compte à rebours fige le jeu trois secondes
-  // cfg : une manche de soirée entre amis (party.js) ; sans cfg, le défi du jour
-  demarrer(cfg) { const j = cfg || this.jour; this.actif = true; this.t = j.duree; this.compte = 4.2; this.type = j; this.masquerResultat(); this.cpt && (this.cpt.dataset.v = ''); return j; }
-  quitter() { this.actif = false; this.compte = 0; this.majChip(); if (this.cpt) this.cpt.classList.remove('on'); }
-  // temps réel, hors pause ; renvoie true quand le chrono tombe à zéro
-  frame(dt, enJeu, dtReel = dt) {
-    if (!this.actif) return false;
-    if (this.compte > 0) { this.compte -= dtReel; this.majCompte(); return false; }      // le compte à rebours suit l'horloge, même si l'image rame
-    if (enJeu) this.t -= dt;
-    this.majChip();
-    if (this.t <= 0) { this.actif = false; this.majChip(); return true; }
+  // the host resets the world (seed, start, mode), then the countdown freezes the game for three seconds
+  // cfg: a round of a party with friends (party.js); without cfg, the daily challenge
+  startIt(cfg) { const j = cfg || this.today; this.active = true; this.t = j.lengthSec; this.countdown = 4.2; this.type = j; this.hideResult(); this.cpt && (this.cpt.dataset.v = ''); return j; }
+  quit() { this.active = false; this.countdown = 0; this.updateChip(); if (this.cpt) this.cpt.classList.remove('on'); }
+  // real time, excluding pauses; returns true when the timer hits zero
+  frame(dt, inPlay, dtReel = dt) {
+    if (!this.active) return false;
+    if (this.countdown > 0) { this.countdown -= dtReel; this.updateCountdown(); return false; }      // the countdown follows the clock, even if the frame rate stutters
+    if (inPlay) this.t -= dt;
+    this.updateChip();
+    if (this.t <= 0) { this.active = false; this.updateChip(); return true; }
     return false;
   }
-  enregistrer(pts) {
-    const j = this.jour, m = this.histo[j.cle] || { best: 0, tries: 0 };
+  saveIt(pts) {
+    const j = this.today, m = this.history[j.storeKey] || { best: 0, tries: 0 };
     const avant = m.best;
     m.tries++; m.best = Math.max(m.best, Math.round(pts)); m.t = Date.now();
-    this.histo[j.cle] = m;
-    // on garde deux mois d'historique, assez pour la série
-    for (const k of Object.keys(this.histo).sort().slice(0, -60)) delete this.histo[k];
-    try { localStorage.setItem(CLE, JSON.stringify(this.histo)); } catch { /* rien */ }
+    this.history[j.storeKey] = m;
+    // we keep two months of history, enough for the streak
+    for (const k of Object.keys(this.history).sort().slice(0, -60)) delete this.history[k];
+    try { localStorage.setItem(CLE, JSON.stringify(this.history)); } catch { /* nothing */ }
     return { record: pts > avant, avant };
   }
-  texte() {
-    const j = this.jour, m = this.moi, n = this.serie();
-    return `Low Sun Daily #${j.num} 🌅\n${j.court}: ${fmt(m.best)} pts${n > 1 ? ` · 🔥${n}` : ''}\n${location.origin}${location.pathname}`;
+  captionText() {
+    const j = this.today, m = this.moi, n = this.seriesOf();
+    return `Low Sun Daily #${j.num} 🌅\n${j.short}: ${fmt(m.best)} pts${n > 1 ? ` · 🔥${n}` : ''}\n${location.origin}${location.pathname}`;
   }
-  async partager() {
-    const txt = this.texte();
+  async shareIt() {
+    const txt = this.captionText();
     try { if (navigator.share) { await navigator.share({ text: txt }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return ''; }
     try { await navigator.clipboard.writeText(txt); return 'Copied to clipboard'; } catch { return 'Could not copy'; }
   }
 
-  // ---------- affichage ----------
+  // ---------- display ----------
   build() {
     const css = document.createElement('style'); css.textContent = STYLE; document.head.appendChild(css);
     this.chip = document.createElement('button'); this.chip.id = 'modechip'; this.chip.className = 'hudchip';
@@ -86,13 +86,13 @@ export class Daily {
     document.body.appendChild(this.res);
     this.res.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
-  // pastille en haut à gauche : le mode en cours, ou le chrono du défi
-  majChip(modeTxt) {
+  // badge at the top left: the current mode, or the challenge timer
+  updateChip(modeTxt) {
     if (!this.chip) return;
     if (modeTxt !== undefined) this.modeTxt = modeTxt;
-    if (this.but) { const g = this.actif ? this.type.but : ''; if (this.but.textContent !== g) this.but.textContent = g; }
-    if (this.actif) {
-      const s = Math.max(0, Math.ceil(this.t)), txt = `<b>${this.type.etiquette || 'Daily #' + this.type.num}</b><span>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`;
+    if (this.but) { const g = this.active ? this.type.but : ''; if (this.but.textContent !== g) this.but.textContent = g; }
+    if (this.active) {
+      const s = Math.max(0, Math.ceil(this.t)), txt = `<b>${this.type.labelEl || 'Daily #' + this.type.num}</b><span>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`;
       if (this.chip.innerHTML !== txt) this.chip.innerHTML = txt;
       this.chip.classList.toggle('urgent', s <= 10);
     } else {
@@ -101,60 +101,60 @@ export class Daily {
       this.chip.classList.remove('urgent');
     }
   }
-  // compte à rebours : d'abord le but du défi, puis 3, 2, 1, GO ; la consigne reste affichée sous le chiffre
-  majCompte() {
+  // countdown: first the challenge's goal, then 3, 2, 1, GO; the instruction stays shown under the number
+  updateCountdown() {
     if (!this.cpt) return;
     const j = this.type;
     if (!this.cpt.dataset.v) {
-      this.cpt.innerHTML = `<small>${j.etiquette || 'Daily #' + j.num} · ${j.court} · ${j.duree} s</small><h3>${j.but}</h3><b></b><p>${j.aide}</p>`;
+      this.cpt.innerHTML = `<small>${j.labelEl || 'Daily #' + j.num} · ${j.short} · ${j.lengthSec} s</small><h3>${j.but}</h3><b></b><p>${j.helpText}</p>`;
       this.cpt.classList.add('on');
     }
-    const n = Math.ceil(this.compte - 0.2);
-    const txt = this.compte > 3.2 ? 'ready' : this.compte > 0.2 ? String(Math.min(3, n)) : 'GO';
+    const n = Math.ceil(this.countdown - 0.2);
+    const txt = this.countdown > 3.2 ? 'ready' : this.countdown > 0.2 ? String(Math.min(3, n)) : 'GO';
     if (this.cpt.dataset.v !== txt) {
       this.cpt.dataset.v = txt;
       const b = this.cpt.querySelector('b');
       b.textContent = txt === 'ready' ? '' : txt;
       b.classList.remove('pop'); void b.offsetWidth; if (txt !== 'ready') b.classList.add('pop');
     }
-    if (this.compte <= 0) setTimeout(() => { if (!this.compte || this.compte <= 0) this.cpt.classList.remove('on'); }, 650);
+    if (this.countdown <= 0) setTimeout(() => { if (!this.countdown || this.countdown <= 0) this.cpt.classList.remove('on'); }, 650);
   }
-  montrerResultat(pts, P, actions) {
+  showResult(pts, P, actions) {
     if (!this.res) return;
-    const j = this.type || this.jour, r = this.enregistrer(pts), m = this.moi, n = this.serie();
-    const lignes = j.mode === 'nearmiss'
+    const j = this.type || this.today, r = this.saveIt(pts), m = this.moi, n = this.seriesOf();
+    const lineList = j.mode === 'nearmiss'
       ? [['Near misses', P.nm || 0], ['Best combo', '×' + Math.min(10, P.combo || 0)], ['Closest pass', P.nm ? Math.round(P.best * 100) + ' cm' : '—']]
-      : [['Cars wrecked', P.autos || 0], ['Things smashed', P.objets || 0], ['Barrel rolls', P.tours || 0]];
+      : [['Cars wrecked', P.carList || 0], ['Things smashed', P.objects || 0], ['Barrel rolls', P.laps || 0]];
     this.res.innerHTML = `
       <div class="dr-card">
-        <div class="dr-k">Daily #${j.num} · ${j.court}</div>
+        <div class="dr-k">Daily #${j.num} · ${j.short}</div>
         <div class="dr-s">${fmt(pts)}</div>
         <div class="dr-r">${m.tries === 1 ? 'First run today' : r.record ? 'New best today!' : `Best today: ${fmt(m.best)}`}</div>
-        <div class="dr-l">${lignes.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+        <div class="dr-l">${lineList.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
         <div class="dr-w"></div>
         <p class="dr-m">“${LIGNES.daily_fin[Math.floor(Math.random() * LIGNES.daily_fin.length)].t}” — Murphy</p>
         <div class="dr-st">${n > 1 ? `🔥 ${n}-day streak` : '🔥 Streak started. Come back tomorrow.'} · attempt ${m.tries}</div>
         <div class="dr-b"><button data-a="retry">Try again</button><button data-a="top">Today’s top</button><button data-a="share">Share</button><button data-a="done" class="dr-go">Done</button></div>
         <div class="dr-msg"></div>
       </div>`;
-    this.resultat = true;
+    this.resultInfo = true;
     this.res.classList.add('on');
     this.res.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.a === 'share') { const t = await this.partager(); this.res.querySelector('.dr-msg').textContent = t === 'shared' ? '' : t; return; }
-      this.masquerResultat();
+      if (b.dataset.a === 'share') { const t = await this.shareIt(); this.res.querySelector('.dr-msg').textContent = t === 'shared' ? '' : t; return; }
+      this.hideResult();
       if (b.dataset.a === 'retry') actions.retry(); else { actions.done(); if (b.dataset.a === 'top' && actions.top) actions.top(); }
     };
     this.res.querySelector('.dr-card').tabIndex = -1;
     setTimeout(() => this.res.querySelector('.dr-card')?.focus({ preventScroll: true }), 50);
   }
-  // réponse du classement mondial du jour (null hors ligne : rien à afficher)
-  rangMonde(r) {
+  // response from the day's world leaderboard (null when offline: nothing to show)
+  worldRank(r) {
     const el = this.res && this.res.querySelector('.dr-w'); if (!el || !r) return;
     el.textContent = r.rang ? `New best · World #${r.rang} today` : r.moi ? `Your best today: World #${r.moi}` : 'Not in today’s world top 100 yet';
   }
-  boardDuJour() { const j = this.jour; return { board: 'daily-' + j.cle, titre: `Daily #${j.num} · today’s world top 100`, unite: j.mode === 'nearmiss' ? 'near misses' : 'cars', local: [], vide: 'No runs yet today. Be the first.' }; }
-  masquerResultat() { if (this.res) this.res.classList.remove('on'); this.resultat = false; }
+  boardOfDay() { const j = this.today; return { board: 'daily-' + j.storeKey, title: `Daily #${j.num} · today’s world top 100`, unitOf: j.mode === 'nearmiss' ? 'near misses' : 'cars', local: [], empty: 'No runs yet today. Be the first.' }; }
+  hideResult() { if (this.res) this.res.classList.remove('on'); this.resultInfo = false; }
 }
 
 const STYLE = `

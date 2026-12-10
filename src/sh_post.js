@@ -1,4 +1,4 @@
-// Post-production : halo lumineux, flou de vitesse, reflets d'objectif, étalonnage calé sur la vidéo, grain.
+// Post-production: bloom, speed blur, lens flares, grading matched to the video, grain.
 import { HEAD } from './sh_common.js';
 
 export const FS_VS = HEAD + `
@@ -16,7 +16,7 @@ vec3 dec(vec3 c){ return uLdr > 0.5 ? c * c * 16.0 : c; }
 vec3 encB(vec3 c){ return uLdr > 0.5 ? sqrt(min(c * 0.0625, 1.0)) : c; }
 `;
 
-// Réduction. Au premier passage, ne garde que les fortes lumières.
+// Downsample. On the first pass, keeps only the bright lights.
 export const DOWN_FS = HEAD + CODEC + `
 in vec2 vUv;
 uniform sampler2D uTex;
@@ -30,7 +30,7 @@ void main(){
   vec3 d = dec(texture(uTex, vUv + uTexel * vec2(1.0, 1.0)).rgb);
   vec3 s;
   if (uFirst > 0.5) {
-    // moyenne pondérée : évite les points blancs qui clignotent
+    // weighted average: avoids flickering white dots
     float wa = 1.0 / (1.0 + max(a.r, max(a.g, a.b))), wb = 1.0 / (1.0 + max(b.r, max(b.g, b.b)));
     float wc = 1.0 / (1.0 + max(c.r, max(c.g, c.b))), wd = 1.0 / (1.0 + max(d.r, max(d.g, d.b)));
     s = (a * wa + b * wb + c * wc + d * wd) / (wa + wb + wc + wd);
@@ -44,11 +44,11 @@ void main(){
 }
 `;
 
-// Agrandissement en tente, ajouté au niveau courant.
+// Tent upsample, added to the current level.
 export const UP_FS = HEAD + CODEC + `
 in vec2 vUv;
-uniform sampler2D uTex;     // niveau plus petit, déjà cumulé
-uniform sampler2D uTex2;    // niveau courant
+uniform sampler2D uTex;     // smaller level, already accumulated
+uniform sampler2D uTex2;    // current level
 uniform vec2 uTexel;
 uniform float uSpread;
 out vec4 o;
@@ -69,20 +69,20 @@ export const COMPOSITE_FS = HEAD + CODEC + `
 in vec2 vUv;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
-uniform vec2 uVP;          // point de fuite, en uv
+uniform vec2 uVP;          // vanishing point, in uv
 uniform float uBlur;
-uniform vec3 uSunUv;       // position du soleil en uv, visibilité
+uniform vec3 uSunUv;       // sun position in uv, visibility
 uniform float uAspect;
 uniform float uExposure;
 uniform float uBloomK;
 uniform float uRays;
 uniform float uTime;
-// >>> PROFONDEUR de champ des plans de crash
+// >>> DEPTH of field for crash shots
 uniform highp sampler2D uDepth;
-uniform vec3 uDof;         // distance de mise au point (m), ouverture (0 : tout est net), rayon maximal du flou (en hauteur d'image)
+uniform vec3 uDof;         // focus distance (m), aperture (0: everything sharp), maximum blur radius (in image height)
 float zLin(vec2 uv){ float d = texture(uDepth, uv).r * 2.0 - 1.0; return 20800.0 / (26000.4 - d * 25999.6); }
-float cocDe(float z){ return min(uDof.z, uDof.y * abs(z - uDof.x) / (z * uDof.x)); }
-// <<< PROFONDEUR
+float cocOf(float z){ return min(uDof.z, uDof.y * abs(z - uDof.x) / (z * uDof.x)); }
+// <<< DEPTH
 out vec4 o;
 
 vec3 aces(vec3 x){
@@ -106,9 +106,9 @@ void main(){
     }
     col = acc / ws;
   }
-  // >>> PROFONDEUR de champ : comme une longue focale ouverte, le sujet est net, le fond et le premier plan fondent
+  // >>> DEPTH of field: like a long lens wide open, the subject is sharp, the background and the foreground melt
   if (uDof.y > 0.0) {
-    float z = zLin(uv), c = cocDe(z);
+    float z = zLin(uv), c = cocOf(z);
     if (c > 0.0011) {
       vec3 acc = col;
       float ws = 1.0, a0 = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -116,16 +116,16 @@ void main(){
         float r = sqrt(float(i) / 12.0) * c, an = float(i) * 2.39996 + a0;
         vec2 q = uv + vec2(cos(an) / uAspect, sin(an)) * r;
         float zs = zLin(q);
-        float w = zs >= z - 0.15 ? 1.0 : clamp(cocDe(zs) / max(r, 1e-4), 0.0, 1.0);      // ce qui est devant et net ne bave pas sur le fond
+        float w = zs >= z - 0.15 ? 1.0 : clamp(cocOf(zs) / max(r, 1e-4), 0.0, 1.0);      // what is in front and sharp doesn't bleed onto the background
         acc += dec(texture(uScene, q).rgb) * w; ws += w;
       }
       col = acc / ws;
     }
   }
-  // <<< PROFONDEUR
-  if (uBloomK > 0.0) col += dec(texture(uBloom, uv).rgb) * uBloomK;      // (coupé : on ne lit rien, ni ne calcule les rayons)
+  // <<< DEPTH
+  if (uBloomK > 0.0) col += dec(texture(uBloom, uv).rgb) * uBloomK;      // (off: we read nothing, and compute no rays)
 
-  // rayons du soleil entre les palmiers
+  // sun rays between the palm trees
   vec2 toSun = uSunUv.xy - uv;
   vec3 rays = vec3(0.0);
   float wr = 1.0;
@@ -137,7 +137,7 @@ void main(){
   } }
   col += rays / wr * uRays * uSunUv.z * smoothstep(1.1, 0.10, length(toSun * vec2(uAspect, 1.0)));
 
-  // voile et reflets d'objectif du soleil
+  // veiling glare and lens flares from the sun
   vec2 sd = (uv - uSunUv.xy) * vec2(uAspect, 1.0);
   float sr = length(sd);
   col += vec3(1.0, 0.86, 0.66) * uSunUv.z * (0.085 * exp(-sr * 2.0) + 0.26 * exp(-sr * 6.5));
@@ -149,7 +149,7 @@ void main(){
   col += vec3(0.55, 0.40, 0.20) * uSunUv.z * 0.035 * (1.0 - smoothstep(0.022, 0.034, length(g2)));
   col += vec3(0.25, 0.35, 0.55) * uSunUv.z * 0.022 * (1.0 - smoothstep(0.045, 0.070, length(g3)));
 
-  // étalonnage : exposition, balance chaude, courbe de film, noirs relevés
+  // grading: exposure, warm balance, film curve, lifted blacks
   col *= uExposure;
   col *= vec3(1.20, 1.0, 0.76);
   col = aces(col);
@@ -169,27 +169,27 @@ uniform sampler2D uTex;
 uniform vec2 uTexel;
 uniform float uTime;
 uniform float uAspect;
-uniform vec4 uOpt;         // GRAPHISMES : anticrénelage (0/1), netteté, aberration chromatique (0/1), grain
-uniform float uVig;        // GRAPHISMES : vignette (0/1, plus en mode photo)
-uniform vec4 uGrade;       // PHOTO : saturation, contraste, chaleur, luminosité (1, 1, 0, 1 : rien)
-uniform float uBars;       // PHOTO : hauteur de chaque bande cinéma (fraction de l'image)
-uniform float uPluie;      // MÉTÉO : force de la pluie (0 à 1)
+uniform vec4 uOpt;         // GRAPHICS: anti-aliasing (0/1), sharpness, chromatic aberration (0/1), grain
+uniform float uVig;        // GRAPHICS: vignette (0/1, more in photo mode)
+uniform vec4 uGrade;       // PHOTO: saturation, contrast, warmth, brightness (1, 1, 0, 1: nothing)
+uniform float uBars;       // PHOTO: height of each cinema bar (fraction of the image)
+uniform float uRain;      // WEATHER: rain strength (0 to 1)
 out vec4 o;
 float hash21(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float sat1(float x){ return clamp(x, 0.0, 1.0); }
 float hash1(float p){ p = fract(p * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
-// MÉTÉO la pluie devant l'objectif : deux couches de traits fins qui tombent en biais, plus serrés et plus lents au loin
-float pluieTraits(vec2 uv){
+// WEATHER rain in front of the lens: two layers of thin streaks falling at a slant, denser and slower in the distance
+float rainStreaks(vec2 uv){
   float s = 0.0;
   for (int k = 0; k < 2; k++) {
     float fk = float(k), sc = mix(70.0, 150.0, fk);
     vec2 q = vec2(uv.x * uAspect + uv.y * 0.16, uv.y);
     float cl = floor(q.x * sc), r = hash1(cl + fk * 41.0);
-    if (r < mix(0.45, 0.3, fk)) continue;                      // pas une goutte par colonne
+    if (r < mix(0.45, 0.3, fk)) continue;                      // not one drop per column
     float y = fract(q.y * mix(0.9, 1.4, fk) + uTime * mix(2.4, 1.7, fk) * (0.8 + 0.4 * r) + r * 17.0);
-    float trait = smoothstep(mix(0.13, 0.08, fk), 0.0, y) * smoothstep(0.0, 0.006, y);
+    float streakMask = smoothstep(mix(0.13, 0.08, fk), 0.0, y) * smoothstep(0.0, 0.006, y);
     float x = abs(fract(q.x * sc) - 0.5);
-    s += trait * smoothstep(mix(0.10, 0.14, fk), 0.0, x) * mix(1.0, 0.55, fk);
+    s += streakMask * smoothstep(mix(0.10, 0.14, fk), 0.0, x) * mix(1.0, 0.55, fk);
   }
   return s;
 }
@@ -218,7 +218,7 @@ void main(){
   float lC = dot(col, vec3(0.299, 0.587, 0.114));
   col *= clamp(1.0 + (lC - (lNW + lNE + lSW + lSE) * 0.25) * 1.15 * uOpt.y / max(lC, 0.06), 0.72, 1.40);
 
-  // légère aberration chromatique vers les bords
+  // slight chromatic aberration towards the edges
   vec2 c = uv - 0.5;
   float r2 = dot(c * vec2(uAspect, 1.0), c * vec2(uAspect, 1.0));
   if (uOpt.z > 0.5) {
@@ -227,7 +227,7 @@ void main(){
     col.b = mix(col.b, texture(uTex, uv - c * ca).b, 0.85);
   }
 
-  if (uPluie > 0.01) { float pt = pluieTraits(uv) * uPluie; col = mix(col, col * 1.5 + vec3(0.035, 0.038, 0.042), sat1(pt * 0.55)); }      // MÉTÉO
+  if (uRain > 0.01) { float pt = rainStreaks(uv) * uRain; col = mix(col, col * 1.5 + vec3(0.035, 0.038, 0.042), sat1(pt * 0.55)); }      // WEATHER
   float gL = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(gL), col, uGrade.x);
   col = max((col - 0.5) * uGrade.y + 0.5, 0.0);

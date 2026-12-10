@@ -2,6 +2,14 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 10, 2026: Slippery rain, garage, and the ghost is back
+
+- Slippery rain: wet roads have less grip, so you need to brake earlier and the car slides sooner. Puddles are worse still: drive through one and the car skates for a moment, exactly where you see the water.
+- Garage on the Play tab: pick your car’s paint colour and stripe colour, or turn the stripes off.
+- Time of day and weather are now on the Play tab too, with their dynamic switches, so you can change the mood without opening Settings.
+- Fixed: the daily challenge ghost (your best run of the day, driving beside you) never appeared. It’s back.
+- Behind the scenes: the game’s code has been translated into English.
+
 ## Dec 7, 2026: Frame rate limit
 
 - Frame rate limit in Settings → Graphics: cap the game at 30, 60, 90, 120 or 144 frames per second for steadier motion, a cooler device and longer battery life. Off follows your screen, as before.

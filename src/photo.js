@@ -1,11 +1,11 @@
-// Low Sun : mode photo. Le jeu se fige ; une caméra libre tourne autour de la voiture (glisser, molette ou pincer),
-// avec mise au point, filtres, bandes cinéma, et la prise de vue part dans la galerie.
+// Low Sun: photo mode. The game freezes; a free camera orbits the car (drag, wheel or pinch),
+// with focus, filters, cinema bars, and the shot goes to the gallery.
 
 const FILTRES = {
   natural: { t: 'Natural', g: [1, 1, 0, 1] },
   golden:  { t: 'Golden',  g: [1.12, 1.06, 0.45, 1.04] },
   vivid:   { t: 'Vivid',   g: [1.4, 1.12, 0.05, 1.0] },
-  noir:    { t: 'Noir',    g: [0, 1.3, 0, 1.02] },
+  isBlack:    { t: 'Noir',    g: [0, 1.3, 0, 1.02] },
   faded:   { t: 'Faded',   g: [0.7, 0.82, 0.15, 1.08] },
   cool:    { t: 'Cool',    g: [0.95, 1.06, -0.45, 0.98] },
 };
@@ -14,9 +14,9 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export class Photo {
   constructor({ canvas, visible = true }) {
     this.canvas = canvas; this.on = false;
-    this.v = { filtre: 'natural', zoom: 1, flou: 0.35, expo: 1, tilt: 0, vig: 1, grain: 0.6, vitesse: 0, bandes: false };
+    this.v = { filterName: 'natural', zoom: 1, flou: 0.35, expo: 1, tilt: 0, vig: 1, grain: 0.6, vitesse: 0, cinemaBars: false };
     this.yaw = 0.55; this.el = 0.16; this.dist = 6.8; this.cache = false;
-    this.ptr = new Map(); this.demande = false; this.onToggle = () => {}; this.onShot = null;
+    this.ptr = new Map(); this.askFor = false; this.onToggle = () => {}; this.onShot = null;
     if (visible) this.build();
   }
   toggle(on = !this.on) {
@@ -24,18 +24,18 @@ export class Photo {
     this.on = on;
     document.documentElement.classList.toggle('photo', on);
     this.root.classList.toggle('on', on);
-    this.cacher(false);
+    this.hide(false);
     if (on) { this.yaw = 0.55; this.el = 0.16; this.dist = 6.8; this.sync(); }
     this.onToggle(on);
   }
-  cacher(c) { this.cache = c; if (this.root) this.root.classList.toggle('cache', c); }
-  get grade() { const g = FILTRES[this.v.filtre].g; return [g[0], g[1], g[2], g[3] * this.v.expo]; }
-  // caméra : orbite autour de la cible (centre de la voiture), au-dessus du sol
-  camera(cible) {
-    const h = cible.heading + Math.PI + this.yaw, R = this.dist;
-    const pos = [cible.x + Math.sin(h) * Math.cos(this.el) * R, cible.y + Math.sin(this.el) * R, cible.z + Math.cos(h) * Math.cos(this.el) * R];
-    pos[1] = Math.max(pos[1], cible.sol + 0.18);
-    const f = [cible.x - pos[0], cible.y - pos[1], cible.z - pos[2]], n = Math.hypot(f[0], f[1], f[2]) || 1;
+  hide(c) { this.cache = c; if (this.root) this.root.classList.toggle('cache', c); }
+  get grade() { const g = FILTRES[this.v.filterName].g; return [g[0], g[1], g[2], g[3] * this.v.expo]; }
+  // camera: orbit around the target (centre of the car), above the ground
+  camera(targetVal) {
+    const h = targetVal.heading + Math.PI + this.yaw, R = this.dist;
+    const pos = [targetVal.x + Math.sin(h) * Math.cos(this.el) * R, targetVal.y + Math.sin(this.el) * R, targetVal.z + Math.cos(h) * Math.cos(this.el) * R];
+    pos[1] = Math.max(pos[1], targetVal.groundH + 0.18);
+    const f = [targetVal.x - pos[0], targetVal.y - pos[1], targetVal.z - pos[2]], n = Math.hypot(f[0], f[1], f[2]) || 1;
     return { pos, f: [f[0] / n, f[1] / n, f[2] / n], roll: this.v.tilt * Math.PI / 180, zoom: this.v.zoom, focus: n };
   }
 
@@ -56,7 +56,7 @@ export class Photo {
         <div class="ph-grid">
           ${sl('zoom', 'Zoom', 0.35, 1.4, 0.01)}${sl('flou', 'Background blur', 0, 1, 0.01)}${sl('expo', 'Exposure', 0.6, 1.6, 0.01)}${sl('tilt', 'Tilt', -15, 15, 0.5)}
           ${sl('vig', 'Vignette', 0, 2, 0.05)}${sl('grain', 'Grain', 0, 2, 0.05)}${sl('vitesse', 'Speed blur', 0, 1, 0.01)}
-          <label class="ph-s ph-t"><span>Cinema bars</span><button class="ph-tog" data-k="bandes"><i></i></button></label>
+          <label class="ph-s ph-t"><span>Cinema bars</span><button class="ph-tog" data-k="cinemaBars"><i></i></button></label>
         </div>
         <div class="ph-act"><button data-a="exit">Exit</button><button data-a="hide">Hide panel</button><button data-a="shot" class="ph-go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>Take photo</button></div>
         <div class="ph-msg"></div>
@@ -65,29 +65,29 @@ export class Photo {
     root.querySelector('.ph-panel').addEventListener('pointerdown', (e) => e.stopPropagation());
     root.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.f) { this.v.filtre = b.dataset.f; return this.sync(); }
+      if (b.dataset.f) { this.v.filterName = b.dataset.f; return this.sync(); }
       if (b.dataset.k) { this.v[b.dataset.k] = !this.v[b.dataset.k]; return this.sync(); }
       if (b.dataset.a === 'exit') this.toggle(false);
-      if (b.dataset.a === 'hide') this.cacher(true);
-      if (b.dataset.a === 'shot') this.demande = true;
+      if (b.dataset.a === 'hide') this.hide(true);
+      if (b.dataset.a === 'shot') this.askFor = true;
     });
     root.addEventListener('input', (e) => { const r = e.target; if (r.type === 'range') { this.v[r.dataset.k] = parseFloat(r.value); this.sync(); } });
-    // orbite : glisser sur l'image ; deux doigts pour zoomer ; un clic sur l'image fait revenir le panneau caché
+    // orbit: drag on the image; two fingers to zoom; a click on the image brings back the hidden panel
     const cv = this.canvas;
-    cv.addEventListener('pointerdown', (e) => { if (!this.on) return; this.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.bouge = 0; });
+    cv.addEventListener('pointerdown', (e) => { if (!this.on) return; this.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.moving = 0; });
     addEventListener('pointermove', (e) => {
       const p = this.ptr.get(e.pointerId); if (!this.on || !p) return;
-      if (this.ptr.size === 1) { const dx = e.clientX - p.x, dy = e.clientY - p.y; this.yaw -= dx * 0.008; this.el = clamp(this.el + dy * 0.005, -0.08, 1.35); this.bouge += Math.abs(dx) + Math.abs(dy); }
+      if (this.ptr.size === 1) { const dx = e.clientX - p.x, dy = e.clientY - p.y; this.yaw -= dx * 0.008; this.el = clamp(this.el + dy * 0.005, -0.08, 1.35); this.moving += Math.abs(dx) + Math.abs(dy); }
       else if (this.ptr.size === 2) {
         const [a, b] = [...this.ptr.values()], d0 = Math.hypot(a.x - b.x, a.y - b.y);
         p.x = e.clientX; p.y = e.clientY;
         const d1 = Math.hypot(a.x - b.x, a.y - b.y);
         if (d0 > 0 && d1 > 0) this.dist = clamp(this.dist * d0 / d1, 2.4, 32);
-        this.bouge += 10; return;
+        this.moving += 10; return;
       }
       p.x = e.clientX; p.y = e.clientY;
     });
-    const fin = (e) => { if (this.ptr.delete(e.pointerId) && this.on && this.cache && this.bouge < 6) this.cacher(false); };
+    const fin = (e) => { if (this.ptr.delete(e.pointerId) && this.on && this.cache && this.moving < 6) this.hide(false); };
     addEventListener('pointerup', fin); addEventListener('pointercancel', fin);
     cv.addEventListener('wheel', (e) => { if (!this.on) return; e.preventDefault(); this.dist = clamp(this.dist * Math.exp(e.deltaY * 0.0012), 2.4, 32); }, { passive: false });
     addEventListener('keydown', (e) => {
@@ -97,8 +97,8 @@ export class Photo {
       if (k === 'ArrowLeft') this.yaw += 0.05; else if (k === 'ArrowRight') this.yaw -= 0.05;
       else if (k === 'ArrowUp') this.el = clamp(this.el + 0.04, -0.08, 1.35); else if (k === 'ArrowDown') this.el = clamp(this.el - 0.04, -0.08, 1.35);
       else if (k === '+' || k === '=') this.dist = clamp(this.dist * 0.92, 2.4, 32); else if (k === '-') this.dist = clamp(this.dist * 1.08, 2.4, 32);
-      else if (k === 'h' || k === 'H') this.cacher(!this.cache);
-      else if (k === ' ' || k === 'Enter') { if (e.target.tagName !== 'BUTTON') this.demande = true; else return; }
+      else if (k === 'h' || k === 'H') this.hide(!this.cache);
+      else if (k === ' ' || k === 'Enter') { if (e.target.tagName !== 'BUTTON') this.askFor = true; else return; }
       else if (k === 'p' || k === 'P') this.toggle(false);
       else if (k !== 'Escape') { e.stopImmediatePropagation(); return; }
       if (k !== 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -107,7 +107,7 @@ export class Photo {
   }
   sync() {
     if (!this.root) return;
-    for (const b of this.root.querySelectorAll('[data-f]')) b.classList.toggle('on', b.dataset.f === this.v.filtre);
+    for (const b of this.root.querySelectorAll('[data-f]')) b.classList.toggle('on', b.dataset.f === this.v.filterName);
     for (const b of this.root.querySelectorAll('[data-k].ph-tog')) b.classList.toggle('on', !!this.v[b.dataset.k]);
     for (const r of this.root.querySelectorAll('input[type=range]')) {
       const k = r.dataset.k; r.value = this.v[k];
@@ -116,9 +116,9 @@ export class Photo {
       o.textContent = k === 'tilt' ? `${this.v[k]}°` : k === 'zoom' ? `${(1 / this.v[k]).toFixed(1)}×` : `${Math.round(this.v[k] * 100)}%`;
     }
   }
-  // appelé juste après le rendu, dans la même tâche : l'image est encore dans la toile
-  prendre() {
-    this.demande = false;
+  // called right after rendering, in the same task: the image is still in the canvas
+  take() {
+    this.askFor = false;
     const c = this.canvas;
     const v = document.createElement('canvas'), k = 320 / c.width; v.width = 320; v.height = Math.round(c.height * k);
     v.getContext('2d').drawImage(c, 0, 0, v.width, v.height);

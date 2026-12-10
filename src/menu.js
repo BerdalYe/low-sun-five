@@ -1,11 +1,12 @@
-// Low Sun : le menu de pause (Échap). Trois onglets : Play (modes, défi du jour, mode photo), Replays (la galerie), Settings.
-// Le menu ne connaît pas le jeu : l'hôte lui donne ses actions (host.*) et la galerie se dessine elle-même dans son onglet.
+// Low Sun: the pause menu (Esc). Three tabs: Play (modes, daily challenge, photo mode), Replays (the gallery), Settings.
+// The menu doesn't know the game: the host gives it its actions (host.*) and the gallery draws itself in its tab.
 
 import { RUBRIQUES } from './settings.js';
 import { UPDATES } from './notes.js';
-import { pleinEcran, fsPossible } from './tactile.js';
-import { etatAppli, installer, surAppli } from './appli.js';
-// NOTES : la dernière note de mise à jour lue (localStorage) ; tant qu'elle n'est pas la plus récente, une pastille signale la nouveauté
+import { fullscreen, fsAvailable } from './tactile.js';
+import { appState, installer, onAppChange } from './appli.js';
+import { PEINTURES, BANDES } from './garage.js';
+// NOTES: the last update note read (localStorage); as long as it isn't the latest, a badge flags what's new
 const NOTES_CLE = 'lowsun.notesVues';
 const notesVues = () => { try { return localStorage.getItem(NOTES_CLE); } catch (e) { return null; } };
 
@@ -21,8 +22,8 @@ const OPTS = {
   hud: [[0.85, 'S'], [1, 'M'], [1.2, 'L'], [1.4, 'XL']],
   station: [[0, 'Low Sun FM'], [1, 'Glitterball 98'], [2, 'After Hours']],
   touchSteer: [['auto', 'Auto'], ['tilt', 'Tilt'], ['buttons', 'Buttons'], ['swipe', 'Swipe']],
-  heure: [['aube', 'Dawn'], ['matin', 'Morning'], ['midi', 'Noon'], ['apres', 'Afternoon'], ['doree', 'Sunset'], ['crepuscule', 'Dusk'], ['nuit', 'Night']],
-  meteo: [['clair', 'Clear'], ['nuageux', 'Cloudy'], ['couvert', 'Overcast'], ['pluie', 'Rain'], ['brouillard', 'Fog'], ['orage', 'Storm']],
+  timeOfDay: [['dawn', 'Dawn'], ['morning', 'Morning'], ['noon', 'Noon'], ['afternoon', 'Afternoon'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']],
+  weather: [['clear', 'Clear'], ['cloudy', 'Cloudy'], ['overcast', 'Overcast'], ['rain', 'Rain'], ['fog', 'Fog'], ['storm', 'Storm']],
   murphy: [['quiet', 'Quiet'], ['some', 'Some'], ['normal', 'Normal'], ['chatty', 'Chatty']],
 };
 const NOTES = {
@@ -53,21 +54,21 @@ export class Menu {
     this.onOpen = () => {};
     if (visible) this.build();
     cfg.onChange(() => this.sync());
-    surAppli(() => { if (this.open && this.tab === 'play') this.dessinerPlay(); });      // APPLI : le bouton d'installation apparaît quand le navigateur le permet
+    onAppChange(() => { if (this.open && this.tab === 'play') this.drawPlay(); });      // APP: the install button appears when the browser allows it
   }
 
   toggle(on = !this.open, tab) {
     if (!this.root) return;
-    if (tab) this.montrer(tab);
+    if (tab) this.show(tab);
     if (on === this.open) return;
     this.open = on;
     this.root.classList.toggle('on', on);
     this.btn.classList.toggle('on', on);
-    if (on) { this.rafraichir(); setTimeout(() => this.root.querySelector('.mn-card')?.focus({ preventScroll: true }), 0); }      // focus sur la carte (pas de cadre sur un bouton) ; Tab mène aux onglets
+    if (on) { this.rafraichir(); setTimeout(() => this.root.querySelector('.mn-card')?.focus({ preventScroll: true }), 0); }      // focus on the card (no outline on a button); Tab leads to the tabs
     else document.getElementById('c')?.focus({ preventScroll: true });
     this.onOpen(on);
   }
-  montrer(tab) {
+  show(tab) {
     this.tab = tab;
     for (const b of this.root.querySelectorAll('.mn-tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
     for (const p of this.root.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== tab;
@@ -76,12 +77,12 @@ export class Menu {
   }
   rafraichir() {
     if (!this.root || !this.open) return;
-    if (this.tab === 'play') this.dessinerPlay();
-    if (this.tab === 'replays' && this.host.galerie) this.host.galerie(this.root.querySelector('[data-pane="replays"] .mn-gal'));
+    if (this.tab === 'play') this.drawPlay();
+    if (this.tab === 'replays' && this.host.gallery) this.host.gallery(this.root.querySelector('[data-pane="replays"] .mn-gal'));
     this.sync();
   }
 
-  // ---------- construction ----------
+  // ---------- building ----------
   build() {
     const css = document.createElement('style'); css.textContent = STYLE; document.head.appendChild(css);
     const btn = this.btn = document.createElement('button');
@@ -89,7 +90,7 @@ export class Menu {
     btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
     btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.toggle(); });
     document.body.appendChild(btn);
-    btn.classList.toggle('neuf', notesVues() !== UPDATES[0].id);      // NOTES : une mise à jour pas encore lue
+    btn.classList.toggle('neuf', notesVues() !== UPDATES[0].id);      // NOTES: an update not read yet
 
     const root = this.root = document.createElement('div');
     root.id = 'menu'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Menu');
@@ -122,12 +123,12 @@ export class Menu {
               ${row('Post effects', tog('post'), 'Bloom, sun rays and motion blur. Off is much faster on a weak computer')}
             </section>
             <section><h3>Time of day</h3>
-              ${row('Time', seg('heure'))}
-              ${row('Dynamic time', tog('cycle'), 'The sun moves on from the time you picked: a full day and night in 20 minutes')}
+              ${row('Time', seg('timeOfDay'))}
+              ${row('Dynamic time', tog('timeCycle'), 'The sun moves on from the time you picked: a full day and night in 20 minutes')}
             </section>
             <section><h3>Weather</h3>
-              ${row('Weather', seg('meteo'))}
-              ${row('Dynamic weather', tog('meteoDyn'), 'The weather changes by itself every few minutes, from clear skies to storms')}
+              ${row('Weather', seg('weather'))}
+              ${row('Dynamic weather', tog('weatherCycle'), 'The weather changes by itself every few minutes, from clear skies to storms')}
             </section>
             <section><h3>Look</h3>
               ${row('Bloom', rng('bloom', 0, 2, 0.05))}
@@ -179,7 +180,7 @@ export class Menu {
             </section>
             <section><h3>Display</h3>
               ${row('Speedometer', tog('speedo'), 'Speed, gear and revs, bottom right')}
-              ${row('Fullscreen on start', tog('autoFs'), fsPossible() ? 'Goes fullscreen at your first tap. Button top right, or F' : 'Not offered by this browser. On iPhone: Share → Add to Home Screen')}
+              ${row('Fullscreen on start', tog('autoFs'), fsAvailable() ? 'Goes fullscreen at your first tap. Button top right, or F' : 'Not offered by this browser. On iPhone: Share → Add to Home Screen')}
               ${row('HUD size', seg('hud'))}
               ${row('High-contrast HUD', tog('contrast'), 'Dark backing behind scores and text')}
             </section>
@@ -193,72 +194,72 @@ export class Menu {
     root.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === root) this.toggle(false); });
     root.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.tab) return this.montrer(b.dataset.tab);
+      if (b.dataset.tab) return this.show(b.dataset.tab);
       if (b.dataset.sub) { this.sub = b.dataset.sub; return this.sync(); }
       if (b.dataset.act === 'close') return this.toggle(false);
       if (b.dataset.act === 'reset') return this.cfg.reset(RUBRIQUES[this.sub]);
       if (b.dataset.play) return this.action(b.dataset.play, b.dataset.v);
-      if (b.dataset.notes) { this.notesOuvert = b.dataset.notes === 'ouvrir' ? !this.notesOuvert : this.notesOuvert; if (b.dataset.notes === 'tout') this.notesTout = !this.notesTout; this.lireNotes(); return this.dessinerPlay(); }
+      if (b.dataset.notes) { this.notesOuvert = b.dataset.notes === 'ouvrir' ? !this.notesOuvert : this.notesOuvert; if (b.dataset.notes === 'tout') this.notesTout = !this.notesTout; this.markNotesRead(); return this.drawPlay(); }
       const g = b.closest('[data-k]'); if (!g) return;
       const k = g.dataset.k;
-      if (g.classList.contains('gx-tog')) { this.cfg.set(k, !this.cfg.s[k]); if (k === 'autoFs') pleinEcran(this.cfg.s.autoFs); return; }      // PLEIN ÉCRAN : tout de suite (le clic est le geste qu'exige le navigateur)
+      if (g.classList.contains('gx-tog')) { this.cfg.set(k, !this.cfg.s[k]); if (k === 'autoFs') fullscreen(this.cfg.s.autoFs); return; }      // FULLSCREEN: right away (the click is the gesture the browser requires)
       const v = b.dataset.v, n = parseFloat(v);
-      this.cfg.set(k, k === 'preset' || Number.isNaN(n) ? v : n);      // (réglages à choix nommés : touchSteer)
+      this.cfg.set(k, k === 'preset' || Number.isNaN(n) ? v : n);      // (settings with named choices: touchSteer)
     });
     root.addEventListener('input', (e) => { const r = e.target; if (r.type === 'range') this.cfg.set(r.dataset.k, parseFloat(r.value)); });
     root.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
 
-    // clavier : Échap ou G ouvrent et ferment ; menu ouvert, aucune touche ne va au jeu
+    // keyboard: Esc or G open and close; with the menu open, no key goes to the game
     addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') return;
       if (e.key === 'Escape' && this.host.escape && this.host.escape()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-      if ((e.key === 'Escape' || ((e.key === 'g' || e.key === 'G') && !this.host.bloque?.())) && !e.repeat) {
+      if ((e.key === 'Escape' || ((e.key === 'g' || e.key === 'G') && !this.host.blocked?.())) && !e.repeat) {
         if (e.key === 'Escape' && !this.open && document.getElementById('top')?.classList.contains('on')) return;
         e.preventDefault(); e.stopImmediatePropagation(); this.toggle(); return;
       }
       if (this.open) e.stopImmediatePropagation();
     }, true);
-    this.montrer('play');
+    this.show('play');
   }
 
   action(a, v) {
     const h = this.host;
     if (a === 'mode') { h.setMode(v); this.toggle(false); }
     else if (a === 'daily') { this.toggle(false); h.startDaily(); }
-    else if (a === 'quitdaily') { h.quitDaily(); this.dessinerPlay(); }
+    else if (a === 'quitdaily') { h.quitDaily(); this.drawPlay(); }
     else if (a === 'photo') { this.toggle(false); h.photo(); }
     else if (a === 'top') { this.toggle(false); h.top(); }
     else if (a === 'party') { this.toggle(false); h.party(); }
     else if (a === 'lecon') { this.toggle(false); h.lecon(); }
     else if (a === 'share') h.shareDaily();
     else if (a === 'dailytop') { this.toggle(false); h.dailyTop(); }
-    else if (a === 'installer') installer().then(() => this.dessinerPlay());
+    else if (a === 'installer') installer().then(() => this.drawPlay());
   }
 
-  // NOTES : la dernière note est lue dès qu'on l'ouvre
-  lireNotes() {
+  // NOTES: the last note counts as read as soon as it is opened
+  markNotesRead() {
     if (!this.notesOuvert) return;
-    try { localStorage.setItem(NOTES_CLE, UPDATES[0].id); } catch (e) { /* navigation privée */ }
+    try { localStorage.setItem(NOTES_CLE, UPDATES[0].id); } catch (e) { /* private browsing */ }
     this.btn.classList.remove('neuf');
   }
   notesHtml() {
     const neuf = notesVues() !== UPDATES[0].id, u = UPDATES[0];
-    const liste = (n) => `<ul>${n.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    const itemList = (n) => `<ul>${n.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
     return `
       <section class="mn-notes${this.notesOuvert ? ' ouvert' : ''}">
         <button class="mn-nh" data-notes="ouvrir" aria-expanded="${!!this.notesOuvert}">
           <span class="mn-k">What's new</span>${neuf ? '<i class="mn-new">New</i>' : ''}
           <b>${esc(u.title)}</b><span class="mn-nd">${esc(u.date)}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
         </button>
-        ${this.notesOuvert ? `${liste(u)}
-          ${this.notesTout ? UPDATES.slice(1).map(n => `<div class="mn-old"><b>${esc(n.title)}</b><span class="mn-nd">${esc(n.date)}</span>${liste(n)}</div>`).join('') : ''}
+        ${this.notesOuvert ? `${itemList(u)}
+          ${this.notesTout ? UPDATES.slice(1).map(n => `<div class="mn-old"><b>${esc(n.title)}</b><span class="mn-nd">${esc(n.date)}</span>${itemList(n)}</div>`).join('') : ''}
           <button class="mn-more" data-notes="tout">${this.notesTout ? 'Hide older updates' : 'Older updates'}</button>` : ''}
       </section>`;
   }
 
-  // APPLI : installer le jeu comme une application (icône, plein écran, hors ligne)
+  // APP: install the game as an app (icon, fullscreen, offline)
   appliHtml() {
-    const e = etatAppli();
+    const e = appState();
     if (e === 'installee') return '';
     const txt = {
       bouton: 'Play from your home screen or desktop, fullscreen and offline.',
@@ -269,26 +270,37 @@ export class Menu {
     return `<section class="mn-app"><h3>Get the app</h3><p>${txt}</p>${e === 'bouton' ? '<button class="mn-btn mn-go" data-play="installer">Install Low Sun</button>' : ''}</section>`;
   }
 
-  dessinerPlay() {
+  drawPlay() {
     const el = this.root.querySelector('.mn-play'), h = this.host, m = h.mode(), d = h.dailyInfo();
     el.innerHTML = this.notesHtml() + `
       <section class="mn-daily">
         <div class="mn-dh"><span class="mn-k">Daily challenge #${d.num}</span><span class="mn-streak">${d.streak > 1 ? `🔥 ${d.streak}-day streak` : d.streak === 1 ? '🔥 1 day' : ''}</span></div>
-        <div class="mn-dt">${esc(d.titre)}</div>
-        <p class="mn-dd">${esc(d.desc)}</p>
+        <div class="mn-dt">${esc(d.title)}</div>
+        <p class="mn-dd">${esc(d.description)}</p>
         <div class="mn-dr">
           <div><span>Your best today</span><b>${d.best ? d.bestTxt : '—'}</b></div>
           <div><span>Attempts</span><b>${d.tries}</b></div>
-          <div><span>Next challenge</span><b>${esc(d.dans)}</b></div>
+          <div><span>Next challenge</span><b>${esc(d.within)}</b></div>
         </div>
         <div class="mn-row2">
-          ${d.actif ? '<button class="mn-btn" data-play="quitdaily">Quit challenge</button>' : `<button class="mn-btn mn-go" data-play="daily">${d.tries ? 'Try again' : 'Play today’s challenge'}</button>`}
+          ${d.active ? '<button class="mn-btn" data-play="quitdaily">Quit challenge</button>' : `<button class="mn-btn mn-go" data-play="daily">${d.tries ? 'Try again' : 'Play today’s challenge'}</button>`}
           <button class="mn-btn" data-play="dailytop">Today’s top</button>
           ${d.best ? '<button class="mn-btn" data-play="share">Share</button>' : ''}
         </div>
       </section>
       <section><h3>Free play</h3>
         <div class="mn-modes">${MODES.map(([k, t, s]) => `<button class="mn-mode${m === k ? ' on' : ''}" data-play="mode" data-v="${k}"><b>${t}</b><span>${s}</span>${m === k ? '<i>Playing</i>' : ''}</button>`).join('')}</div>
+      </section>
+      <section class="mn-cond"><h3>Time and weather</h3>
+        ${seg('timeOfDay')}
+        ${seg('weather')}
+        <div class="mn-cond-t">${row('Dynamic time', tog('timeCycle'))}${row('Dynamic weather', tog('weatherCycle'))}</div>
+      </section>
+      <section class="mn-garage"><h3>Garage</h3>
+        <div class="gx-l">Paint</div>
+        <div class="gx-seg mn-swatch" data-k="carPaint">${Object.entries(PEINTURES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} paint"></button>`).join('')}</div>
+        <div class="gx-l">Stripes</div>
+        <div class="mn-garage-b"><div class="gx-seg mn-swatch" data-k="stripeColor">${Object.entries(BANDES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} stripes"></button>`).join('')}</div>${tog('stripesOn')}</div>
       </section>
       <section><h3>With friends</h3>
         <button class="mn-mode" data-play="party"><b>Party mode</b><span>2 to 4 players pass the device. Same road, same traffic, highest score wins.</span></button>
@@ -299,6 +311,7 @@ export class Menu {
         <button class="mn-btn" data-play="photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo mode</button>
         <button class="mn-btn" data-play="top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 20h8"/></svg>Top 100</button>
       </section>`;
+    this.sync();      // (the time, weather and garage buttons show the current setting)
   }
 
   sync() {
@@ -322,7 +335,7 @@ export class Menu {
     if (note) note.textContent = NOTES[s.preset] || '';
     const nt = this.root.querySelector('[data-note-touch]');
     if (nt) nt.textContent = NOTES_TOUCH[s.touchSteer] || '';
-    // « moins de mouvement » grise les réglages qu'il remplace
+    // "reduce motion" greys out the settings it replaces
     for (const k of ['shake', 'crashCam', 'blur']) { const r = this.root.querySelector(`[data-k="${k}"]`)?.closest('.gx-row'); if (r) r.classList.toggle('mn-off', s.reduceMotion); }
   }
 }
@@ -338,6 +351,16 @@ const STYLE = `
 .hudbtn svg { display: block; width: 100%; height: 100%; }
 .hudbtn.on { opacity: 1; color: #ffff00; background: rgba(0,0,0,.45); }
 #menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 48px); }
+/* GARAGE: colour swatches; the car behind the menu changes at once */
+#menu .gx-seg.mn-swatch { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 10px; background: none; box-shadow: none; }
+#menu .gx-seg.mn-swatch button { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px rgba(255,255,255,.22); }
+#menu .gx-seg.mn-swatch button.on { background: var(--c); box-shadow: 0 0 0 3px #ffff00, inset 0 0 0 2px rgba(0,0,0,.35); }
+#menu .mn-garage .gx-l { margin: 4px 0 8px; }
+#menu .mn-garage-b { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+#menu .mn-cond .gx-seg { margin-bottom: 8px; }
+#menu .mn-cond .gx-seg button { flex: 1 0 calc(25% - 4px); }
+#menu .mn-cond .gx-seg { flex-wrap: wrap; row-gap: 4px; }
+#menu .mn-cond-t .gx-row { padding: 6px 0; }
 #menu .mn-app p { margin: 6px 0 10px; font-size: 13px; line-height: 1.45; opacity: .85; }
 #menu .mn-app p:last-child { margin-bottom: 2px; }
 #menu .mn-app .mn-btn { width: 100%; }
@@ -388,7 +411,7 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .mn-sub button { flex: 1; padding: 9px 4px; font-size: 13px; }
 #menu .gx-note { margin: 10px 2px 0; min-height: 1.3em; font-size: 13px; line-height: 1.35; opacity: .7; }
 #menu .gx-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 3px 0; transition: opacity .2s; }
-/* une rangée de six choix ou plus passe sous son titre, sur toute la largeur (plus de titre écrasé mot par mot, plus de bouton qui déborde) */
+/* a row of six choices or more goes under its title, full width (no more title squashed word by word, no more button overflowing) */
 #menu .gx-row:has(.gx-seg.large) { flex-direction: column; align-items: stretch; gap: 8px; padding: 8px 0 6px; }
 #menu .gx-seg.large { display: flex; width: 100%; box-sizing: border-box; }
 #menu .gx-seg.large button { flex: 1; min-width: 0; padding: 7px 2px; white-space: nowrap; }
@@ -403,7 +426,7 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .gx-presets { display: flex; width: 100%; box-sizing: border-box; padding: 4px; border-radius: 12px; }
 #menu .gx-presets button { flex: 1; min-width: 0; padding: 11px 2px; font-size: 13px; letter-spacing: .02em; }
 @media (max-width: 560px) { #menu .gx-presets { flex-wrap: wrap; row-gap: 4px; } #menu .gx-presets button { flex: 1 0 calc(25% - 4px); } }
-@media (max-width: 560px) { #menu .gx-seg[data-k="heure"], #menu .gx-seg[data-k="meteo"] { flex-wrap: wrap; row-gap: 4px; } #menu .gx-seg[data-k="heure"] button { flex: 1 0 calc(25% - 4px); } #menu .gx-seg[data-k="meteo"] button { flex: 1 0 calc(33% - 4px); } }      /* sept heures : deux rangées */      /* sept préréglages : deux rangées sur un téléphone */
+@media (max-width: 560px) { #menu .gx-seg[data-k="timeOfDay"], #menu .gx-seg[data-k="weather"] { flex-wrap: wrap; row-gap: 4px; } #menu .gx-seg[data-k="timeOfDay"] button { flex: 1 0 calc(25% - 4px); } #menu .gx-seg[data-k="weather"] button { flex: 1 0 calc(33% - 4px); } }      /* seven times: two rows */      /* seven presets: two rows on a phone */
 #menu .gx-tog { position: relative; flex-shrink: 0; width: 46px; height: 28px; border: 0; border-radius: 14px; padding: 0; background: rgba(255,255,255,.16); transition: background .18s; }
 #menu .gx-tog i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .2s cubic-bezier(.3,.7,.3,1.2); }
 #menu .gx-tog.on { background: #ffff00; }
@@ -445,8 +468,8 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .mn-keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 4px 0 0; font-size: 13.5px; }
 #menu .mn-keys dt { font-weight: 600; color: #ffff00; }
 #menu .mn-keys dd { margin: 0; opacity: .75; }
-/* téléphone en paysage : peu de hauteur. Titre, onglets et Échap sur une seule ligne, pied plus mince, carte plus large : le contenu
-   garde la place (avant, il restait à peine 150 px entre l'en-tête et le pied) */
+/* phone in landscape: little height. Title, tabs and Esc on a single line, thinner footer, wider card: the content
+   keeps its room (before, barely 150 px were left between the header and the footer) */
 @media (orientation: landscape) and (max-height: 520px) {
   #menu { padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
   #menu .mn-card { width: min(100%, 640px); border-radius: 14px; }

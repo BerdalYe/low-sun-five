@@ -1,26 +1,26 @@
-// Low Sun : la soirée entre amis. Deux à quatre joueurs se passent l'appareil : chacun fait une manche chronométrée
-// sur la même route et dans la même circulation (même graine), puis le classement de la soirée s'affiche.
-// Les manches passent par le même chemin que le défi du jour (main.js : startRun).
+// Low Sun: the party with friends. Two to four players pass the device around: each does a timed round
+// on the same road and in the same traffic (same seed), then the party's ranking is shown.
+// Rounds go through the same path as the daily challenge (main.js: startRun).
 import { LIGNES } from './murphy.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TYPES = {
-  crash: { mode: 'crash', duree: 60, court: 'Crash', but: 'Wreck as much as you can', aide: 'Hit cars and smash the scenery. Bigger pile-ups, bigger multiplier. The clock keeps running when you wreck.' },
-  nearmiss: { mode: 'nearmiss', duree: 75, court: 'Near Miss', but: 'Pass cars as close as you can', aide: 'Closer and faster scores more. Chain passes for a combo. Touching anything loses it.' },
+  crash: { mode: 'crash', lengthSec: 60, short: 'Crash', but: 'Wreck as much as you can', helpText: 'Hit cars and smash the scenery. Bigger pile-ups, bigger multiplier. The clock keeps running when you wreck.' },
+  nearmiss: { mode: 'nearmiss', lengthSec: 75, short: 'Near Miss', but: 'Pass cars as close as you can', helpText: 'Closer and faster scores more. Chain passes for a combo. Touching anything loses it.' },
 };
 
 export class Party {
   constructor({ visible = true }) {
-    this.on = false; this.ouvert = false;
+    this.on = false; this.isOpen = false;
     this.nb = 2; this.type = 'crash';
-    try { this.noms = JSON.parse(localStorage.getItem('lowsun.party.noms') || '[]'); } catch { this.noms = []; }
-    this.run = () => {}; this.finSoiree = () => {}; this.onOpen = () => {};
+    try { this.names = JSON.parse(localStorage.getItem('lowsun.party.noms') || '[]'); } catch { this.names = []; }
+    this.run = () => {}; this.nightEnd = () => {}; this.onOpen = () => {};
     if (visible) this.build();
   }
-  nom(i) { return (this.noms[i] || '').trim() || `Player ${i + 1}`; }
-  // ---- réglages de la soirée ----
+  nameStr(i) { return (this.names[i] || '').trim() || `Player ${i + 1}`; }
+  // ---- party settings ----
   ouvrir() {
     const el = this.el;
     el.innerHTML = `
@@ -32,69 +32,69 @@ export class Party {
         <div class="pt-noms"></div>
         <div class="pt-b"><button data-a="annuler">Cancel</button><button data-a="go" class="pt-go">Start</button></div>
       </div>`;
-    const dessinerNoms = () => {
-      el.querySelector('.pt-noms').innerHTML = Array.from({ length: this.nb }, (_, i) => `<input maxlength="12" placeholder="Player ${i + 1}" value="${esc(this.noms[i] || '')}" data-i="${i}" autocomplete="off" spellcheck="false">`).join('');
+    const drawNames = () => {
+      el.querySelector('.pt-noms').innerHTML = Array.from({ length: this.nb }, (_, i) => `<input maxlength="12" placeholder="Player ${i + 1}" value="${esc(this.names[i] || '')}" data-i="${i}" autocomplete="off" spellcheck="false">`).join('');
       for (const b of el.querySelectorAll('.pt-seg button')) b.classList.toggle('on', String(this[b.parentNode.dataset.k]) === b.dataset.v);
     };
-    dessinerNoms();
+    drawNames();
     el.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.v) { const k = b.parentNode.dataset.k; this[k] = k === 'nb' ? +b.dataset.v : b.dataset.v; return dessinerNoms(); }
-      if (b.dataset.a === 'annuler') return this.fermer();
-      if (b.dataset.a === 'go') this.commencer();
+      if (b.dataset.v) { const k = b.parentNode.dataset.k; this[k] = k === 'nb' ? +b.dataset.v : b.dataset.v; return drawNames(); }
+      if (b.dataset.a === 'annuler') return this.close();
+      if (b.dataset.a === 'go') this.begin();
     };
-    el.oninput = (e) => { const i = e.target.dataset.i; if (i !== undefined) { this.noms[+i] = e.target.value.replace(/[^A-Za-z0-9 _.-]/g, '').slice(0, 12); try { localStorage.setItem('lowsun.party.noms', JSON.stringify(this.noms)); } catch { /* rien */ } } };
+    el.oninput = (e) => { const i = e.target.dataset.i; if (i !== undefined) { this.names[+i] = e.target.value.replace(/[^A-Za-z0-9 _.-]/g, '').slice(0, 12); try { localStorage.setItem('lowsun.party.noms', JSON.stringify(this.names)); } catch { /* nothing */ } } };
     for (const ev of ['keydown', 'keyup']) el.addEventListener(ev, (e) => { if (e.target.tagName === 'INPUT') e.stopPropagation(); });
-    this.afficher(true);
+    this.showMsg(true);
   }
-  afficher(on) { this.ouvert = on; this.el.classList.toggle('on', on); this.onOpen(on); }
-  fermer() { this.on = false; this.afficher(false); }
+  showMsg(on) { this.isOpen = on; this.el.classList.toggle('on', on); this.onOpen(on); }
+  close() { this.on = false; this.showMsg(false); }
 
-  commencer() {
+  begin() {
     this.on = true; this.scores = []; this.i = 0;
     const g = Math.floor(Math.random() * 4294967295) >>> 0;
-    this.cfg = { ...TYPES[this.type], graine: g, num: 0, depart: { k: 1 + (g % 14), ou: [-640, -330, 130, 470][(g >>> 8) % 4], voie: (g >>> 12) & 1 ? 1.95 : 5.45 } };
-    this.tourSuivant();
+    this.cfg = { ...TYPES[this.type], seedOf: g, num: 0, launch: { k: 1 + (g % 14), ou: [-640, -330, 130, 470][(g >>> 8) % 4], laneOf: (g >>> 12) & 1 ? 1.95 : 5.45 } };
+    this.nextTurn();
   }
-  // écran « au tour de… » : on passe l'appareil, puis le joueur lance sa manche
-  tourSuivant() {
-    const nom = this.nom(this.i), el = this.el, prec = this.scores[this.i - 1];
+  // "your turn…" screen: pass the device, then the player starts their round
+  nextTurn() {
+    const nameStr = this.nameStr(this.i), el = this.el, prec = this.scores[this.i - 1];
     el.innerHTML = `
       <div class="pt-card">
-        <small>Party · ${this.cfg.court} · round ${this.i + 1} of ${this.nb}</small>
-        ${prec ? `<div class="pt-prec">${esc(prec.nom)} scored <b>${fmt(prec.pts)}</b></div>` : ''}
-        <h2>Pass to ${esc(nom)}</h2>
+        <small>Party · ${this.cfg.short} · round ${this.i + 1} of ${this.nb}</small>
+        ${prec ? `<div class="pt-prec">${esc(prec.nameStr)} scored <b>${fmt(prec.pts)}</b></div>` : ''}
+        <h2>Pass to ${esc(nameStr)}</h2>
         <p class="pt-m">“${esc(pick(LIGNES.fete).t)}” — Murphy</p>
-        <div class="pt-b"><button data-a="stop">End party</button><button data-a="pret" class="pt-go">${esc(nom)} is ready</button></div>
+        <div class="pt-b"><button data-a="stop">End party</button><button data-a="pret" class="pt-go">${esc(nameStr)} is ready</button></div>
       </div>`;
     el.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.a === 'stop') { this.fermer(); this.finSoiree(); return; }
-      if (b.dataset.a === 'pret') { this.afficher(false); this.run({ ...this.cfg, etiquette: nom }, (pts, P) => this.finManche(pts, P)); }
+      if (b.dataset.a === 'stop') { this.close(); this.nightEnd(); return; }
+      if (b.dataset.a === 'pret') { this.showMsg(false); this.run({ ...this.cfg, labelEl: nameStr }, (pts, P) => this.roundEnd(pts, P)); }
     };
-    this.afficher(true);
+    this.showMsg(true);
     setTimeout(() => el.querySelector('.pt-go')?.focus({ preventScroll: true }), 50);
   }
-  finManche(pts, P) {
-    this.scores.push({ nom: this.nom(this.i), pts: Math.round(pts), P });
+  roundEnd(pts, P) {
+    this.scores.push({ nameStr: this.nameStr(this.i), pts: Math.round(pts), P });
     this.i++;
-    if (this.i < this.nb) this.tourSuivant(); else this.resultats();
+    if (this.i < this.nb) this.nextTurn(); else this.results();
   }
-  resultats() {
+  results() {
     const L = this.scores.slice().sort((a, b) => b.pts - a.pts), el = this.el, med = ['🥇', '🥈', '🥉', '4th'];
     el.innerHTML = `
       <div class="pt-card">
-        <small>Party · ${this.cfg.court} · results</small>
-        <h2>${esc(L[0].nom)} wins!</h2>
-        <ol class="pt-res">${L.map((x, k) => `<li class="${k === 0 ? 'w' : ''}"><i>${med[k]}</i><span>${esc(x.nom)}</span><b>${fmt(x.pts)}</b></li>`).join('')}</ol>
+        <small>Party · ${this.cfg.short} · results</small>
+        <h2>${esc(L[0].nameStr)} wins!</h2>
+        <ol class="pt-res">${L.map((x, k) => `<li class="${k === 0 ? 'w' : ''}"><i>${med[k]}</i><span>${esc(x.nameStr)}</span><b>${fmt(x.pts)}</b></li>`).join('')}</ol>
         <p class="pt-m">“${esc(pick(LIGNES.gagnant).t)}” — Murphy</p>
         <div class="pt-b"><button data-a="fin">Done</button><button data-a="encore" class="pt-go">Rematch</button></div>
       </div>`;
     el.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.a === 'encore') this.commencer(); else { this.fermer(); this.finSoiree(); }
+      if (b.dataset.a === 'encore') this.begin(); else { this.close(); this.nightEnd(); }
     };
-    this.afficher(true);
+    this.showMsg(true);
   }
 
   build() {

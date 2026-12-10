@@ -1,71 +1,71 @@
-// Low Sun : le premier tour. À la toute première partie, Murphy apprend à accélérer, changer de file, freiner,
-// percuter une voiture, et montre le menu. Chaque étape attend que le joueur l'ait faite ; « Skip » arrête tout.
-// Fait une fois par appareil (localStorage), relançable depuis le menu.
+// Low Sun: the first round. On the very first game, Murphy teaches accelerating, changing lanes, braking,
+// hitting a car, and shows the menu. Each step waits until the player has done it; "Skip" stops everything.
+// Done once per device (localStorage), can be restarted from the menu.
 import { TUTO } from './murphy.js';
 
 const CLE = 'lowsun.tuto.v1';
 
-export class Tuto {
+export class Tutorial {
   constructor({ isTouch, visible = true }) {
     this.isTouch = isTouch; this.on = false; this.i = -1; this.t = 0;
-    try { this.fait = localStorage.getItem(CLE) === '1'; } catch { this.fait = true; }
-    this.onFin = () => {}; this.onEtape = () => {};
+    try { this.doneFlag = localStorage.getItem(CLE) === '1'; } catch { this.doneFlag = true; }
+    this.onFinish = () => {}; this.onStep = () => {};
     if (visible) this.build();
   }
-  // les étapes : texte (clavier, tactile), condition de réussite, durée minimale à l'écran
-  get etapes() {
+  // the steps: text (keyboard, touch), success condition, minimum time on screen
+  get steps() {
     const T = this.isTouch;
     return [
-      { titre: 'Speed up', txt: T ? 'Hold one finger on the screen to accelerate.' : 'Hold ↑ (or W) to accelerate.', ok: (g) => g.p.v > 25 },
-      { titre: 'Change lanes', txt: T ? 'Tilt your phone, or swipe left and right, to steer.' : 'Steer with ← → (or A and D). Change lanes twice.', ok: (g) => g.voies >= 2 },
-      { titre: 'Brake', txt: T ? 'Put two fingers down to brake. Keep them down when stopped to reverse.' : 'Brake with ↓ or S. Hold it when stopped to reverse. Space is the handbrake.', ok: (g) => g.freine },
-      { titre: 'Crash into a car', txt: 'Crash mode is on. Drive into any car.', ok: (g) => g.choc, crash: true },
-      { titre: 'Score', txt: 'Chain more cars into one crash for a bigger multiplier. Points bank when things calm down.', ok: (g) => g.encaisse || this.t > 9 },
-      { titre: 'The menu', txt: T ? 'Tap ☰ at the top for Near Miss, the daily challenge, replays, photo mode and settings.' : 'Press Esc (or ☰ at the top) for Near Miss, the daily challenge, replays, photo mode and settings.', ok: (g) => g.menu || this.t > 10 },
+      { title: 'Speed up', txt: T ? 'Hold one finger on the screen to accelerate.' : 'Hold ↑ (or W) to accelerate.', ok: (g) => g.p.v > 25 },
+      { title: 'Change lanes', txt: T ? 'Tilt your phone, or swipe left and right, to steer.' : 'Steer with ← → (or A and D). Change lanes twice.', ok: (g) => g.lanes >= 2 },
+      { title: 'Brake', txt: T ? 'Put two fingers down to brake. Keep them down when stopped to reverse.' : 'Brake with ↓ or S. Hold it when stopped to reverse. Space is the handbrake.', ok: (g) => g.freine },
+      { title: 'Crash into a car', txt: 'Crash mode is on. Drive into any car.', ok: (g) => g.choc, crash: true },
+      { title: 'Score', txt: 'Chain more cars into one crash for a bigger multiplier. Points bank when things calm down.', ok: (g) => g.absorbed || this.t > 9 },
+      { title: 'The menu', txt: T ? 'Tap ☰ at the top for Near Miss, the daily challenge, replays, photo mode and settings.' : 'Press Esc (or ☰ at the top) for Near Miss, the daily challenge, replays, photo mode and settings.', ok: (g) => g.menu || this.t > 10 },
     ];
   }
-  demarrer() {
+  startIt() {
     if (!this.el) return;
-    this.on = true; this.i = -1; this.g = { voies: 0, freine: false, choc: false, encaisse: false, menu: false };
-    this.suivante();
+    this.on = true; this.i = -1; this.g = { lanes: 0, freine: false, choc: false, absorbed: false, menu: false };
+    this.nextOne();
   }
-  suivante() {
+  nextOne() {
     this.i++; this.t = 0;
-    const E = this.etapes;
-    if (this.i >= E.length) return this.finir();
+    const E = this.steps;
+    if (this.i >= E.length) return this.finish();
     const e = E[this.i];
     this.vMax = 0;
-    this.onEtape(e, TUTO[this.i]);
+    this.onStep(e, TUTO[this.i]);
     this.el.innerHTML = `<div class="tu-h"><small>Murphy’s driving lesson · ${this.i + 1}/${E.length}</small><button>Skip</button></div><b></b><p></p><div class="tu-d">${E.map((_, k) => `<i class="${k < this.i ? 'f' : k === this.i ? 'c' : ''}"></i>`).join('')}</div>`;
-    this.el.querySelector('b').textContent = e.titre;
+    this.el.querySelector('b').textContent = e.title;
     this.el.querySelector('p').textContent = e.txt;
-    this.el.querySelector('button').onclick = () => this.finir();
+    this.el.querySelector('button').onclick = () => this.finish();
     this.el.classList.remove('ok'); this.el.classList.add('on');
-    document.documentElement.classList.add('lecon');      // les sous-titres montent au-dessus de la leçon
+    document.documentElement.classList.add('lecon');      // the subtitles move up above the lesson
   }
-  finir() {
+  finish() {
     this.on = false;
-    try { localStorage.setItem(CLE, '1'); } catch { /* rien */ }
-    this.fait = true;
+    try { localStorage.setItem(CLE, '1'); } catch { /* nothing */ }
+    this.doneFlag = true;
     if (this.el) this.el.classList.remove('on');
     document.documentElement.classList.remove('lecon');
-    this.onFin();
+    this.onFinish();
   }
-  // temps de jeu ; g : { p (voiture), input }
+  // game time; g: { p (car), input }
   frame(dt, p, input) {
     if (!this.on) return;
     this.t += dt;
     const g = this.g; g.p = p;
-    const voie = p.d > 3.7 ? 1 : p.d > 0.2 ? 0 : -1;
-    if (this.voie !== undefined && voie !== this.voie) g.voies++;
-    this.voie = voie;
+    const laneOf = p.d > 3.7 ? 1 : p.d > 0.2 ? 0 : -1;
+    if (this.laneOf !== undefined && laneOf !== this.laneOf) g.lanes++;
+    this.laneOf = laneOf;
     this.vMax = Math.max(this.vMax, p.v);
     if (input.brake > 0 && this.vMax - p.v > 8) g.freine = true;
-    const e = this.etapes[this.i];
-    if (e && this.t > 1.5 && e.ok(g) && !this.attend) {
-      this.attend = true;
+    const e = this.steps[this.i];
+    if (e && this.t > 1.5 && e.ok(g) && !this.waits) {
+      this.waits = true;
       this.el.classList.add('ok');
-      setTimeout(() => { this.attend = false; if (this.on) this.suivante(); }, 900);
+      setTimeout(() => { this.waits = false; if (this.on) this.nextOne(); }, 900);
     }
   }
 

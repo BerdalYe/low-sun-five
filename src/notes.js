@@ -1,8 +1,18 @@
-// Low Sun : notes de mise à jour, affichées dans le menu (onglet Play, « What's new »). La plus récente d'abord.
-// À chaque mise à jour : ajouter une entrée en tête (id unique, date lisible, titre, points) et la reporter dans CHANGELOG.md.
-// Le menu signale une nouveauté (pastille sur le bouton du menu) tant que le joueur n'a pas ouvert la dernière note.
+// Low Sun: update notes, shown in the menu (Play tab, "What's new"). Newest first.
+// On each update: add an entry at the top (unique id, readable date, title, points) and copy it into CHANGELOG.md.
+// The menu flags something new (badge on the menu button) until the player has opened the latest note.
 
 export const UPDATES = [
+  {
+    id: '2026-12-10a', date: 'Dec 10, 2026', title: 'Slippery rain, garage, and the ghost is back',
+    items: [
+      'Slippery rain: wet roads have less grip, so you need to brake earlier and the car slides sooner. Puddles are worse still: drive through one and the car skates for a moment, exactly where you see the water.',
+      'Garage on the Play tab: pick your car’s paint colour and stripe colour, or turn the stripes off.',
+      'Time of day and weather are now on the Play tab too, with their dynamic switches, so you can change the mood without opening Settings.',
+      'Fixed: the daily challenge ghost (your best run of the day, driving beside you) never appeared. It’s back.',
+      'Behind the scenes: the game’s code has been translated into English.',
+    ],
+  },
   {
     id: '2026-12-07a', date: 'Dec 7, 2026', title: 'Frame rate limit',
     items: [

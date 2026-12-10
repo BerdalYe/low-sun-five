@@ -1,5 +1,5 @@
-// Low Sun : le Worker Cloudflare. Les fichiers du jeu sont servis tels quels (assets, voir wrangler.toml) ;
-// le Worker ne répond qu'à ce qui n'est pas un fichier : /api/scores, les classements (scores.js, base D1).
+// Low Sun: the Cloudflare Worker. The game's files are served as they are (assets, see wrangler.toml);
+// the Worker only answers what isn't a file: /api/scores, the leaderboards (scores.js, D1 database).
 import { onRequestGet, onRequestPost } from './scores.js';
 
 export default {

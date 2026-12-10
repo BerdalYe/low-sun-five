@@ -1,18 +1,18 @@
-// Sol (route, promenade, plage, côté ville), mer et ciel.
+// Ground (road, promenade, beach, city side), sea and sky.
 import { HEAD, COMMON } from './sh_common.js';
 
 export const STRIP_VS = HEAD + `
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aSDT;
 uniform mat4 uViewProj;
-uniform float uSBase;      // ROUTE : un repère proche, par pas de 256 m (le grain fin se répète tous les 256 m : le changer ne se voit pas)
+uniform float uSBase;      // ROAD: a nearby frame, in steps of 256 m (the fine grain repeats every 256 m: changing it doesn't show)
 out vec3 vPos;
 out vec3 vSDT;
 out float vSl;
 void main(){
   vPos = aPos;
   vSDT = aSDT;
-  vSl = aSDT.x - uSBase;      // s fait ~100 000 m : en float, le grain fin y perdait sa précision (pavés, scintillement)
+  vSl = aSDT.x - uSBase;      // s is ~100,000 m: in float, the fine grain lost its precision there (blocky, shimmering)
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 `;
@@ -48,7 +48,7 @@ export const ROAD_FS = HEAD + COMMON + `
 in vec3 vPos;
 in vec3 vSDT;
 in float vSl;
-out vec4 o;      // (uHero est déclaré dans COMMON)
+out vec4 o;      // (uHero is declared in COMMON)
 float lineAA(float x, float hw, float fw){ return 1.0 - smoothstep(hw - fw, hw + fw, abs(x)); }
 float rectAA(vec2 p, vec2 h, vec2 fw){ vec2 a = 1.0 - smoothstep(h - fw, h + fw, abs(p)); return a.x * a.y; }
 void main(){
@@ -61,8 +61,8 @@ void main(){
   float tEl = sunTanEl();
   float fwd = max(fwidth(d), 1e-4), fws = max(fwidth(s), 1e-4);
 
-  // (le grain n'est plus étiré avec la vitesse : l'étirement partait du début du boulevard, à 100 km, et le moindre changement de vitesse
-  // faisait défiler tout le grain sous la voiture)
+  // (the grain is no longer stretched with speed: the stretch started from the beginning of the boulevard, 100 km away, and the slightest speed change
+  // made the whole grain scroll under the car)
   float patches = fbm(vec2(d * 0.22, s * 0.05));
   float grain = vnoise(vec2(d * 11.0, vSl * 11.0));
   float grain2 = vnoise(vec2(d * 37.0 + 5.0, vSl * 37.0));
@@ -99,14 +99,14 @@ void main(){
   alb = mix(alb, vec3(0.030, 0.029, 0.028) * (0.8 + 0.5 * grid), cover);
   alb = mix(alb, vec3(0.055), cover * smoothstep(0.30 - fwr, 0.30 + fwr, mr));
   gloss = mix(gloss, 0.85, cover);
-  // caniveau en béton le long des bordures, avec ses grilles
+  // concrete gutter along the kerbs, with its grates
   float gut = smoothstep(7.16 - fwd, 7.16 + fwd, lane);
   vec3 gcol = vec3(0.19, 0.18, 0.165) * (0.82 + 0.36 * grain) * (1.0 - 0.3 * lineAA(mod(s, 3.0) - 1.5, 0.012, fws));
   float grate = rectAA(vec2(lane - 7.38, mod(s, 40.0) - 20.0), vec2(0.16, 0.34), vec2(fwd, fws));
   gcol = mix(gcol, vec3(0.02) + 0.05 * step(0.5, fract(vSl * 13.0)) * (1.0 - sat(fws * 10.0)), grate);
   alb = mix(alb, gcol, gut);
 
-  // marquages
+  // road markings
   float wear = 0.50 + 0.50 * smoothstep(0.22, 0.7, vnoise(vec2(d * 3.0, s * 0.9)));
   float fwm = fwd * 0.8;
   float yel = max(lineAA(d - 0.17, 0.06, fwm), lineAA(d + 0.17, 0.06, fwm));
@@ -123,11 +123,11 @@ void main(){
   alb = mix(alb, vec3(0.50, 0.49, 0.46), max(max(wht, edge), zb * 0.9) * wear);
   float paint = max(yel, max(wht, max(edge, zb)));
   gloss = mix(gloss, 0.75, paint * 0.6);
-  // MÉTÉO route mouillée : plus sombre et brillante, avec des flaques qui renvoient le ciel et les lumières
-  float wet = uMeteo.z;
-  float pud = smoothstep(0.56, 0.70, vnoise(vec2(d * 0.35 + 9.0, vSl * 0.12))) * smoothstep(0.3, 0.8, wet) * (1.0 - paint * 0.7);
-  alb *= 1.0 - 0.42 * wet - 0.25 * pud;
-  gloss = mix(gloss, 0.97, max(wet * 0.85, pud));
+  // WEATHER wet road: darker and shinier, with puddles reflecting the sky and the lights
+  float wet = uWeather.z;
+  float puddleAmt = smoothstep(0.62, 0.74, vnoise(vec2(d * 0.35 + 9.0, s * 0.12))) * smoothstep(0.3, 0.8, wet) * (1.0 - paint * 0.7);      // (absolute s: vSl offset by 256 m made the puddles jump; world.flaque() reads the same noise)
+  alb *= 1.0 - 0.42 * wet - 0.25 * puddleAmt;
+  gloss = mix(gloss, 0.97, max(wet * 0.85, puddleAmt));
 
   // ombres
   float shP = palmShadow(vec2(s, d), 0.0, sunL, tEl);
@@ -135,14 +135,14 @@ void main(){
   float vis = (1.0 - shP) * (1.0 - shC);
   float ao = 1.0 - 0.88 * carContact(vec2(s, d));
 
-  vec3 N = normalize(vec3((grain - 0.5) * 0.09 * (1.0 - 0.9 * pud), 1.0, (grain2 - 0.5) * 0.09 * (1.0 - 0.9 * pud)));      // (une flaque est lisse)
+  vec3 N = normalize(vec3((grain - 0.5) * 0.09 * (1.0 - 0.9 * puddleAmt), 1.0, (grain2 - 0.5) * 0.09 * (1.0 - 0.9 * puddleAmt)));      // (a puddle is smooth)
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 col = alb * (SUN_E * ndl * vis + ambient(N) * ao * (1.0 - 0.38 * shC));
-  col += alb * (lampes(vec2(s, d), 0.0, N) + phares(vec2(s, d), 0.0)) * (0.6 + 0.4 * ao);      // HEURE : lampadaires et phares, la nuit
+  col += alb * (streetLights(vec2(s, d), 0.0, N) + headlights(vec2(s, d), 0.0)) * (0.6 + 0.4 * ao);      // TIME OF DAY: streetlights and headlights, at night
 
-  // reflet rasant : le soleil et le ciel devant, les immeubles sombres côté ville
+  // grazing reflection: the sun and sky ahead, the dark buildings on the city side
   float ndv = max(dot(N, V), 0.0);
-  float Fr = (0.015 + 0.25 * pow(1.0 - ndv, 3.0)) * gloss + wet * (0.03 + 0.5 * pow(1.0 - ndv, 5.0)) + pud * 0.35;      // (MÉTÉO : mouillée, elle reflète)
+  float Fr = (0.015 + 0.25 * pow(1.0 - ndv, 3.0)) * gloss + wet * (0.03 + 0.5 * pow(1.0 - ndv, 5.0)) + puddleAmt * 0.35;      // (WEATHER: when wet, it reflects)
   vec3 R = reflect(I, N);
   R.y = abs(R.y);
   float c = cos(vSDT.z), sn = sin(vSDT.z);
@@ -157,8 +157,8 @@ void main(){
   float speck = step(0.90, ntex(vec2(d, vSl) * 41.0).b);
   col += SUN_E * (pow(nh, 90.0) * 1.3 + pow(nh, 22.0) * 0.26) * gloss * vis * (0.25 + 0.75 * pow(1.0 - ndv, 2.0)) * (1.0 + 0.7 * speck);
 
-  col += lampesReflet(vec2(s, d), N, I, max(wet, pud));      // MÉTÉO : le long reflet des lampadaires sur la route mouillée
-  // feux stop sur l'asphalte
+  col += streetLightGlints(vec2(s, d), N, I, max(wet, puddleAmt));      // WEATHER: the long reflection of the streetlights on the wet road
+  // brake lights on the asphalt
   vec2 hp = vec2(d - uHero.y, s - (uHero.x - 3.6));
   col += vec3(0.9, 0.04, 0.02) * uHero.w * exp(-dot(hp * vec2(0.55, 0.42), hp * vec2(0.55, 0.42))) * 0.05;
 
@@ -199,16 +199,16 @@ void main(){
       alb = vec3(0.50, 0.405, 0.355) * (0.93 + 0.12 * tone) * (0.88 + 0.24 * fbm2(vec2(d * 0.6, s * 0.25)));
       alb *= 1.0 - 0.22 * joint;
       float far = sat(max(fwd, fws) * 1.6);
-      float bord = max(1.0 - smoothstep(8.56 - fwd, 8.56 + fwd, d), smoothstep(18.16 - fwd, 18.16 + fwd, d));
-      alb = mix(alb, vec3(0.37, 0.235, 0.185) * (0.9 + 0.2 * tone), bord * 0.85);
+      float edgeMask = max(1.0 - smoothstep(8.56 - fwd, 8.56 + fwd, d), smoothstep(18.16 - fwd, 18.16 + fwd, d));
+      alb = mix(alb, vec3(0.37, 0.235, 0.185) * (0.9 + 0.2 * tone), edgeMask * 0.85);
       float mb = smoothstep(11.5 - fwd, 11.5 + fwd, d) * (1.0 - smoothstep(14.5 - fwd, 14.5 + fwd, d));
       float wave = sin(s * 1.05 + sin(d * 1.9) * 1.7);
       float wm = smoothstep(-0.12 - fws * 2.0, 0.12 + fws * 2.0, wave);
       alb = mix(alb, mix(vec3(0.60, 0.55, 0.49), vec3(0.33, 0.215, 0.175), wm) * (0.9 + 0.2 * tone), mb * 0.55 * (1.0 - far));
       alb *= 1.0 - 0.16 * smoothstep(0.62, 0.80, vnoise(vec2(d, s) * 0.9)) - 0.25 * step(0.992, ntex(vec2(d, s) * 9.0).a) * (1.0 - far);
-      // bord mer de la promenade
+      // sea edge of the promenade
       alb = mix(alb, vec3(0.34, 0.31, 0.28), smoothstep(18.75, 18.85, d));
-      // jardinières des deux rangées de palmiers
+      // planters of the two rows of palm trees
       float kA = floor(s / 13.0 + 0.5);
       float sA = kA * 13.0 + (palmInfo(kA, 0.0).r - 0.5) * 4.0;
       vec2 qa = abs(vec2(d - 9.4, s - sA)) - vec2(0.80, 0.80);
@@ -217,40 +217,40 @@ void main(){
       float sB = kB * 21.0 + (palmInfo(kB, 1.0).r - 0.5) * 6.0;
       vec2 qb = abs(vec2(d - 17.2, s - sB)) - vec2(1.25, 2.6);
       float db = max(qb.x, qb.y);
-      // CARREFOUR : pas de jardinière là où le palmier a été retiré
+      // JUNCTION: no planter where the palm tree was removed
       if (sA > 480.0 && abs(mod(sA + 480.0, 960.0) - 480.0) < 12.0) da = 9.0;
       if (sB > 480.0 && abs(mod(sB + 480.0, 960.0) - 480.0) < 12.0) db = 9.0;
-      // >>> CASSE palmier abattu : sa jardinière part avec lui
+      // >>> SMASH felled palm tree: its planter goes with it
       if (palmInfo(kA, 0.0).a == 0.0) da = 9.0;
       if (palmInfo(kB, 1.0).a == 0.0) db = 9.0;
-      // <<< CASSE
+      // <<< SMASH
       float dp = min(da, db);
       float fwp = max(fwd, fws);
       vec3 grass = vec3(0.075, 0.10, 0.030) * (0.6 + 0.9 * vnoise(vec2(d, s) * 6.0));
       alb = mix(alb, vec3(0.36, 0.33, 0.30), 1.0 - smoothstep(0.12, 0.12 + fwp, dp));
       alb = mix(alb, grass, 1.0 - smoothstep(0.0, fwp, dp));
     }
-    // >>> CARREFOUR la rue traverse la promenade jusqu'à la jetée : asphalte, ligne médiane, passage piéton
+    // >>> JUNCTION the street crosses the promenade to the pier: asphalt, centre line, pedestrian crossing
     {
       float cj = mod(s + 480.0, 960.0) - 480.0;
-      float voie = (1.0 - smoothstep(5.15, 5.45, abs(cj))) * step(480.0, s);
-      if (voie > 0.0) {
+      float laneOf = (1.0 - smoothstep(5.15, 5.45, abs(cj))) * step(480.0, s);
+      if (laneOf > 0.0) {
         vec3 asph = vec3(0.052, 0.049, 0.046) * (0.80 + 0.40 * vnoise(vec2(s * 1.7, d * 1.7))) * (0.86 + 0.28 * ntex(vec2(s, d) * 2.5).r);
         float med = (1.0 - smoothstep(0.05, 0.05 + fws, abs(cj))) * step(0.5, fract(d / 6.0)) * step(9.0, d);
         float zeb = step(12.2, d) * step(d, 15.0) * (1.0 - smoothstep(0.26 - fws, 0.26 + fws, abs(fract(cj / 1.1) - 0.5))) * (1.0 - smoothstep(4.6, 4.8, abs(cj)));
         asph = mix(asph, vec3(0.50, 0.49, 0.46), max(med * 0.85, zeb * 0.8));
-        alb = mix(alb, asph, voie);
+        alb = mix(alb, asph, laneOf);
       }
     }
-    // <<< CARREFOUR
+    // <<< JUNCTION
     float vis = 1.0 - palmShadow(vec2(s, d), y, sunL, tEl);
-    float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);    // CASSE : ombre de la voiture du joueur sur la promenade
+    float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);    // SMASH: the player's car shadow on the promenade
     float ndl = max(dot(Ng, uSunDir), 0.0);
     col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
     vec3 Hh = normalize(V + uSunDir);
     col += SUN_E * pow(max(dot(Ng, Hh), 0.0), 60.0) * 0.10 * vis * step(7.97, d);
   } else {
-    // plage puis eau
+    // beach then water
     float shore = 73.0 + 2.6 * sin(s * 0.021) + 1.6 * sin(s * 0.057 + 1.3);
     float wl = shore + 1.6 * sin(uTime * 0.6 + s * 0.035) + 0.6 * sin(uTime * 1.1 + s * 0.11);
     vec2 su = vec2(d, s);
@@ -265,9 +265,9 @@ void main(){
     float ndl = max(dot(N, sl), 0.0);
     float wet = smoothstep(shore - 7.5, shore - 1.0, d);
     sand = mix(sand, sand * 0.45, wet);
-    float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);    // CASSE : ombre de la voiture du joueur sur le sable
+    float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);    // SMASH: the player's car shadow on the sand
     col = sand * (SUN_E * ndl * 1.1 * visH + ambient(vec3(0.0, 1.0, 0.0)) * (0.6 + 0.4 * visH));
-    // sable mouillé : miroir du ciel
+    // wet sand: mirror of the sky
     float ndv = max(V.y, 0.0);
     vec3 R = reflect(I, vec3(0.0, 1.0, 0.0));
     R.y = abs(R.y);
@@ -323,18 +323,18 @@ void main(){
   } else if (a < 14.3) {
     alb = vec3(0.07, 0.095, 0.03) * (0.6 + 0.9 * vnoise(vec2(d, s) * 5.0));
   } else {
-    float lot = vnoise(vec2(s * 0.035, d * 0.035));
-    alb = mix(vec3(0.085, 0.082, 0.08), vec3(0.20, 0.185, 0.17), smoothstep(0.35, 0.65, lot));
+    float parkingLot = vnoise(vec2(s * 0.035, d * 0.035));
+    alb = mix(vec3(0.085, 0.082, 0.08), vec3(0.20, 0.185, 0.17), smoothstep(0.35, 0.65, parkingLot));
     alb *= 0.8 + 0.4 * vnoise(vec2(d, s) * 0.8);
   }
   vec3 asph = vec3(0.040, 0.038, 0.037) * (0.75 + 0.5 * fbm2(vec2(d * 0.3, s * 0.3)));
   alb = mix(alb, asph, street);
   float vis = 1.0 - palmShadow(vec2(s, d), max(vPos.y, 0.0), sunL, tEl);
-  float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);      // CASSE : ombre de la voiture du joueur sur le trottoir
+  float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);      // SMASH: the player's car shadow on the pavement
   float ndl = max(dot(Ng, uSunDir), 0.0);
-  alb *= 1.0 - 0.35 * uMeteo.z;      // MÉTÉO : trottoir mouillé
+  alb *= 1.0 - 0.35 * uWeather.z;      // WEATHER: wet pavement
   vec3 col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
-  col += alb * (lampes(vec2(s, d), vPos.y, Ng) + phares(vec2(s, d), vPos.y));      // HEURE
+  col += alb * (streetLights(vec2(s, d), vPos.y, Ng) + headlights(vec2(s, d), vPos.y));      // TIME OF DAY
   o = enc(applyHaze(col, I, dist), 1.0);
 }
 `;
