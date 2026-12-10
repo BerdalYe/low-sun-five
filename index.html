@@ -13,10 +13,13 @@
   var bytes = new TextEncoder().encode(JSON.stringify(data)), bin = '';
   for (var j = 0; j < bytes.length; j++) bin += String.fromCharCode(bytes[j]);
   var to = 'https://low-sun.berdal.dev/game/' + location.search + (n ? '#import=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '');
-  fetch('https://low-sun.berdal.dev/game/manifest.webmanifest', { mode: 'no-cors', cache: 'no-store' }).then(function () {
+  // (an image, not fetch: a cross-site fetch can't see a 404, an image only loads if the file is really there)
+  var probe = new Image();
+  probe.onload = function () {
     if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); });
     location.replace(to);
-  }, function () {});
+  };
+  probe.src = 'https://low-sun.berdal.dev/game/icons/favicon-32.png?probe=' + Date.now();
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
