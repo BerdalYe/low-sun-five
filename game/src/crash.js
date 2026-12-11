@@ -8,6 +8,10 @@ import { CrashCam } from './crash_cam.js';
 
 const SERIEUX = 4.0;                             // closing speed (m/s) from which it is a real crash
 const RALENTI = 6.5;                             // from here: slow motion and a camera cut
+// GRIP: the player's car takes a firm bump or a side swipe from another car and keeps going (it pushes, sparks, loses a little speed);
+// it only loses control beyond this closing speed (m/s): 7 nose or tail first (25 km/h), up to 9 side-on (32 km/h)
+const GRIP_HEAD = 7.0, GRIP_SIDE = 9.0;
+const holds = (sev, h) => sev < GRIP_HEAD + (GRIP_SIDE - GRIP_HEAD) * h.ny * h.ny;
 const KF = 1.0e6, KR = 0.8e6, KSIDE = 1.6e6;     // stiffness of the crumple zones (N/m)
 // >>> EFFECTS more kinds of particles (see sh_fx.js): a fourth attribute per instance, three more fields, more debris
 const MAXP = 3200, PSTR = 16, MAXSK = 1700, MAXD = 250, DSTR = 16;
@@ -741,7 +745,7 @@ export class Crash {
           if (hn < 0.2) continue;
           h.nx = c.nz / hn; h.ny = c.nx / hn; h.depth = c.depth * hn; h.px = c.pz; h.py = c.px;
           const sev = (A.vs - B.vs) * h.nx + (A.vd - B.vd) * h.ny;
-          if (sev < SERIEUX) { this.soft(null, h, sev, B); continue; }
+          if (holds(sev, h)) { this.soft(null, h, sev, B); continue; }
           this.playerDyn = true; this.tDyn = 0;
         }
         this.impact(A, B, h);
@@ -754,7 +758,7 @@ export class Crash {
         if (!obb(A, K, h) || !this.touch(A, K)) continue;
         if (kinA) {
           const sev = (A.vs - c.cur * c.dir) * h.nx + A.vd * h.ny;
-          if (sev < SERIEUX) { this.soft(c, h, sev, null); continue; }
+          if (holds(sev, h)) { this.soft(c, h, sev, null); continue; }
           this.playerDyn = true; this.tDyn = 0;
         }
         if (A !== pb) this.stats.pileUps++;
@@ -771,7 +775,7 @@ export class Crash {
         if (!keyBind) continue;
         if (kinA) {
           const sev = A.vs * h.nx + (A.vd - c.cur * c.dir) * h.ny;
-          if (sev < SERIEUX) { this.soft(null, h, sev, null); continue; }
+          if (holds(sev, h)) { this.soft(null, h, sev, null); continue; }
           this.playerDyn = true; this.tDyn = 0;
         }
         if (A !== pb) this.stats.pileUps++;
@@ -785,7 +789,7 @@ export class Crash {
         if (!obb(A, K, h) || !this.touch(A, K)) continue;
         if (kinA) {
           const sev = A.vs * h.nx + A.vd * h.ny;
-          if (sev < SERIEUX) { this.soft(null, h, sev, null); continue; }
+          if (holds(sev, h)) { this.soft(null, h, sev, null); continue; }
           this.playerDyn = true; this.tDyn = 0;
         }
         this.impact(A, this.bodyOfParked(k), h);
@@ -893,19 +897,22 @@ export class Crash {
     const s = Math.max(0, sev);
     p.v = Math.max(0, p.v - s * 0.5 * Math.abs(h.nx) - 0.6 * this.dtCur * p.v * 0.2);
     p.yaw = wrapAround(p.yaw - h.ny * Math.min(0.05, 0.012 + s * 0.01));
-    if (c && c.dir > 0 && Math.abs(h.ny) > 0.7 && s > 0.9 && p.v > 12) {
-      // a hard clip at high speed: the other car loses grip and spins
+    const clip = c && c.dir > 0 && Math.abs(h.ny) > 0.7 && s > 0.9 && p.v > 12, shove = c && s >= SERIEUX;
+    if (clip || shove) {
+      // a hard clip at high speed, or a firm shove (GRIP): the other car loses grip and spins, the player drives on
       const X = this.bodyOf(c), off = clamp(h.px - c.s, -2, 2);
       X.vd += h.ny * (1.6 + s * 0.8);
-      X.w[1] += (off * h.ny || (this.rnd() - 0.5)) * (0.75 + s * 0.22);
+      X.vs += h.nx * s * 0.55;
+      X.w[1] += (off * h.ny || (this.rnd() - 0.5)) * (0.75 + s * 0.22) + (shove ? (this.rnd() - 0.5) * s * 0.3 : 0);
       X.age = 0.2;
       this.dent(X, h.py > X.d ? 0.95 : -0.95, 0.62, clamp(h.px - X.s, -2, 2), 0.05 + s * 0.012, 0.45);
       this.dent(pb, h.ny > 0 ? 0.95 : -0.95, 0.62, clamp(h.px - pb.s, -2, 2), 0.03 + s * 0.008, 0.40);
       this.stats.serious++;
       if (this.onImpact) this.onImpact(pb, X, 5 + s * 2.5, true);              // POINTS
-      this.slowTarget = 0.24; this.slowHold = Math.max(this.slowHold, 2.4);
-      this.noise('choc', 0.35);
-      this.shot({ s: h.px, d: h.py, y: 0.6, A: pb, B: X, kind: 'cote', dir: 1, sev: 9, side: h.ny > 0 ? -1 : 1 }, 0.05);
+      // slow motion and the camera cut only for the high-speed clip: after a shove the player keeps their view to drive on
+      if (clip) { this.slowTarget = 0.24; this.slowHold = Math.max(this.slowHold, 2.4); this.shot({ s: h.px, d: h.py, y: 0.6, A: pb, B: X, kind: 'cote', dir: 1, sev: 9, side: h.ny > 0 ? -1 : 1 }, 0.05); }
+      else this.shakeReq = Math.max(this.shakeReq, clamp(s * 0.012, 0.04, 0.12));
+      this.noise('choc', clip ? 0.35 : clamp(s / 20, 0.3, 0.5));
       { const a = this.toWorld(h.px, h.py, this._b), v = this.velWorld(a.th, pb.vs, pb.vd, this._v);
         for (let i = 0; i < 26; i++) this.spark(a.x, 0.40 + this.rnd() * 0.45, a.z, v.vx * 0.8, v.vz * 0.8, 5 + s * 1.5); }
       c = null;

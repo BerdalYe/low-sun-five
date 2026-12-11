@@ -8,6 +8,7 @@ export const UPDATES = [
     items: [
       'Low Sun has a new home: low-sun.berdal.dev, with the game at low-sun.berdal.dev/game. The old address sends you there, and your best scores, settings and daily streak come along.',
       'Smoother on the same graphics settings: the live reflections on your car cost about 40% less GPU time, with no visible difference.',
+      'Tougher in traffic: your car can now take a firm bump or a side swipe from another car (up to about 25 km/h head-on or from behind, 32 km/h from the side) without losing control. You shove the other car aside, often sending it into a spin, and drive on.',
     ],
   },
   {
