@@ -97,7 +97,7 @@ export class Menu {
     root.innerHTML = `
       <div class="mn-card" tabindex="-1">
         <header>
-          <div class="mn-top"><div><div class="mn-k">Paused</div><h2>Low Sun</h2></div><button class="mn-x" data-act="close" aria-label="Close">Esc</button></div>
+          <div class="mn-top"><div><div class="mn-k">Paused</div><h2>Low Sun</h2></div><button class="mn-x" data-act="close" aria-label="Close"><span class="mn-xk">Esc</span><span class="mn-xt">Close</span></button></div>
           <nav class="mn-tabs" role="tablist"><button data-tab="play">Play</button><button data-tab="replays">Replays</button><button data-tab="settings">Settings</button></nav>
         </header>
         <div data-pane="play"><div class="mn-play"></div></div>
@@ -402,6 +402,8 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu [hidden] { display: none !important; }
 #menu .mn-x { border: 0; border-radius: 8px; padding: 6px 9px; background: rgba(255,255,255,.08); font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
 #menu .mn-x:hover { opacity: 1; background: rgba(255,255,255,.14); }
+#menu .mn-xt, html.touch-ui #menu .mn-xk { display: none; }      /* a touch screen has no Esc key: the button says Close */
+html.touch-ui #menu .mn-xt { display: inline; }
 #menu .mn-tabs { display: flex; gap: 22px; }
 #menu .mn-tabs button { position: relative; border: 0; background: none; padding: 6px 0 8px; font-size: 15px; font-weight: 600; letter-spacing: .02em; opacity: .5; }
 #menu .mn-tabs button:hover { opacity: .85; }

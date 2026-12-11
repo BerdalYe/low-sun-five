@@ -1369,7 +1369,8 @@ function buzzIt(sev) {
 // >>> DARES, POLICE, FIRST ROUND, PARTY
 const dares = new Dares({ score, crash, smash, sound, visible: HUD });
 const heat = new Heat({ world, crash, score, sound, visible: HUD });
-const tuto = new Tutorial({ isTouch, visible: HUD });
+const tuto = new Tutorial({ isTouch, visible: HUD,      // the lesson's texts follow the chosen controls
+  controls: () => (!isTouch ? 'keys' : cfg.s.touchSteer === 'buttons' ? 'buttons' : cfg.s.touchSteer !== 'swipe' && window.isSecureContext && !tilt.off ? 'tilt' : 'swipe') });
 const party = new Party({ visible: HUD });
 score.onNearMiss = (nearTo, n, faceOn, v) => { dares.frole(nearTo, n, faceOn, v); if (n === 10 || n === 20) sound.say('combo', true); };
 score.onLost = () => sound.say('combo_perdu', true);

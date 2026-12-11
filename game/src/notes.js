@@ -9,6 +9,10 @@ export const UPDATES = [
       'Low Sun has a new home: low-sun.berdal.dev, with the game at low-sun.berdal.dev/game. The old address sends you there, and your best scores, settings and daily streak come along.',
       'Smoother on the same graphics settings: the live reflections on your car cost about 40% less GPU time, with no visible difference.',
       'Tougher in traffic: your car can now take a firm bump or a side swipe from another car (up to about 25 km/h head-on or from behind, 32 km/h from the side) without losing control. You shove the other car aside, often sending it into a spin, and drive on.',
+      'Your car no longer freezes when you crash: the wheels keep turning with the car as it slides, spin on in the air when it rolls, and run down when it stops.',
+      'Doors and hood that come loose in a crash keep moving when you drive on: they swing when you brake or corner, and the wind pushes an open door shut at speed.',
+      'A better driving lesson: each step shows your progress, the instructions match the controls you use (tilt, swipe, buttons or keyboard), and it ends with a short "you’re ready" card.',
+      'Cleaner screen on phones and tablets: the lesson sits at the top, away from your thumbs, the pedals and the speedometer, and nothing else is shown on top of it.',
     ],
   },
   {

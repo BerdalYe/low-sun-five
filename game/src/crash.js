@@ -137,7 +137,7 @@ export class Crash {
   mkBody(kind, shape = 0) {
     const b = { id: this.nextId++, kind, s: 0, d: 0, y: HC, vs: 0, vd: 0, vy: 0, yaw: 0, roll: 0, pitch: 0,
       sleep: false, still: 0, dig: 0, air: false, wasAir: false, vyMin: 0, age: 0, dm: mkDamage(), crF: 0, crR: 0, smoke: 0, eSm: 0, eSp: 0, eSt: 0, tWall: 0, tLand: 0, flip: 0,
-      ref: null, parkK: null, paint: 0, shape, wheel: 0, wPrev: new Float64Array(8).fill(NaN), lkX: NaN, lkZ: NaN, lkT: 0, free: false };
+      ref: null, parkK: null, paint: 0, shape, wheel: 0, wSpd: NaN, wPrev: new Float64Array(8).fill(NaN), lkX: NaN, lkZ: NaN, lkT: 0, free: false };
     // >>> EFFECTS fire: delay before the flames, strength (0 to 1), time left, seat (1 engine, -1 fuel tank, 0 everywhere), fuse before the explosion, soot
     Object.assign(b, { fireT: 0, feu: 0, fireDur: 0, fireZ: 1, strand: 0, exploded: false, boomEnd: false, soot: 0, colT: 0, eFl: 0, eBr: 0, eFn: 0, eFb: 0, vuBoum: false, nGic: 0, hubcaps: 0 });
     // <<< EFFECTS
@@ -243,8 +243,12 @@ export class Crash {
     // <<< PILE-UP
     if (!this.playerDyn) {
       pb.s = p.s; pb.d = p.d; pb.y = HC; pb.vs = p.v * Math.cos(p.yaw - (p.drift2 || 0)); pb.vd = p.v * Math.sin(p.yaw - (p.drift2 || 0)); pb.vy = 0;      // DRIVING: the trajectory, not the heading (when sliding)
-      pb.sleep = false; pb.wheel = p.wheel; pb.air = false;
+      pb.sleep = false; pb.wheel = p.wheel; pb.wSpd = NaN; pb.air = false;
+      const yaw0 = pb.yaw;
       setUpright(pb, p.yaw);
+      // DOORS: driving on after a crash with a door or the hood unlatched, they keep swinging (braking, accelerating, cornering, the wind)
+      if (dt > 1e-5 && (pb.dm.porteOn[0] || pb.dm.porteOn[1] || pb.dm.hoodOn)) { pb.w[1] = clamp(wrapAround(p.yaw - yaw0) / dt, -3, 3); this.openingParts(pb, dt); }
+      else { pb.pv0 = pb.vd; pb.pv1 = pb.vy; pb.pv2 = pb.vs; }
     }
     // intact drivers: they move away from a wreck (other lane, or squeezing over in theirs), then return to the centre
     for (const c of w.traffic) {
@@ -286,6 +290,15 @@ export class Crash {
     // <<< PILE-UP
     for (const b of this.bodies) if (!b.sleep) this.stepBody(b, dt);
     if (this.playerDyn && !pb.sleep) this.stepBody(pb, dt);
+    // WHEELS: a wreck at rest lets its wheels run down (quickly on the ground, slowly up in the air when it lies on its roof)
+    for (let i = -1; i < this.bodies.length; i++) {
+      const b = i < 0 ? (this.playerDyn ? pb : null) : this.bodies[i];
+      if (!b || !b.sleep) continue;
+      if (b.wSpd) { b.wSpd = Math.abs(b.wSpd) < 0.05 ? 0 : b.wSpd * Math.exp(-dt * (b.upY > 0.5 ? 6 : 0.35)); b.wheel += b.wSpd * dt; }
+      // DOORS: a door still swinging when the wreck comes to rest finishes its swing (and falls with gravity if the car lies tilted)
+      const dm = b.dm;
+      if ((dm.porteOn[0] && (Math.abs(dm.porteW[0]) > 0.02 || b.upY < 0.95)) || (dm.porteOn[1] && (Math.abs(dm.porteW[1]) > 0.02 || b.upY < 0.95)) || (dm.hoodOn && Math.abs(dm.hoodW) > 0.02)) this.openingParts(b, dt);
+    }
     this.collide();
     // >>> PILE-UP in a pile, a body pushed by another doesn't sink into the road (same safeguard as in stepBody, after the impacts)
     for (let i = -1; i < this.bodies.length; i++) {
@@ -486,7 +499,14 @@ export class Crash {
     b.crashT = (b.crashT || 0) + dt;
     if (b.y > this.stats.yMax) this.stats.yMax = b.y;
     const fwd = b.vs * Math.cos(b.yaw) + b.vd * Math.sin(b.yaw);
-    b.wheel += fwd / 0.335 * dt * (1 - L[0]);
+    // WHEELS: they turn with inertia. On the ground they follow the road (a wheel the driver locks slows to a stop);
+    // in the air, on the side or on the roof they keep spinning and slowly run down. The player's own car never shows its wheels
+    // frozen by the brake: they keep rolling with the car until it stops.
+    { const roll = fwd / 0.335;
+      if (!(b.wSpd === b.wSpd)) b.wSpd = roll;                       // a new wreck starts at the speed its wheels had
+      if (!b.air && b.upY > 0.5) b.wSpd += (roll * (1 - (b === this.pb ? 0 : L[0])) - b.wSpd) * Math.min(1, dt * 10);
+      else b.wSpd *= Math.exp(-dt * 0.35);
+      b.wheel += b.wSpd * dt; }
     if (up0 > 0 && b.upY <= 0 && !b.flipped) { b.flipped = true; if (b === this.pb || b.perPlayer) this.stats.barrelRolls++; }      // POINTS: our car, or one we launched
     // landing on the ground
     if (b.air) { b.wasAir = true; b.vyMin = Math.min(b.vyMin, b.vy); }
@@ -1143,7 +1163,8 @@ export class Crash {
       const sd = i ? 1 : -1, a = dm.porte[i], ca = Math.cos(a), sa = Math.sin(a);
       // door centre (0.56 m from the hinge); tangent of the opening direction
       const rx = sd * (0.92 + 0.56 * sa), rz = 0.70 - 0.56 * ca;
-      const ft = (fx + wy * wy * rx) * sd * ca + (fz + wy * wy * rz) * sa;
+      // the wind of the car's own speed presses an open door back towards its frame (the hinge is at the front)
+      const ft = (fx + wy * wy * rx) * sd * ca + (fz + wy * wy * rz) * sa - u * u * 0.018 * sa;
       let w = dm.porteW[i] + (ft * 1.34 - dm.porteW[i] * 1.6 + (sp > 2 ? (this.rnd() - 0.5) * 3 : 0)) * dt;
       let na = a + w * dt;
       if (na < 0) { na = 0; w = -w * 0.25; }
@@ -2904,7 +2925,7 @@ export class Crash {
     // in a close shot, the player's car does without its own shadow cast on itself (fourteen evaluations per pixel)
     if (this.cam.on) entry.hero = 0.45;
     if (!this.playerDyn) return;
-    entry.heading = road.th + X.yaw; entry.roll = 0; entry.pitch = 0; entry.yawRel = X.yaw; entry.brake = 1; entry.steer = 0; entry.dynPos = true;
+    entry.heading = road.th + X.yaw; entry.roll = 0; entry.pitch = 0; entry.yawRel = X.yaw; entry.brake = 1; entry.steer = 0; entry.dynPos = true; entry.wheel = X.wheel;
   }
   // Full position and orientation of a wreck in the render frame (for any renderer, ray-traced or mesh).
   // out.pos: the car's origin (on the ground under the centre); out.rot: 3×3 matrix in columns (right, up, forward).

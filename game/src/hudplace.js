@@ -61,6 +61,37 @@ function placeHeat(el, obstacles, zoom) {
   if (dx !== dx0 || dy !== dy0) { el._dx = dx; el._dy = dy; el.style.translate = dx || dy ? `${dx / zoom}px ${dy / zoom}px` : ''; }
 }
 
+// LESSON: the card first tries its place, then further down (or up) past what is in the way; if there is no room that way
+// (phone in landscape with the pedals and the steering bar), it slides sideways at one of those heights, beside what it would cover.
+function placeLesson(el, obstacles, zoom, dir) {
+  if (!el || !el.classList.contains('on')) return;
+  const r = el.getBoundingClientRect(), dx0 = el._dx || 0, dy0 = el._dy || 0;
+  const base = { left: r.left - dx0, right: r.right - dx0, top: r.top - dy0, bottom: r.bottom - dy0 };
+  const obs = obstacles.filter((o) => o !== el && visible(o)).map((o) => o.getBoundingClientRect());
+  const M = 6;
+  const at = (dx, dy) => ({ left: base.left + dx, right: base.right + dx, top: base.top + dy, bottom: base.bottom + dy });
+  const fits = (c) => c.left >= 4 && c.right <= innerWidth - 4 && c.top >= 0 && c.bottom <= innerHeight - 4;
+  const hit = (c) => obs.find((b) => overlaps(c, b, M));
+  const ys = [0];
+  for (let i = 0, y = 0; i < 8; i++) {
+    const o = hit(at(0, y));
+    if (!o) break;
+    y = dir > 0 ? o.bottom + M - base.top : o.top - M - base.bottom;
+    if (!fits(at(0, y))) break;
+    ys.push(y);
+  }
+  let best = ys.map((y) => [0, y]).find(([x, y]) => fits(at(x, y)) && !hit(at(x, y)));
+  for (let k = 0; !best && k < ys.length; k++) {
+    const c = at(0, ys[k]);
+    for (const b of obs.filter((o) => overlaps(c, o, M))) {
+      best = [b.left - M - c.right, b.right + M - c.left].map((x) => [x, ys[k]]).find(([x, y]) => fits(at(x, y)) && !hit(at(x, y)));
+      if (best) break;
+    }
+  }
+  const [dx, dy] = (best || [0, 0]).map(Math.round);
+  if (dx !== dx0 || dy !== dy0) { el._dx = dx; el._dy = dy; el.style.translate = dx || dy ? `${dx / zoom}px ${dy / zoom}px` : ''; }
+}
+
 export function layoutHud(hud) {
   const $ = (s) => document.querySelector(s);
   const fixedOnes = [$('#pave .pv-dir'), $('#pave .pv-ped'), $('#speedo'), $('#resetbtn.on'), $('#score'), $('#radiobtn'), $('#menubtn'), $('#crashbtn'), $('#lookbtn'),
@@ -75,6 +106,13 @@ export function layoutHud(hud) {
   // REPLAY: the instant replay thumbnail, top left on a phone, goes down below what is already there (daily challenge, fps)
   const rt = $('#rtoast');
   if (rt && document.documentElement.classList.contains('touch-ui')) { moveAside(rt, [...fixedOnes, $('#fps')].filter(Boolean), 1, 1, 0, 'rester'); fixedOnes.push(rt); }
+  // LESSON: on a phone or tablet it hangs under the score; it goes lower when something is in the way (the speedometer at the top right
+  // with the Buttons controls, the crash series under the score). On a computer it rises above the speedometer and "Reset car" if they touch it.
+  if (tuto && tuto.classList.contains('on')) {
+    const touchUi = document.documentElement.classList.contains('touch-ui');
+    placeLesson(tuto, fixedOnes, hud, touchUi ? 1 : -1);
+    fixedOnes.push(tuto);
+  }
   moveAside(sub, fixedOnes, -1, 1, ceiling, 'rester');
   moveAside(radio, [...fixedOnes, sub, tuto].filter(Boolean), -1, hud, ceiling, 'effacer');
   moveAside(hint, [...fixedOnes, sub, radio].filter(Boolean), 0, hud, ceiling, 'effacer');

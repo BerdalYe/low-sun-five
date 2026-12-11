@@ -136,6 +136,10 @@ html.pad-buttons #resetbtn { bottom: calc(max(18px, env(safe-area-inset-bottom))
   html.pad-buttons #radio { max-width: 320px; }
   html.pad-buttons #resetbtn { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px); }
   #pave .pv-dir { height: 76px; border-radius: 38px; }
+  /* lighter controls: in landscape they take a large share of a small screen, the road must show through */
+  #pave .pv-dir { background: rgba(0,0,0,.2); }
+  #pave button { background: rgba(0,0,0,.22); }
+  #pave .pv-dir i { background: rgba(255,255,255,.18); }
   #pave .pv-dir i { top: 16px; }
   #pave .pv-ga { height: 130px; } #pave .pv-fr { height: 72px; } #pave .pv-hb { width: 50px; height: 50px; }
 }

@@ -121,9 +121,9 @@ canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh;
 #sub, #tuto { transition: bottom .25s; }
 /* bottom centre, a stack: the reset button, then Murphy's lesson, then the subtitles (nothing overlaps) */
 html.remise #sub { bottom: max(124px, calc(env(safe-area-inset-bottom) + 112px)); }
-html.remise #tuto { bottom: max(124px, calc(env(safe-area-inset-bottom) + 114px)) !important; }
-html.lecon #sub { bottom: max(178px, calc(env(safe-area-inset-bottom) + 166px)); }
-html.lecon.remise #sub { bottom: max(238px, calc(env(safe-area-inset-bottom) + 226px)); }
+html.remise:not(.touch-ui) #tuto { bottom: max(124px, calc(env(safe-area-inset-bottom) + 114px)) !important; }
+html.lecon:not(.touch-ui) #sub { bottom: max(214px, calc(env(safe-area-inset-bottom) + 202px)); }      /* (on a phone or tablet the lesson is at the top) */
+html.lecon.remise:not(.touch-ui) #sub { bottom: max(274px, calc(env(safe-area-inset-bottom) + 262px)); }
 html.touch-ui #resetbtn kbd { display: none; }
 #resetbtn span { font-size: 19px; color: #ffff00; }
 #resetbtn kbd { padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,.14); font: 600 11px/1 Focal, system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; }
@@ -163,6 +163,13 @@ html.contrast #hint { left: 50%; right: auto; transform: translateX(-50%); }
 html.contrast #fin { background: rgba(0,0,0,.86); }
 html.contrast .hudbtn, html.contrast #crashbtn, html.contrast #radiobtn, html.contrast .hudchip { background: rgba(0,0,0,.72); opacity: 1; }
 /* <<< SETTINGS */
+/* narrow phones (under 370 px): the round buttons at the top right are a little smaller and closer, the score moves a little left, so "POINTS" doesn't touch the camera button */
+@media (max-width: 369px) {
+  .hudbtn, #radiobtn { width: 34px !important; height: 34px !important; padding: 7px !important; }
+  #menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 42px) !important; }
+  #photobtn { right: calc(max(12px, env(safe-area-inset-right)) + 84px) !important; }
+  #score { padding: 0 6px; margin-left: -10px; }
+}
 #sub b { font-weight: 600; color: #ffff00; margin-right: 8px; letter-spacing: .08em; font-size: .78em; text-transform: uppercase; }
 #radio { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); pointer-events: none;
   font: 500 13px/1.25 Focal, system-ui, sans-serif; color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.6); letter-spacing: .02em; opacity: 0; transition: opacity .6s; }
