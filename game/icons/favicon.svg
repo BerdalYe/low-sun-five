@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Low Sun: the low sun sinking into the boulevard's horizon, a palm leaning in, the road running to it. -->
+<defs>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3b2852"/><stop offset=".4" stop-color="#7a3b62"/><stop offset=".6" stop-color="#e48a86"/><stop offset=".69" stop-color="#ffc49a"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="256" cy="352" r="250" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffd58a" stop-opacity=".75"/><stop offset=".55" stop-color="#ff9e6a" stop-opacity=".18"/><stop offset="1" stop-color="#ff9e6a" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fff4d6"/><stop offset=".5" stop-color="#ffc861"/><stop offset="1" stop-color="#ff8f3a"/>
+  </linearGradient>
+  <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3d2b45"/><stop offset="1" stop-color="#1c1626"/>
+  </linearGradient>
+  <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#8a5a62"/><stop offset=".22" stop-color="#43314b"/><stop offset="1" stop-color="#2b2237"/>
+  </linearGradient>
+  <mask id="slats">
+    <rect width="512" height="512" fill="#fff"/>
+    <rect y="308" width="512" height="9" fill="#000"/>
+    <rect y="330" width="512" height="13" fill="#000"/>
+  </mask>
+  <clipPath id="above"><rect width="512" height="352"/></clipPath>
+  <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+</defs>
+<g clip-path="url(#tile)">
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <rect width="512" height="352" fill="url(#glow)"/>
+  <g clip-path="url(#above)"><circle cx="256" cy="352" r="164" fill="url(#sun)" mask="url(#slats)"/></g>
+  <rect y="352" width="512" height="160" fill="url(#ground)"/>
+  <polygon points="246,352 266,352 476,512 36,512" fill="url(#road)"/>
+  <polygon points="254,352 258,352 261,370 251,370" fill="#f0e6cc" opacity=".55"/>
+  <polygon points="249,388 263,388 268,418 244,418" fill="#f0e6cc" opacity=".8"/>
+  <polygon points="238,448 274,448 286,512 226,512" fill="#f0e6cc"/>
+  <rect y="349" width="512" height="5" fill="#ffe2a0" opacity=".9"/>
+  <g fill="#1f1627">
+    <path d="M404,512 Q398,330 366,176 L377,174 Q412,330 426,512 Z"/>
+    <path d="M371,176 Q314,152 252,200 Q314,166 372,184 Z"/>
+    <path d="M371,174 Q318,116 262,118 Q322,134 373,180 Z"/>
+    <path d="M371,173 Q378,108 346,70 Q394,110 379,175 Z"/>
+    <path d="M374,174 Q430,122 492,134 Q434,142 379,180 Z"/>
+    <path d="M376,176 Q442,170 486,220 Q432,186 374,184 Z"/>
+    <path d="M369,180 Q332,202 312,256 Q344,208 377,184 Z"/>
+  </g>
+</g>
+</svg>

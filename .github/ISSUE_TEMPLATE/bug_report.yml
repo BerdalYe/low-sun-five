@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Low Sun doesn't work or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead. A screenshot or a replay clip helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can it be reproduced?
+      description: The mode you were in and what you did, step by step.
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: e.g. iPhone 15, Safari / Windows laptop, Chrome 131
+    validations:
+      required: true
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Graphics preset
+      description: Settings → Graphics.
+      options: [Min, Lowest, Low, Medium, High, Ultra, Extreme, Don't know]
