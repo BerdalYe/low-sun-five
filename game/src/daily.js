@@ -67,7 +67,7 @@ export class Daily {
   }
   captionText() {
     const j = this.today, m = this.moi, n = this.seriesOf();
-    return `Low Sun Daily #${j.num} 🌅\n${j.short}: ${fmt(m.best)} pts${n > 1 ? ` · 🔥${n}` : ''}\n${location.origin}${location.pathname}`;
+    return `Low Sun Daily #${j.num}\n${j.short}: ${fmt(m.best)} pts${n > 1 ? ` · ${n}-day streak` : ''}\n${location.origin}${location.pathname}`;
   }
   async shareIt() {
     const txt = this.captionText();
@@ -133,7 +133,7 @@ export class Daily {
         <div class="dr-l">${lineList.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
         <div class="dr-w"></div>
         <p class="dr-m">“${LIGNES.daily_fin[Math.floor(Math.random() * LIGNES.daily_fin.length)].t}” — Murphy</p>
-        <div class="dr-st">${n > 1 ? `🔥 ${n}-day streak` : '🔥 Streak started. Come back tomorrow.'} · attempt ${m.tries}</div>
+        <div class="dr-st">${n > 1 ? `${n}-day streak` : 'Streak started. Come back tomorrow.'} · attempt ${m.tries}</div>
         <div class="dr-b"><button data-a="retry">Try again</button><button data-a="top">Today’s top</button><button data-a="share">Share</button><button data-a="done" class="dr-go">Done</button></div>
         <div class="dr-msg"></div>
       </div>`;

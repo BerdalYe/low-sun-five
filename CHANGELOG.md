@@ -2,6 +2,12 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 13, 2026: A faster start
+
+- A faster start: the game now downloads about a third as much before you can drive. The car model is packed smaller, and the people on the pavements arrive a moment later.
+- Fixed: on sites that show the game in a frame, it no longer starts as a demo, and the driving lesson runs.
+- Shares and results now use words instead of emoji.
+
 ## Dec 11, 2026: A new home, and a smoother game
 
 - Low Sun has a new home: low-sun.berdal.dev, with the game at low-sun.berdal.dev/game. The old address sends you there, and your best scores, settings and daily streak come along.

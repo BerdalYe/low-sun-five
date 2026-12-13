@@ -81,7 +81,7 @@ export class Party {
     if (this.i < this.nb) this.nextTurn(); else this.results();
   }
   results() {
-    const L = this.scores.slice().sort((a, b) => b.pts - a.pts), el = this.el, med = ['🥇', '🥈', '🥉', '4th'];
+    const L = this.scores.slice().sort((a, b) => b.pts - a.pts), el = this.el, med = ['1st', '2nd', '3rd', '4th'];
     el.innerHTML = `
       <div class="pt-card">
         <small>Party · ${this.cfg.short} · results</small>

@@ -2,6 +2,7 @@
 // The file comes from Blender: X = left side, Y = up, Z = forward. The game has +X to the right: we flip X and the triangle winding.
 import { Program } from './glx.js';
 import { CARMESH_VS, CARMESH_FS, CARMESH_DEPTH_FS } from './sh_carmesh.js';
+import { fetchPacked } from './unpack.js';
 
 const MATS = ['paint', 'chrome', 'glass', 'rubber', 'black', 'lens_red', 'lens_clear', 'lens_amber', 'reflector', 'leather',
   'interior_dark', 'wheel_metal', 'brake', 'under', 'wood', 'dial'];
@@ -130,9 +131,8 @@ export class CarMesh {
   }
 
   async load(url) {
-    const r = await fetch(url);
-    if (!r.ok) throw new Error('car not found: ' + r.status);
-    this.build(readGlb(await r.arrayBuffer()));
+    // LOADING: the packed copy (url + '.gz', a third of the size: tools/pack_models.py), the original if it is missing
+    this.build(readGlb(await fetchPacked(url + '.gz', url)));
     this.ready = true;
     return this;
   }

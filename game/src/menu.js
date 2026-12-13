@@ -263,7 +263,7 @@ export class Menu {
     if (e === 'installee') return '';
     const txt = {
       bouton: 'Play from your home screen or desktop, fullscreen and offline.',
-      ios: 'On iPhone or iPad: tap <b>Share</b> <span class="mn-ios">⬆︎</span>, then <b>Add to Home Screen</b>.',
+      ios: 'On iPhone or iPad: tap <b>Share</b> (the square with an arrow), then <b>Add to Home Screen</b>.',
       mac: 'In Safari: <b>File → Add to Dock</b>.',
       menu: 'Use your browser’s menu: <b>Install app</b> or <b>Add to Home screen</b>. Chrome and Edge also show an install button in the address bar.',
     }[e];
@@ -274,7 +274,7 @@ export class Menu {
     const el = this.root.querySelector('.mn-play'), h = this.host, m = h.mode(), d = h.dailyInfo();
     el.innerHTML = this.notesHtml() + `
       <section class="mn-daily">
-        <div class="mn-dh"><span class="mn-k">Daily challenge #${d.num}</span><span class="mn-streak">${d.streak > 1 ? `🔥 ${d.streak}-day streak` : d.streak === 1 ? '🔥 1 day' : ''}</span></div>
+        <div class="mn-dh"><span class="mn-k">Daily challenge #${d.num}</span><span class="mn-streak">${d.streak > 1 ? `${d.streak}-day streak` : d.streak === 1 ? '1-day streak' : ''}</span></div>
         <div class="mn-dt">${esc(d.title)}</div>
         <p class="mn-dd">${esc(d.description)}</p>
         <div class="mn-dr">

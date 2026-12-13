@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>frame test</title>
+<style>html,body{margin:0;height:100%;background:#111}iframe{border:0;width:100%;height:100%}</style></head>
+<body><iframe id="g" allow="fullscreen; autoplay; gamepad"></iframe>
+<script>
+// Local test only (tools/ is never published): the game inside a frame, like a portal (?src=...) or the booth (?boothmsg=1 posts booth:visible).
+const q = new URLSearchParams(location.search), f = document.getElementById('g');
+f.src = q.get('src') || '/game/?murphy=0';
+if (q.get('boothmsg') === '1') f.addEventListener('load', () => setTimeout(() => f.contentWindow.postMessage({ type: 'booth:visible', visible: true }, '*'), 1500));
+</script></body></html>

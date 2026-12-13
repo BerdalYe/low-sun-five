@@ -4,6 +4,14 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-13a', date: 'Dec 13, 2026', title: 'A faster start',
+    items: [
+      'A faster start: the game now downloads about a third as much before you can drive. The car model is packed smaller, and the people on the pavements arrive a moment later.',
+      'Fixed: on sites that show the game in a frame, it no longer starts as a demo, and the driving lesson runs.',
+      'Shares and results now use words instead of emoji.',
+    ],
+  },
+  {
     id: '2026-12-11a', date: 'Dec 11, 2026', title: 'A new home, and a smoother game',
     items: [
       'Low Sun has a new home: low-sun.berdal.dev, with the game at low-sun.berdal.dev/game. The old address sends you there, and your best scores, settings and daily streak come along.',

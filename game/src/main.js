@@ -393,7 +393,16 @@ addEventListener('blur', () => { keys.clear(); pointers.clear(); tactile.release
 
 // >>> GAMEPAD Gamepad API (standard mapping) + fal booth (iframe of fal-booth-world)
 const FRAMED = window.parent !== window;
-if (FRAMED) document.documentElement.classList.add('framed');
+// BOOTH: the fal booth shows the game in a frame, with its bar at the top right and the demo running between players.
+// A game portal (Poki, CrazyGames, itch.io…) also shows it in a frame, but there it is a normal game: lesson, no demo.
+// The booth is recognised by ?booth=1, by the page around it, or as soon as it sends one of its booth: messages.
+let BOOTH = FRAMED && (Q.get('booth') === '1' || /booth/i.test(document.referrer || ''));
+if (BOOTH) document.documentElement.classList.add('framed');
+function boothDetected() {
+  if (BOOTH || !FRAMED) return;
+  BOOTH = true; document.documentElement.classList.add('framed');
+  DEMO_OK = Q.get('demo') !== '0'; DEMO_AFTER = Infinity;
+}
 const pad = { on: false, lb: false, steer: 0, gas: 0, brake: 0, hand: 0, prev: [], sw: false, hintSet: false };
 let boothHidden = false;
 const PAD_HINT = 'LS steer · RT gas · LT brake · A handbrake · LB look back · X radio · Y top 100 · L2+R2 switch screen';
@@ -431,6 +440,7 @@ function pollPad() {
 }
 addEventListener('message', (e) => {
   const m = e.data;
+  if (m && typeof m.type === 'string' && m.type.startsWith('booth:') && e.source === window.parent) boothDetected();
   if (!m || m.type !== 'booth:visible') return;
   boothHidden = !m.visible;
   if (boothHidden) { keys.clear(); pointers.clear(); tactile.releaseAll(); sound.suspend(); } else { sound.resume(); last = 0; demoVisible(); }
@@ -439,9 +449,9 @@ addEventListener('message', (e) => {
 
 // >>> DEMO when nobody is playing: the car drives fast ~14 s, accelerates flat out ~6 s, then charges into traffic for a big crash, then it starts again.
 // Never posts booth:activity (the booth shell may be running); never ranks a score. ?demo=1 forces it, ?demo=0 turns it off; on by default in the booth.
-const DEMO_OK = Q.get('demo') === '1' || (Q.get('demo') !== '0' && FRAMED);
-const DEMO_DRIVE = 14, DEMO_RUSH = 20, DEMO_AFTER = FRAMED ? Infinity : 10,      // booth: the crash stays until the screen changes; site only: we loop after 10 s
-      DEMO_IDLE = 5;
+let DEMO_OK = Q.get('demo') === '1' || (Q.get('demo') !== '0' && BOOTH);
+let DEMO_AFTER = BOOTH ? Infinity : 10;      // booth: the crash stays until the screen changes; site only: we loop after 10 s
+const DEMO_DRIVE = 14, DEMO_RUSH = 20, DEMO_IDLE = 5;
 const demo = { on: false, t: 0, phase: 'drive', hitT: 0, idle: 1e9, cleared: false };
 const demoBox = document.createElement('div');
 demoBox.id = 'demo'; demoBox.innerHTML = '<b>DEMO</b> · press any button to drive<small>© 2026 Berdal Productions</small>';
@@ -650,9 +660,11 @@ if (Q.get('mesh') !== '0') heroMesh.load(Q.get('glb') || 'car/coupe.glb').then((
 // >>> PEDESTRIANS 3D pedestrians near the camera; without their files (or with ?pietons=0), the flat silhouettes stay everywhere
 const pietons = new Pedestrians3d(gl);
 const occupants = new Occupants({ world, crash });      // OCCUPANTS
-let pedestriansLoaded = false;      // GRAPHICS: loaded only when wanted
-const loadPedestrians = () => { if (pedestriansLoaded || !cfg.s.peds) return; pedestriansLoaded = true; pietons.load().catch(e => console.warn(String(e))); };
-loadPedestrians();
+let pedestriansLoaded = false, pedestriansDue = false;      // GRAPHICS: loaded only when wanted; LOADING: not before the game has started
+const loadPedestrians = () => { if (pedestriansLoaded || !pedestriansDue || !cfg.s.peds) return; pedestriansLoaded = true; pietons.load().catch(e => console.warn(String(e))); };
+// LOADING: the 3D pedestrians are not needed to start driving (the flat silhouettes stand in): they come once the car and the first
+// frames are in, when the browser has a quiet moment, so the start of the game gets the whole connection
+setTimeout(() => { pedestriansDue = true; window.requestIdleCallback ? requestIdleCallback(loadPedestrians, { timeout: 3000 }) : loadPedestrians(); }, 2000);
 // <<< PEDESTRIANS
 const MESH_CULL = { front: gl.FRONT, back: gl.BACK }[Q.get('mcull')] || 0;
 let heroCar = null;

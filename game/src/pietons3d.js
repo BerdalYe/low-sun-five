@@ -4,6 +4,7 @@
 // Pedestrians who are hit (world.ragdolls) are drawn here too, flying then lying down.
 import { Program } from './glx.js';
 import { HEAD, COMMON } from './sh_common.js';
+import { fetchPacked, unpackPedestrian } from './unpack.js';
 
 const NOMS = ['lin', 'robe', 'coureur', 'blouse', 'chemise', 'sport', 'casquette', 'veste'];
 export const PORTEE = 78;          // beyond this, the flat silhouettes take over
@@ -354,7 +355,8 @@ export class Pedestrians3d {
 
   async loadAll(base, nameStr, i) {
     const gl = this.gl;
-    const buf = await (await fetch(base + nameStr + '.bin')).arrayBuffer();
+    // LOADING: the packed copy (.pbz, 40% lighter: tools/pack_models.py), the original .bin if it is missing
+    const buf = unpackPedestrian(await fetchPacked(base + nameStr + '.pbz', base + nameStr + '.bin'));
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x314f5350) throw new Error('unreadable pedestrian: ' + nameStr);
     const nV = dv.getUint32(4, true), nT = dv.getUint32(8, true), nP = dv.getUint32(12, true);
