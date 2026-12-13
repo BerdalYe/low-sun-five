@@ -6,6 +6,9 @@ import { UPDATES } from './notes.js';
 import { fullscreen, fsAvailable } from './tactile.js';
 import { appState, installer, onAppChange } from './appli.js';
 import { PEINTURES, BANDES } from './garage.js';
+import { LANGS } from './i18n.js';
+import { ownLinks } from './portal.js';
+import { BODIES } from './unlocks.js';
 // NOTES: the last update note read (localStorage); as long as it isn't the latest, a badge flags what's new
 const NOTES_CLE = 'lowsun.notesVues';
 const notesVues = () => { try { return localStorage.getItem(NOTES_CLE); } catch (e) { return null; } };
@@ -24,6 +27,7 @@ const OPTS = {
   touchSteer: [['auto', 'Auto'], ['tilt', 'Tilt'], ['buttons', 'Buttons'], ['swipe', 'Swipe']],
   timeOfDay: [['dawn', 'Dawn'], ['morning', 'Morning'], ['noon', 'Noon'], ['afternoon', 'Afternoon'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']],
   weather: [['clear', 'Clear'], ['cloudy', 'Cloudy'], ['overcast', 'Overcast'], ['rain', 'Rain'], ['fog', 'Fog'], ['storm', 'Storm']],
+  lang: LANGS,      // LANGUAGE: the names stay in their own language
   murphy: [['quiet', 'Quiet'], ['some', 'Some'], ['normal', 'Normal'], ['chatty', 'Chatty']],
 };
 const NOTES = {
@@ -37,7 +41,7 @@ const NOTES = {
 const NOTES_TOUCH = {
   auto: 'Auto: tilt the phone to steer if it can, otherwise swipe. One finger accelerates, two brake.',
   tilt: 'Tilt: tilt the phone to steer. One finger accelerates, two brake; two fingers while steering hard pulls the handbrake.',
-  buttons: 'Buttons: steering pad bottom left (slide your thumb), GAS, BRAKE and handbrake (HB) bottom right.',
+  buttons: 'Buttons: steering pad bottom left (slide your thumb), GAS, BRAKE and handbrake (HB) bottom right. Left-handed swaps the sides.',
   swipe: 'Swipe: hold one finger to accelerate and slide it sideways to steer. Two fingers brake.',
 };
 const MODES = [
@@ -90,7 +94,7 @@ export class Menu {
     btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
     btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.toggle(); });
     document.body.appendChild(btn);
-    btn.classList.toggle('neuf', notesVues() !== UPDATES[0].id);      // NOTES: an update not read yet
+    btn.classList.toggle('neuf', ownLinks && notesVues() !== UPDATES[0].id);      // NOTES: an update not read yet
 
     const root = this.root = document.createElement('div');
     root.id = 'menu'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Menu');
@@ -163,6 +167,7 @@ export class Menu {
               ${row('Steering sensitivity', rng('steer', 0.5, 1.5, 0.05), 'Keyboard, swipe and gamepad')}
               ${row('Touch steering', seg('touchSteer'), 'Phones and tablets')}
               <p class="gx-note" data-note-touch></p>
+              ${row('Left-handed', tog('padLeft'), 'Buttons: pedals on the left, steering on the right')}
               ${row('Tilt sensitivity', rng('tilt', 0.5, 1.5, 0.05), 'Phones')}
               ${row('Vibration', tog('haptics'), 'Phone buzz and controller rumble on impacts')}
             </section>
@@ -179,6 +184,7 @@ export class Menu {
               ${row('Cinematic crash camera', tog('crashCam'), 'Cuts to dramatic angles during big crashes')}
             </section>
             <section><h3>Display</h3>
+              ${row('Language', seg('lang'), 'The game restarts in the chosen language. Murphy speaks English, for now')}
               ${row('Speedometer', tog('speedo'), 'Speed, gear and revs, bottom right')}
               ${row('Fullscreen on start', tog('autoFs'), fsAvailable() ? 'Goes fullscreen at your first tap. Button top right, or F' : 'Not offered by this browser. On iPhone: Share → Add to Home Screen')}
               ${row('HUD size', seg('hud'))}
@@ -200,6 +206,8 @@ export class Menu {
       if (b.dataset.act === 'reset') return this.cfg.reset(RUBRIQUES[this.sub]);
       if (b.dataset.play) return this.action(b.dataset.play, b.dataset.v);
       if (b.dataset.notes) { this.notesOuvert = b.dataset.notes === 'ouvrir' ? !this.notesOuvert : this.notesOuvert; if (b.dataset.notes === 'tout') this.notesTout = !this.notesTout; this.markNotesRead(); return this.drawPlay(); }
+      // UNLOCKS: a body not earned yet says how to earn it
+      if (b.dataset.lock) { const n = this.root.querySelector('[data-lock-note]'); if (n) n.textContent = b.dataset.lock; return; }
       const g = b.closest('[data-k]'); if (!g) return;
       const k = g.dataset.k;
       if (g.classList.contains('gx-tog')) { this.cfg.set(k, !this.cfg.s[k]); if (k === 'autoFs') fullscreen(this.cfg.s.autoFs); return; }      // FULLSCREEN: right away (the click is the gesture the browser requires)
@@ -243,6 +251,7 @@ export class Menu {
     this.btn.classList.remove('neuf');
   }
   notesHtml() {
+    if (!ownLinks) return '';      // PORTALS: the notes talk about the game's own site
     const neuf = notesVues() !== UPDATES[0].id, u = UPDATES[0];
     const itemList = (n) => `<ul>${n.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
     return `
@@ -277,6 +286,7 @@ export class Menu {
         <div class="mn-dh"><span class="mn-k">Daily challenge #${d.num}</span><span class="mn-streak">${d.streak > 1 ? `${d.streak}-day streak` : d.streak === 1 ? '1-day streak' : ''}</span></div>
         <div class="mn-dt">${esc(d.title)}</div>
         <p class="mn-dd">${esc(d.description)}</p>
+        ${d.eventTitle ? `<p class="mn-ev"><b>${esc(d.eventTitle)}</b><span>${esc(d.eventText)}</span></p>` : ''}
         <div class="mn-dr">
           <div><span>Your best today</span><b>${d.best ? d.bestTxt : '—'}</b></div>
           <div><span>Attempts</span><b>${d.tries}</b></div>
@@ -297,6 +307,9 @@ export class Menu {
         <div class="mn-cond-t">${row('Dynamic time', tog('timeCycle'))}${row('Dynamic weather', tog('weatherCycle'))}</div>
       </section>
       <section class="mn-garage"><h3>Garage</h3>
+        <div class="gx-l">Body</div>
+        <div class="gx-seg mn-body" data-k="carBody">${BODIES.map((b) => { const got = !this.host.unlocks || this.host.unlocks.has(b.id); return `<button data-v="${b.id}"${got ? '' : ` class="mn-lock" data-lock="${esc(b.hint)}"`}><b>${esc(b.nameStr)}</b>${got ? '' : '<small>Locked</small>'}</button>`; }).join('')}</div>
+        <p class="gx-note mn-body-n" data-lock-note></p>
         <div class="gx-l">Paint</div>
         <div class="gx-seg mn-swatch" data-k="carPaint">${Object.entries(PEINTURES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} paint"></button>`).join('')}</div>
         <div class="gx-l">Stripes</div>
@@ -352,6 +365,11 @@ const STYLE = `
 .hudbtn.on { opacity: 1; color: #ffff00; background: rgba(0,0,0,.45); }
 #menubtn { right: calc(max(12px, env(safe-area-inset-right)) + 48px); }
 /* GARAGE: colour swatches; the car behind the menu changes at once */
+#menu .gx-seg.mn-body { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px; }
+#menu .gx-seg.mn-body button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; font-size: 13px; }
+#menu .gx-seg.mn-body button small { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
+#menu .gx-seg.mn-body button.mn-lock { opacity: .55; }
+#menu .mn-body-n:empty { display: none; }
 #menu .gx-seg.mn-swatch { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 0 10px; background: none; box-shadow: none; }
 #menu .gx-seg.mn-swatch button { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px rgba(255,255,255,.22); }
 #menu .gx-seg.mn-swatch button.on { background: var(--c); box-shadow: 0 0 0 3px #ffff00, inset 0 0 0 2px rgba(0,0,0,.35); }
@@ -410,7 +428,8 @@ html.touch-ui #menu .mn-xt { display: inline; }
 #menu .mn-tabs button.on { opacity: 1; }
 #menu .mn-tabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: #ffff00; }
 #menu .mn-sub { display: flex; margin: 14px 20px 0; }
-#menu .mn-sub button { flex: 1; padding: 9px 4px; font-size: 13px; }
+#menu .mn-sub button { flex: 1 1 auto; padding: 9px 6px; font-size: 13px; white-space: nowrap; }      /* LANGUAGE: each tab as wide as its word ("Steuerung", "Commandes") */
+@media (max-width: 400px) { #menu .mn-sub button { padding: 9px 4px; font-size: 12px; } }
 #menu .gx-note { margin: 10px 2px 0; min-height: 1.3em; font-size: 13px; line-height: 1.35; opacity: .7; }
 #menu .gx-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 44px; padding: 3px 0; transition: opacity .2s; }
 /* a row of six choices or more goes under its title, full width (no more title squashed word by word, no more button overflowing) */
@@ -447,6 +466,9 @@ html.touch-ui #menu .mn-xt { display: inline; }
 #menu footer .gx-go { flex: 2; }
 #menu .mn-copy { margin: 4px 20px 14px; text-align: center; font-size: 11px; letter-spacing: .08em; opacity: .45; }
 #menu .mn-daily { background: linear-gradient(135deg, rgba(255,190,90,.16), rgba(255,255,0,.04) 60%, transparent); }
+/* EVENTS the week's theme under the daily challenge */
+#menu .mn-ev { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,0,.08); box-shadow: inset 0 0 0 1px rgba(255,255,0,.3); font-size: 13px; line-height: 1.35; }
+#menu .mn-ev b { color: #ffff00; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
 #menu .mn-dh { display: flex; justify-content: space-between; align-items: baseline; }
 #menu .mn-streak { font-size: 13px; font-weight: 600; }
 #menu .mn-dt { margin-top: 6px; font-size: 22px; font-weight: 600; line-height: 1.1; }

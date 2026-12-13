@@ -88,6 +88,7 @@ export class TouchPad {
   updateAll() {
     this.active = this.isTouch && this.cfg.s.touchSteer === 'buttons';
     document.documentElement.classList.toggle('pad-buttons', this.active);
+    document.documentElement.classList.toggle('pad-left', this.active && !!this.cfg.s.padLeft);      // LEFT-HANDED: pedals on the left, steering pad on the right
     if (!this.active) { this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0; }
   }
   releaseAll() { this.steer = 0; this.gas = 0; this.brake = 0; this.hand = 0; if (this.el) for (const b of this.el.querySelectorAll('.on')) b.classList.remove('on'); }
@@ -114,6 +115,11 @@ html.pad-buttons #pave { display: block; }
 #pave .pv-fr { grid-column: 1; grid-row: 2; width: 74px; height: 84px; border-radius: 18px; }
 #pave .pv-ga { grid-column: 2; grid-row: 1 / 3; width: 84px; height: 150px; border-radius: 22px; }
 #pave .pv-ga b, #pave .pv-fr b { font-weight: 700; }
+/* LEFT-HANDED: the mirror image; GAS stays on the outer edge, under the thumb */
+html.pad-left #pave .pv-dir { left: auto; right: max(14px, env(safe-area-inset-right)); }
+html.pad-left #pave .pv-ped { right: auto; left: max(14px, env(safe-area-inset-left)); }
+html.pad-left #pave .pv-hb, html.pad-left #pave .pv-fr { grid-column: 2; }
+html.pad-left #pave .pv-ga { grid-column: 1; }
 /* PHONE: a more compact HUD, and nothing under the thumbs. The hint moves to the top, under the score (at the bottom it overlapped the speedometer). */
 html.touch-ui #speedo { transform: scale(.8); transform-origin: right bottom; }
 html.touch-ui #hint { bottom: auto; top: calc(max(12px, env(safe-area-inset-top)) + 92px); left: 64px; right: 64px; font-size: 13px; }

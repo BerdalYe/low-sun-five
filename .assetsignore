@@ -12,3 +12,4 @@ package.json
 *.md
 murphy_voice_sample.mp3
 tools
+dist

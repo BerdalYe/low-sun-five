@@ -45,24 +45,45 @@ The plan for growing Low Sun's audience, written on Dec 13, 2026 from the game a
 
 ## 2. Make it easy to share
 
-- [ ] 2.1 Vertical 9:16 replay clips for TikTok and YouTube Shorts, with the game's address in the corner. (M)
-- [ ] 2.2 "Beat my crash" links: the same road and traffic, with the sender's score as the target. (M)
-- [ ] 2.3 A daily result image to share, showing the score without spoiling the road. (S)
+- [x] 2.1 Vertical 9:16 replay clips for TikTok and YouTube Shorts, with the game's address in the corner. (M)
+  "Make vertical" already existed in the replay viewer. Dec 13: every clip now carries low-sun.berdal.dev, vertical clips
+  "Play free: low-sun.berdal.dev", and shared clips send the link with the file.
+- [x] 2.2 "Beat my crash" links: the same road and traffic, with the sender's score as the target. (M)
+  Done Dec 13 (src/challenge.js): ?vs=<mode><seconds>.<seed>.<score>&by=<name>. "Challenge a friend to beat it" on the daily
+  results; the challenge ends with who won and "Send it back". Works any day, never posts to the world boards.
+- [x] 2.3 A daily result image to share, showing the score without spoiling the road. (S)
+  Done Dec 13: a 1080 x 1080 dusk card (number, mode, score, streak, address) shared with the text where files can be shared.
 
 ## 3. Let more people understand it
 
 - [ ] 3.1 Menus, lesson and subtitles in Spanish, Brazilian Portuguese, German, French and Turkish; Murphy keeps the English voice. (L)
-- [ ] 3.2 Left-handed touch layout: pedals and steering pad swap sides. (S)
+  Interface done Dec 13 (src/i18n.js, src/lang/*.js built by tools/build_langs.py from tools/lang/*.tsv): menus, settings, lesson,
+  results, challenges, messages, share texts and picture. Picked from the browser's language; Settings → Comfort → Language.
+  Still to do: Murphy's subtitles (225 lines, src/murphy.js) and the "What's new" notes. Translations are mine, not a native
+  speaker's: worth a check by players.
+- [x] 3.2 Left-handed touch layout: pedals and steering pad swap sides. (S)
+  Done Dec 13: Settings → Controls → Left-handed (Buttons mode); the lesson and the hint follow.
 
 ## 4. Get onto the portals
 
 - [ ] 4.1 itch.io and Newgrounds first: no SDK, quick, early feedback. (S)
+  Ready Dec 13: dist/low-sun-itch.zip and dist/low-sun-newgrounds.zip (tools/build_portal.py); upload steps in PORTALS.md.
+  Needs your accounts.
 - [ ] 4.2 CrazyGames build with their SDK. (M)
+  Built Dec 13 (src/portal.js): SDK v3 loading, gameplay start/stop, happy time, midgame ads, invite links, mute setting;
+  no links to the site. Tested locally in their "local" mode. Needs your developer account and their review.
 - [ ] 4.3 Poki, once 1.1 is done (under 8 MB); apply and wait for review. (M)
+  Built Dec 13: Poki SDK v2 (loading, gameplay, commercial breaks, shareable links). Apply at developers.poki.com.
 - [ ] 4.4 YouTube Playables, once the game is playable within 5 seconds. (M)
-- [ ] 4.5 Tougher leaderboard checks before traffic grows: reject impossible scores. (M)
+- [x] 4.5 Tougher leaderboard checks before traffic grows: reject impossible scores. (M)
+  Done Dec 13 (worker/scores.js): scores far above what real runs reach (per wrecked car, per board) are refused;
+  the leaderboard also answers other sites (portals). A signed run ticket would be stronger: needs a secret in Cloudflare.
 
 ## 5. Keep players coming back
 
-- [ ] 5.1 Unlocks: new car body shapes earned through points and daily streaks. (L)
-- [ ] 5.2 Weekly events (fog week, police-chase week). (M)
+- [x] 5.1 Unlocks: new car body shapes earned through points and daily streaks. (L)
+  Done Dec 13 (src/unlocks.js): Saloon (100,000 in one Crash run), Estate (3-day daily streak), Family saloon (1,000,000).
+  Chosen in Garage → Body; the body sets the look (traffic shader) and the crash physics. Earned stays earned.
+- [x] 5.2 Weekly events (fog week, police-chase week). (M)
+  Done Dec 13 (src/events.js): Fog, Night, Storm, Dawn and Golden hour weeks in turn (Monday to Sunday, UTC) set the daily
+  challenge's time and weather for everyone; shown in the menu and the countdown. A police-chase week is still an idea.

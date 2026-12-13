@@ -19,14 +19,14 @@ export class Tutorial {
   // the steps: title, text, a small key or gesture badge, success condition, progress (0 to 1) and its label.
   // (Six steps, in this order: Murphy's voice lines in murphy.js follow them.)
   get steps() {
-    const C = this.controls(), K = C === 'keys', B = C === 'buttons';
+    const C = this.controls(), K = C === 'keys', B = C === 'buttons', L = document.documentElement.classList.contains('pad-left');      // L: left-handed buttons
     const kmh = (v) => Math.round(v * 3.6);
     return [
       { title: 'Speed up', badge: K ? 'W' : B ? 'GAS' : 'HOLD',
-        txt: K ? 'Hold the Up arrow (or W) to accelerate.' : B ? 'Hold GAS, bottom right.' : 'Hold one finger anywhere on the screen.',
+        txt: K ? 'Hold the Up arrow (or W) to accelerate.' : B ? (L ? 'Hold GAS, bottom left.' : 'Hold GAS, bottom right.') : 'Hold one finger anywhere on the screen.',
         ok: (g) => g.p.v > 25, prog: (g) => g.p.v / 25, label: (g) => `${kmh(g.p.v)} / 90 km/h`, short: (g) => `${kmh(g.p.v)} / 90` },
       { title: 'Change lanes', badge: K ? 'A D' : B ? 'PAD' : C === 'tilt' ? 'TILT' : 'SWIPE',
-        txt: K ? 'Steer with the Left and Right arrows (or A and D).' : B ? 'Steering pad, bottom left.' : C === 'tilt' ? 'Tilt your phone like a steering wheel.' : 'Slide your finger left and right.',
+        txt: K ? 'Steer with the Left and Right arrows (or A and D).' : B ? (L ? 'Steering pad, bottom right.' : 'Steering pad, bottom left.') : C === 'tilt' ? 'Tilt your phone like a steering wheel.' : 'Slide your finger left and right.',
         ok: (g) => g.lanes >= 2, prog: (g) => g.lanes / 2, label: (g) => `${Math.min(2, g.lanes)} / 2 lane changes`, short: (g) => `${Math.min(2, g.lanes)} / 2` },
       { title: 'Brake', badge: K ? 'S' : B ? 'BRAKE' : '2 FINGERS',
         txt: K ? 'Hold the Down arrow (or S) to brake hard. Space is the handbrake.' : B ? 'Hold BRAKE. HB is the handbrake.' : 'Put a second finger down to brake hard.',

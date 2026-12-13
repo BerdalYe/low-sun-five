@@ -2,12 +2,14 @@
 // (Chrome, Edge: Android and desktop) for the menu's "Install" button. Safari has none: on iPhone and iPad we explain
 // the gesture (Share → Add to Home Screen), on Mac (File → Add to Dock).
 
+import { onPortal } from './portal.js';
+
 let installPrompt = null;
 const listeners = [];
 const notify = () => { for (const f of listeners) f(); };
 
 export function startApp({ active = true } = {}) {
-  if (!active) return;
+  if (!active || onPortal) return;      // PORTALS: no offline copy, no install of the portal's frame
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   // (locally, only with ?sw=1: a cache during development makes you doubt what you see)
   if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
@@ -23,7 +25,7 @@ const safariMac = () => /Macintosh/.test(navigator.userAgent) && /Safari\//.test
 
 // What the menu can offer: 'installee' (nothing), 'bouton' (the browser installs), 'ios', 'mac', or 'menu' (through the browser's menu)
 export function appState() {
-  if (installee()) return 'installee';
+  if (installee() || onPortal) return 'installee';      // (PORTALS: the menu offers no install)
   if (installPrompt) return 'bouton';
   if (ios()) return 'ios';
   if (safariMac()) return 'mac';

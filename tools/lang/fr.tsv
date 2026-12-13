@@ -1,0 +1,519 @@
+0	{0} / 2 changements de voie
+1	{0} / 90 km/h
+2	{0} tonneaux
+3	{0} voitures
+4	{0} dessine le jeu avec le processeur seul, il tourne donc très lentement. Les graphismes sont en
+5	{0} est prêt
+6	{0} sauts
+7	{0} perdues
+8	{0} frôlements
+9	{0} frôlements en 15 secondes
+10	{0} frôlements avec des voitures en face
+11	{0} passages au ras
+12	{0} a fait ce score. Même route, même circulation : tu peux faire mieux ?
+13	{0} secondes
+14	{0} objets démolis
+15	{0} gagne !
+16	{0} · en face
+17	(le carré avec une flèche), puis
+18	, puis clique sur
+19	, puis redémarre Firefox.
+20	, puis redémarre Opera.
+21	, coche
+22	, décoche
+23	. Chrome et Edge affichent aussi un bouton d’installation dans la barre d’adresse.
+24	1 tonneau
+25	1 voiture
+26	1 saut
+27	1 frôlement
+28	1 objet démoli
+29	1 jour d’affilée
+30	2 DOIGTS
+31	De 2 à 4 joueurs se passent l’appareil. Même route, même circulation, le meilleur score gagne.
+32	Piétons en 3D
+33	Un ami
+34	Un frôlement à plus de 180 km/h
+35	Accélérer
+36	Accepter
+37	Sur l’écran d’accueil
+38	Ajouter à l’écran d’accueil
+39	Après-midi
+40	Depuis toujours
+41	Anticrénelage
+42	Flèches conduire · ↓ freiner · Espace frein à main · B regarder derrière · P photo · F plein écran · Échap menu et modes
+43	Essais
+44	Audio
+45	Auto la baisse quand la fréquence d’images chute. Au-delà de 100 % le rendu est plus net que ton écran
+46	Enregistrer les crashs automatiquement
+47	Auto : incline le téléphone pour tourner si possible, sinon glisse. Un doigt accélère, deux freinent.
+48	Store
+49	Flou d’arrière-plan
+50	Encaissé
+51	Tonneau
+52	Tonneaux
+53	Paillote
+54	Banc
+55	Meilleur combo
+56	En l’air · {0} s
+57	Gros choc
+58	Plus gros choc
+59	Noir
+60	Bloom
+61	Bloom, rayons de soleil et flou de mouvement. Désactivé, c’est bien plus rapide sur un ordinateur faible
+62	Bleu
+63	Freiner
+64	Freiner (maintenir à l’arrêt pour reculer)
+65	Freine fort
+66	Fais un combo ×{0}
+67	Abribus
+68	Arrêté
+69	Boutons
+70	Boutons : pédales à gauche, direction à droite
+71	Boutons : pavé de direction en bas à gauche (glisse le pouce), GAS, FREIN et frein à main (HB) en bas à droite. Gaucher inverse les côtés.
+72	Tremblement de caméra
+73	Tu peux faire mieux ?
+74	Annuler
+75	Auvent
+76	Limite les images par seconde : plus stable, moins chaud et économise la batterie. Désactivé suit ton écran
+77	Ombres des voitures
+78	Voiture démolie
+79	Voitures démolies
+80	Catamaran
+81	Enchaîne les voitures dans un même crash pour un multiplicateur plus grand.
+82	Chaise
+83	Défie un ami
+84	Défie un ami de faire mieux
+85	Lien du défi copié. Colle-le à un ami.
+86	Défi · {0} · {1} s
+87	Défi · {0} · contre {1}
+88	Change de voie
+89	Bavard
+90	Aberration chromatique
+91	Bandes cinéma
+92	Caméra de crash cinématographique
+93	Dégagé
+94	Fermer
+95	De justesse
+96	Plus près et plus vite rapporte plus. Enchaîne les passages pour un combo. Toucher quoi que ce soit le fait perdre.
+97	Plus près et plus vite rapporte plus. Les voitures en face rapportent un bonus. Enchaîne les passages pour un combo ; toucher quoi que ce soit le fait perdre.
+98	Passage le plus serré
+99	Nuageux
+100	Confort
+101	Réussi !
+102	Contact
+103	Commandes
+104	Froid
+105	Voiture de police démolie
+106	Copié
+107	Copié dans le presse-papiers
+108	Copier l’adresse
+109	Copie impossible
+110	Impossible de créer la version verticale dans ce navigateur.
+111	Crash
+112	Fais des crashs pour les points, ou essaie Frôlement et le défi du jour depuis le menu (Échap). La leçon est dans le menu si tu en as encore besoin.
+113	Fais des crashs pour les points, ou essaie Frôlement et le défi du jour avec le bouton de menu en haut. La leçon est dans le menu si tu en as encore besoin.
+114	Percute une voiture
+115	Mode Crash
+116	Le mode Crash est activé. Fonce dans n’importe quelle voiture.
+117	Ralenti des crashs
+118	Crash · 60 s
+119	Crash · 60 secondes
+120	Profondeur de champ de la caméra de crash
+121	Crème
+122	Balade
+123	Personnalisé : ton propre mélange de réglages de performance.
+124	Passe à des angles spectaculaires pendant les gros crashs
+125	Défi du jour n°{0} · {1}
+126	Défi du jour n°{0} · top 100 mondial du jour
+127	Défi du jour n°{0}
+128	Défi réussi
+129	Fond sombre derrière les scores et les textes
+130	Aube
+131	Supprimer
+132	Supprimer définitivement ?
+133	Voitures détaillées
+134	Affichage
+135	Terminé
+136	Télécharger
+137	Fais glisser pour tourner autour · molette ou pincement pour zoomer · H masque ce panneau · Échap pour quitter
+138	Conduire
+139	Leçon de conduite
+140	Leçon de conduite · {0}/{1}
+141	Leçon de conduite · terminée
+142	Crépuscule
+143	Heure qui défile
+144	Météo changeante
+145	Effets
+146	Terminer la partie
+147	Moteur
+148	Moteur, pétarades et retours de flamme, en plus des Effets
+149	Moteur, route, crashs
+150	Tout le monde roule sur la même route avec la même circulation. Le meilleur score gagne.
+151	Quitter
+152	Exposition
+153	Extrême : rendu au-dessus de la résolution de l’écran (150 %) avec reflets maximum et 40 voitures détaillées. Pour cartes graphiques haut de gamme uniquement.
+154	Délavé
+155	Raté
+156	Champ de vision
+157	Grain de film
+158	Borne d’incendie
+159	Premier essai aujourd’hui
+160	Mât
+161	Brouillard
+162	Limite d’images
+163	Jeu libre
+164	Plein écran
+165	Plein écran au démarrage
+166	Funk, disco ou chill · T pour changer
+167	Partie
+168	Garage
+169	Mur de jardin
+170	Installe l’appli
+171	Fais décoller ta voiture
+172	But
+173	Passe en plein écran à ton premier toucher. Bouton en haut à droite, ou F
+174	Or
+175	Doré
+176	Compris
+177	Grain
+178	Graphismes
+179	Graphismes baissés à
+180	Vert
+181	Taille de l’interface
+182	Frein à main
+183	Frein à main : tourne et tire-le pour faire pivoter la voiture
+184	Haie
+185	Masquer les anciennes mises à jour
+186	Masquer le panneau
+187	Élevé
+188	Interface très contrastée
+189	Élevé : l’image complète à une fréquence stable.
+190	Percute une voiture
+191	Percute une voiture à plus de 180 km/h
+192	Percute n’importe quelle voiture
+193	Percute des voitures et démolis le décor. Plus le carambolage est gros, plus le multiplicateur grimpe. Le chrono continue quand tu te crashes.
+194	Percute des voitures et démolis le décor. Plus le carambolage est gros, plus le multiplicateur grimpe. Le chrono continue quand ta voiture réapparaît.
+195	Percute des voitures et démolis le décor. Chaque voiture en plus dans un carambolage augmente le multiplicateur. Les tonneaux rapportent des points bonus.
+196	Maintiens FREIN. HB est le frein à main.
+198	Maintiens un doigt n’importe où sur l’écran.
+199	Maintiens la flèche bas (ou S) pour freiner fort. Espace est le frein à main.
+200	Maintiens la flèche haut (ou Z) pour accélérer.
+201	Jusqu’à quelle distance les voitures projettent une ombre
+202	À quelle fréquence il commente
+203	J’ai fait {0} dans Low Sun ({1}, {2} s). Même route, même circulation : tu peux faire mieux ?
+204	Installer Low Sun
+205	Installer l’appli
+206	Replay instantané
+207	Joggeur
+208	Roule simplement le long de la côte. Radio allumée, pas de score, la circulation garde ses distances.
+209	Garder
+210	Gardé : celui-ci ne sera pas effacé avec les anciens replays.
+211	Clavier, glisser et manette
+212	Kiosque
+213	Abats {0} palmiers
+214	Abats un palmier
+215	L ou touche en dehors de la liste pour fermer
+216	LOW SUN DÉFI DU JOUR N°{0}
+217	LS tourner · RT gaz · LT freiner · A frein à main · LB regarder derrière · X radio · Y top 100 · L2+R2 changer d’écran
+218	Lampadaire
+219	Gaucher
+220	Poste de maître-nageur
+221	Environnement en direct sur la carrosserie
+222	Rendu
+223	Regarder derrière
+224	Regarder derrière (maintenir)
+225	Sème-les pour +{0}
+226	Sème-les pour +{0}{1}
+227	Tu les sèmes… {0}
+228	Faible
+229	Défi Low Sun
+230	Low Sun, gratuit dans le navigateur : https://{0}/game/
+231	Faible : le plus rapide. Pour les téléphones et portables anciens.
+232	Très faible
+233	Très faible : léger, en 720p. Pour les très vieux appareils ou pour économiser la batterie.
+234	Boîte aux lettres
+235	Fais faire un tonneau à une voiture
+236	Version verticale
+237	Création de la vidéo verticale… {0} %
+238	Général
+239	Résolution max
+240	Moy
+241	Moyen
+242	Moyen : équilibré. Bien sur la plupart des téléphones.
+243	Menu
+244	Menu et réglages
+245	Min : pour les ordinateurs sans carte graphique qui fonctionne. Résolution minuscule, sans lueur ni flou, deux voitures détaillées.
+246	Mode
+247	Matin
+248	Mouvement
+249	Flou de mouvement
+250	Commentaires de Murphy
+251	Murphy parle
+252	Le défi de Murphy
+253	Musique
+254	Couper le son
+255	Naturel
+256	Frôlement
+257	Mode Frôlement
+258	Frôlement · 75 s
+259	Frôlement · 90 secondes
+260	Frôlement · renversé
+261	Frôlement · top 100 sur cet appareil
+262	Frôlement · top 100 mondial
+263	Frôlement
+264	Frôlements
+265	Voitures proches dessinées en détail
+266	Enseigne au néon
+267	Nouveau record
+268	Nouveau record du jour !
+269	Nouveau record · n°{0} mondial aujourd’hui
+270	Nouveau record · n°{0} mondial · {1}
+271	Prochain défi
+272	Station suivante
+273	Morceau suivant
+274	Morceau suivant (maintenir pour la station suivante)
+275	Une autre fois, peut-être
+276	Bien joué
+277	Nuit
+278	Sans tremblement de caméra, flou de vitesse ni caméra de crash
+279	Pas encore de replays. Fonce dans quelque chose, ou prends une photo en mode photo.
+280	Pas encore d’essai. Va casser quelque chose.
+281	Pas encore d’essai aujourd’hui. Sois le premier.
+282	Pas encore d’essai. Sois le premier.
+283	Noir
+284	Midi
+285	Normal
+286	Pas encore dans le top 100 mondial du jour
+287	Pas maintenant
+288	Non proposé par ce navigateur. Sur iPhone : Partager → Sur l’écran d’accueil
+289	Désactivé
+290	Anciennes mises à jour
+291	Sur iPhone ou iPad : touche
+292	Un doigt pour accélérer · glisse pour tourner · deux doigts pour freiner · plus d’options dans Réglages
+293	Un passage au ras
+294	Ouvrir le replay instantané
+295	Ouvre-le, ou attends
+296	Orange
+297	Couvert
+298	Peinture
+299	Palmier
+300	Parasol
+301	Parcmètre
+302	Mode soirée
+303	Soirée · {0} · résultats
+304	Soirée · {0} · manche {1} sur {2}
+305	Frôle les voitures au plus près
+306	Passe l’appareil
+307	Passe à {0}
+308	En pause
+309	Piéton
+310	Performance
+311	Vibration du téléphone et de la manette lors des chocs
+312	Téléphones
+313	Téléphones et tablettes
+314	Photo
+315	Mode photo
+316	Jardinière
+317	Jouer
+318	Joue gratuitement :
+319	Joue gratuitement : low-sun.berdal.dev
+320	Joue depuis ton écran d’accueil ou ton bureau, en plein écran et hors ligne.
+321	Jouer le défi du jour
+322	Joueur {0}
+323	Joueurs
+324	En cours
+325	Points
+326	Post-traitement
+327	Appuie sur Échap pour les modes, le défi du jour, les replays et les réglages.
+328	Violet
+329	Pose un deuxième doigt pour freiner fort.
+330	Discret
+331	Quitter le défi
+332	Station de radio
+333	Pluie
+334	Au ras
+335	Rouge
+336	Réduire les mouvements
+337	Reflets
+338	Revanche
+339	Échelle de rendu
+340	Replay
+341	Replays
+342	Réinitialiser
+343	Replacer la voiture
+344	Replacer la voiture après un crash
+345	Reprendre
+346	Renversé
+347	Même route et même circulation pour tout le monde aujourd’hui. Fais un maximum de dégâts en 60 secondes. Ta voiture réapparaît, le chrono continue.
+348	Même route et même circulation pour tout le monde aujourd’hui. Fais un maximum de frôlements en 90 secondes. Toucher quoi que ce soit te fait perdre ton combo.
+349	Enregistré dans ta galerie : Menu → Replays
+350	Score
+351	Renvoie-le : fais mieux que ça
+352	Réglages
+353	Distance des ombres
+354	Partager
+355	Le partage n’est pas disponible ici, la vidéo a donc été téléchargée.
+356	Netteté
+357	Enseigne de boutique
+358	Afficher les FPS
+359	Argent
+360	Passer
+361	Glisse ton doigt à gauche et à droite.
+362	Démolis {0} objets sur le trottoir
+363	Fonce dans la circulation, enchaîne les épaves, fais des tonneaux pour des points bonus.
+364	Un peu
+365	Flou de vitesse
+366	Accélère
+367	Vitesse, rapport et régime, en bas à droite
+368	Compteur
+369	Commencer
+370	Tourner
+371	Tourne avec les flèches gauche et droite (ou Q et D).
+372	Direction
+373	Pavé de direction en bas à gauche · GAS et FREIN en bas à droite · HB pour déraper
+374	Pavé de direction en bas à droite · GAS et FREIN en bas à gauche · HB pour déraper
+376	Sensibilité de la direction
+377	Toujours lent ? Mets à jour le pilote graphique (Windows Update → Options avancées → Mises à jour facultatives) ou essaie un autre navigateur.
+378	Toujours lent ? Essaie
+379	Vitrine
+380	Orage
+381	Série commencée. Reviens demain.
+382	Réverbère
+383	Guirlande lumineuse
+384	Bandes
+385	Taille des sous-titres
+386	Sous-titres
+387	Rayons de soleil
+388	Baigneur
+389	Transat
+390	Coucher de soleil
+391	Planches de surf
+392	Glisser
+393	Glisser : maintiens un doigt pour accélérer et fais-le glisser sur le côté pour tourner. Deux doigts freinent.
+394	Table
+395	Prendre la photo
+396	Bleu canard
+397	L’autoradio
+398	Le menu
+399	Le bouton de menu donne accès aux modes, aux replays et aux réglages.
+400	Le soleil avance à partir de l’heure choisie : un jour et une nuit complets en 20 minutes
+401	La météo change toute seule toutes les quelques minutes, du ciel dégagé à l’orage
+402	Objets démolis
+403	Ce menu
+404	Ce mois-ci
+405	Cette année
+406	Faufile-toi dans la circulation à toute vitesse. Plus près, c’est mieux. Ne touche à rien.
+407	Inclinaison
+408	Sensibilité de l’inclinaison
+409	Incline ton téléphone comme un volant.
+410	Incline le téléphone pour tourner · un doigt pour accélérer · deux pour freiner · plus d’options dans Réglages
+411	Inclinaison : incline le téléphone pour tourner. Un doigt accélère, deux freinent ; deux doigts en braquant fort tirent le frein à main.
+412	Durée
+413	Heure et météo
+414	Heure de la journée
+415	Pour régler le problème :
+416	Aujourd’hui
+417	Top du jour
+418	Top 100
+419	Top 100 des essais sur cet appareil
+420	Vitesse max
+421	Direction tactile
+422	Serviette
+423	Feu tricolore
+424	Poubelle
+425	Réessayer
+426	Ultra : pleine résolution, reflets plus nets, circulation plus détaillée. Demande une carte graphique puissante.
+427	Utilise le menu de ton navigateur :
+428	Vibration
+429	Ce navigateur ne peut pas enregistrer de vidéo.
+430	Vignettage
+431	Éclatant
+432	Voix
+433	Filet de volley
+434	Volume
+435	Saut contre le mur
+436	Choc contre le mur
+437	Recherché
+438	Regarde les points
+439	Météo
+440	WebGL2 n’est pas disponible sur cet appareil.
+441	Nouveautés
+442	Blanc
+443	Entre amis
+444	Top 100 mondial
+445	Démolis {0} voitures dans un même carambolage
+446	Démolis tout ce que tu peux
+447	Jaune
+448	Ton record du jour
+449	Ton record du jour : n°{0} mondial
+450	Ton record : n°{0} mondial
+451	Ton navigateur
+452	Ton copilote
+453	Tes crashs sont enregistrés ici en courtes vidéos
+454	Ta carte graphique n’est pas utilisée
+455	Ton nom
+456	Tu es prêt
+457	Zoom
+458	à {0} cm
+459	combo perdu · {0}
+460	pour l’instant.
+461	accélération matérielle
+462	dans Réglages → Graphismes.
+463	dans ses réglages, active-la et redémarre le navigateur.
+464	cherche
+465	frôlements
+466	points · {0} jours d’affilée
+467	pour garder le jeu fluide. Change-le dans Réglages → Graphismes.
+468	top 100
+469	top 100 ·
+470	active
+471	ton navigateur
+472	· pas encore dans le top 100 mondial
+473	· police à {0} m {1}
+474	· la police arrive
+475	· appuie sur n’importe quel bouton pour conduire
+476	· verticale
+477	« {0} » — Murphy
+478	★ Gardé
+479	☆ Garder
+480	Langue
+481	Le jeu redémarre dans la langue choisie. Murphy parle anglais, pour l’instant
+482	{0} jours d’affilée
+483	points
+484	Maintiens GAS, en bas à droite.
+485	Maintiens GAS, en bas à gauche.
+486	Pavé de direction, en bas à gauche.
+487	Pavé de direction, en bas à droite.
+488	Extrême
+489	Touches
+490	Flèches / ZQSD
+491	Espace
+492	B (maintenir)
+493	MAINTIENS
+494	INCLINE
+495	GLISSE
+496	PAVÉ
+497	PERCUTE
+498	MENU
+499	GO
+500	Carrosserie
+501	Fastback
+502	Berline
+503	Break
+504	Berline familiale
+505	Fais 100 000 dans une partie Crash
+506	Joue le défi du jour 3 jours d’affilée
+507	Fais 1 000 000 dans une partie Crash
+508	Verrouillé
+509	Nouvelle voiture au garage :
+510	Menu → Jouer → Garage
+511	Semaine du brouillard
+512	Semaine de nuit
+513	Semaine d’orage
+514	Semaine de l’aube
+515	Semaine de l’heure dorée
+516	Cette semaine, le défi du jour se court dans un épais brouillard.
+517	Cette semaine, le défi du jour se court de nuit, sous les réverbères.
+518	Cette semaine, le défi du jour se court sous l’orage : route mouillée, moins d’adhérence.
+519	Cette semaine, le défi du jour se court à l’aube, avant que la ville se réveille.
+520	Cette semaine, le défi du jour se court au coucher du soleil, dans le soleil bas.

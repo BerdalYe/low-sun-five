@@ -5,6 +5,9 @@ import { LIGNES } from './murphy.js';
 const CLE = 'lowsun.daily';
 const DEBUT = Date.UTC(2026, 11, 1);      // challenge no. 1: December 1, 2026
 const JOUR = 86400000;
+import { tr } from './i18n.js';
+import { ownLinks } from './portal.js';
+import { eventOfWeek } from './events.js';
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const TYPES = [
   { mode: 'nearmiss', lengthSec: 90, title: 'Near Miss · 90 seconds', short: 'Near Miss',
@@ -39,7 +42,8 @@ export class Daily {
   info() {
     const j = this.today, m = this.moi, rest_of = (Math.floor(Date.now() / JOUR) + 1) * JOUR - Date.now();
     const h = Math.floor(rest_of / 3600000), mn = Math.floor(rest_of / 60000) % 60;
-    return { num: j.num, title: j.title, description: j.description, best: m.best, bestTxt: fmt(m.best), tries: m.tries, streak: this.seriesOf(), active: this.active, within: h ? `${h}h ${mn}m` : `${mn}m` };
+    const ev = eventOfWeek();      // EVENTS: the week's theme
+    return { num: j.num, title: j.title, description: j.description, eventTitle: ev.title, eventText: ev.text, best: m.best, bestTxt: fmt(m.best), tries: m.tries, streak: this.seriesOf(), active: this.active, within: h ? `${h}h ${mn}m` : `${mn}m` };
   }
 
   // the host resets the world (seed, start, mode), then the countdown freezes the game for three seconds
@@ -67,10 +71,45 @@ export class Daily {
   }
   captionText() {
     const j = this.today, m = this.moi, n = this.seriesOf();
-    return `Low Sun Daily #${j.num}\n${j.short}: ${fmt(m.best)} pts${n > 1 ? ` · ${n}-day streak` : ''}\n${location.origin}${location.pathname}`;
+    return `Low Sun Daily #${j.num}\n${tr(j.short)}: ${fmt(m.best)} pts${n > 1 ? ` · ${tr('{0}-day streak', n)}` : ''}${ownLinks ? `\n${location.origin}${location.pathname}` : ''}`;
+  }
+  // SHARE: a square picture of the day's result (number, mode, score, streak, where to play), in the game's dusk colours.
+  // Nothing of the road on it: it doesn't spoil the challenge for whoever hasn't played yet.
+  async resultImage() {
+    const j = this.today, m = this.moi, n = this.seriesOf(), S = 1080;
+    try { await document.fonts.load('700 100px Focal'); } catch { /* the system font then */ }
+    const c = document.createElement('canvas'); c.width = S; c.height = S;
+    const g = c.getContext('2d'), F = (w, px) => `${w} ${px}px Focal, system-ui, sans-serif`;
+    const sky = g.createLinearGradient(0, 0, 0, S);
+    sky.addColorStop(0, '#160e2b'); sky.addColorStop(0.45, '#5b2650'); sky.addColorStop(0.72, '#e0603a'); sky.addColorStop(0.8, '#ffb35c');
+    g.fillStyle = sky; g.fillRect(0, 0, S, S);
+    // the low sun with its slats, sinking behind the horizon
+    const sun = g.createLinearGradient(0, 600, 0, 880); sun.addColorStop(0, '#ffe38f'); sun.addColorStop(1, '#ff8a3d');
+    g.save(); g.beginPath(); g.rect(0, 0, S, 860); g.clip();
+    g.fillStyle = sun; g.beginPath(); g.arc(S / 2, 860, 250, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e0603a'; g.fillRect(0, 770, S, 14); g.fillRect(0, 812, S, 20);
+    g.restore();
+    g.fillStyle = '#140d1d'; g.fillRect(0, 860, S, S - 860);
+    g.fillStyle = 'rgba(255,214,140,.55)'; g.fillRect(0, 858, S, 3);
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 24;
+    g.fillStyle = '#ffff00'; g.font = F(700, 40); g.letterSpacing = '8px'; g.fillText(tr('LOW SUN DAILY #{0}', j.num), S / 2, 150);
+    g.letterSpacing = '0px'; g.fillStyle = '#fff'; g.font = F(600, 44); g.fillText(tr(j.title), S / 2, 222);
+    g.fillStyle = '#ffff00'; g.font = F(700, 190); g.fillText(fmt(m.best), S / 2, 455);
+    g.fillStyle = '#fff'; g.font = F(600, 44); g.fillText(n > 1 ? `${tr('points')}  ·  ${tr('{0}-day streak', n)}` : tr('points'), S / 2, 530);
+    g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.88)'; g.font = F(600, 40); g.fillText(tr('Can you beat it?'), S / 2, 950);
+    if (ownLinks) { g.fillStyle = 'rgba(255,255,255,.62)'; g.font = F(500, 34); g.fillText(tr('Play free:') + ' low-sun.berdal.dev', S / 2, 1010); }      // (PORTALS: no address)
+    return new Promise((ok) => c.toBlob((b) => ok(b), 'image/png'));
   }
   async shareIt() {
     const txt = this.captionText();
+    // with the picture where the device can share files (phones), the text alone otherwise
+    try {
+      if (navigator.share && navigator.canShare) {
+        const b = await this.resultImage(), f = b && new File([b], `low-sun-daily-${this.today.num}.png`, { type: 'image/png' });
+        if (f && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], text: txt }); return 'shared'; }
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return ''; }
     try { if (navigator.share) { await navigator.share({ text: txt }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return ''; }
     try { await navigator.clipboard.writeText(txt); return 'Copied to clipboard'; } catch { return 'Could not copy'; }
   }
@@ -106,7 +145,7 @@ export class Daily {
     if (!this.cpt) return;
     const j = this.type;
     if (!this.cpt.dataset.v) {
-      this.cpt.innerHTML = `<small>${j.labelEl || 'Daily #' + j.num} · ${j.short} · ${j.lengthSec} s</small><h3>${j.but}</h3><b></b><p>${j.helpText}</p>`;
+      this.cpt.innerHTML = `<small>${j.labelEl || 'Daily #' + j.num} · ${j.short} · ${j.lengthSec} s${j.labelEl ? '' : ' · ' + eventOfWeek().title}</small><h3>${j.but}</h3><b></b><p>${j.helpText}</p>`;
       this.cpt.classList.add('on');
     }
     const n = Math.ceil(this.countdown - 0.2);
@@ -134,6 +173,7 @@ export class Daily {
         <div class="dr-w"></div>
         <p class="dr-m">“${LIGNES.daily_fin[Math.floor(Math.random() * LIGNES.daily_fin.length)].t}” — Murphy</p>
         <div class="dr-st">${n > 1 ? `${n}-day streak` : 'Streak started. Come back tomorrow.'} · attempt ${m.tries}</div>
+        ${actions.vs && pts > 0 ? '<button data-a="vs" class="dr-vs">Challenge a friend to beat it</button>' : ''}
         <div class="dr-b"><button data-a="retry">Try again</button><button data-a="top">Today’s top</button><button data-a="share">Share</button><button data-a="done" class="dr-go">Done</button></div>
         <div class="dr-msg"></div>
       </div>`;
@@ -142,6 +182,7 @@ export class Daily {
     this.res.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.a === 'share') { const t = await this.shareIt(); this.res.querySelector('.dr-msg').textContent = t === 'shared' ? '' : t; return; }
+      if (b.dataset.a === 'vs') { this.res.querySelector('.dr-msg').textContent = await actions.vs(); return; }      // CHALLENGE: a link to this exact run
       this.hideResult();
       if (b.dataset.a === 'retry') actions.retry(); else { actions.done(); if (b.dataset.a === 'top' && actions.top) actions.top(); }
     };
@@ -202,5 +243,8 @@ html.framed #dgoal { top: calc(max(12px, env(safe-area-inset-top)) + 106px); }
 #dres .dr-card:focus { outline: none; }
 #dres .dr-go { background: #ffff00; color: #111; }
 #dres .dr-go:hover { background: #ffff55; }
+/* CHALLENGE the full-width button that sends a challenge link (challenge.js uses it too) */
+#dres button.dr-vs { display: block; width: 100%; margin: 14px 0 8px; padding: 13px 4px; background: rgba(255,255,0,.14); box-shadow: 0 0 0 1.5px rgba(255,255,0,.6) inset; color: #ffff00; }
+#dres button.dr-vs:hover { background: rgba(255,255,0,.22); }
 #dres .dr-msg { min-height: 1em; margin-top: 10px; font-size: 12.5px; opacity: .75; }
 `;

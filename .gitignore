@@ -6,3 +6,5 @@ node_modules/
 Thumbs.db
 murphy_voice_sample.mp3
 backups/
+
+dist/

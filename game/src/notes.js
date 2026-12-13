@@ -4,8 +4,16 @@
 
 export const UPDATES = [
   {
-    id: '2026-12-13a', date: 'Dec 13, 2026', title: 'A faster start',
+    id: '2026-12-13a', date: 'Dec 13, 2026', title: 'A faster start, and challenge your friends',
     items: [
+      'Challenge a friend: after the daily challenge, send a link. Your friend drives the same road in the same traffic, any day, to beat your score, then can send theirs back.',
+      'Sharing your daily result now comes with a picture of your score, without giving the road away.',
+      'Replays carry the game\'s address, so whoever sees your crash knows where to play.',
+      'Low Sun now speaks Spanish, Brazilian Portuguese, German, French and Turkish: menus, settings, the driving lesson and results. It follows your device\'s language; change it in Settings → Comfort → Language. Murphy still speaks English.',
+      'Left-handed buttons: on phones with the Buttons controls, put the pedals on the left (Settings → Controls).',
+      'Cars to earn: score 100,000 in one Crash run for the Saloon, play the daily challenge 3 days in a row for the Estate, and score 1,000,000 for the Family saloon. Pick yours in Garage → Body.',
+      'A theme every week: the daily challenge runs in fog, at night, in a storm, at dawn or in the golden hour, the same for everyone. This week: night.',
+      'Fairer leaderboards: impossible scores are now refused.',
       'A faster start: the game now downloads about a third as much before you can drive. The car model is packed smaller, and the people on the pavements arrive a moment later.',
       'Fixed: on sites that show the game in a frame, it no longer starts as a demo, and the driving lesson runs.',
       'Shares and results now use words instead of emoji.',

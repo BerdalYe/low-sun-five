@@ -1,0 +1,519 @@
+0	{0} / 2 şerit değiştirme
+1	{0} / 90 km/sa
+2	{0} takla
+3	{0} araba
+4	{0} oyunu yalnızca işlemciyle çiziyor, bu yüzden çok yavaş çalışıyor. Grafikler şu ayarda:
+5	{0} hazır
+6	{0} sıçrama
+7	{0} kaybedildi
+8	{0} kıl payı geçiş
+9	15 saniyede {0} kıl payı geçiş
+10	Karşıdan gelen arabalarla {0} kıl payı geçiş
+11	{0} jilet gibi geçiş
+12	{0} bu skoru yaptı. Aynı yol, aynı trafik: geçebilir misin?
+13	{0} saniye
+14	{0} şey parçalandı
+15	{0} kazandı!
+16	{0} · karşıdan
+17	(oklu kare), sonra
+18	, sonra şuna tıkla:
+19	, sonra Firefox'u yeniden başlat.
+20	, sonra Opera'yı yeniden başlat.
+21	, işaretle:
+22	, işareti kaldır:
+23	. Chrome ve Edge adres çubuğunda da bir yükleme düğmesi gösterir.
+24	1 takla
+25	1 araba
+26	1 sıçrama
+27	1 kıl payı geçiş
+28	1 şey parçalandı
+29	1 gün üst üste
+30	2 PARMAK
+31	2 ila 4 oyuncu cihazı birbirine verir. Aynı yol, aynı trafik, en yüksek skor kazanır.
+32	3D yayalar
+33	Bir arkadaş
+34	180 km/sa üstünde kıl payı geçiş
+35	Hızlan
+36	Kabul et
+37	Ana Ekrana Ekle
+38	Ana ekrana ekle
+39	Öğleden sonra
+40	Tüm zamanlar
+41	Kenar yumuşatma
+42	Oklar sür · ↓ fren · Boşluk el freni · B arkaya bak · P fotoğraf · F tam ekran · Esc menü ve modlar
+43	Deneme
+44	Ses
+45	Kare hızı düşünce Otomatik onu azaltır. %100 üstü ekranından daha keskin çizer
+46	Kazaları otomatik kaydet
+47	Otomatik: mümkünse telefonu eğerek dön, değilse kaydır. Bir parmak hızlanır, iki parmak fren yapar.
+48	Tente
+49	Arka plan bulanıklığı
+50	Kazanıldı
+51	Takla
+52	Taklalar
+53	Plaj barı
+54	Bank
+55	En iyi kombo
+56	Havada · {0} sn
+57	Sert darbe
+58	En sert darbe
+59	Siyah
+60	Parlama
+61	Parlama, güneş ışınları ve hareket bulanıklığı. Kapalıyken zayıf bir bilgisayarda çok daha hızlı
+62	Mavi
+63	Fren yap
+64	Fren (geri gitmek için dururken basılı tut)
+65	Sert fren yap
+66	×{0} kombo yap
+67	Otobüs durağı
+68	Yakalandın
+69	Düğmeler
+70	Düğmeler: pedallar solda, direksiyon sağda
+71	Düğmeler: direksiyon pedi sol altta (başparmağını kaydır), GAS, FREN ve el freni (HB) sağ altta. Solak modu tarafları değiştirir.
+72	Kamera sarsıntısı
+73	Geçebilir misin?
+74	İptal
+75	Saçak
+76	Saniyedeki kareyi sınırlar: daha akıcı, daha serin ve pile dost. Kapalı ekranını takip eder
+77	Araba gölgeleri
+78	Araba hurdaya döndü
+79	Hurdaya dönen arabalar
+80	Katamaran
+81	Daha büyük çarpan için tek kazada arabaları zincirle.
+82	Sandalye
+83	Bir arkadaşına meydan oku
+84	Bir arkadaşına geçmesi için meydan oku
+85	Meydan okuma bağlantısı kopyalandı. Bir arkadaşına yapıştır.
+86	Meydan okuma · {0} · {1} sn
+87	Meydan okuma · {0} · {1} karşı
+88	Şerit değiştir
+89	Geveze
+90	Renk sapması
+91	Sinema şeritleri
+92	Sinematik kaza kamerası
+93	Açık
+94	Kapat
+95	Kıl payı
+96	Daha yakın ve daha hızlı daha çok puan. Kombo için geçişleri zincirle. Herhangi bir şeye dokunmak onu kaybettirir.
+97	Daha yakın ve daha hızlı daha çok puan. Karşıdan gelen arabalar ekstra puan. Kombo için geçişleri zincirle; herhangi bir şeye dokunmak onu kaybettirir.
+98	En yakın geçiş
+99	Bulutlu
+100	Konfor
+101	Tamamlandı!
+102	Temas
+103	Kontroller
+104	Soğuk
+105	Polis arabası hurdaya döndü
+106	Kopyalandı
+107	Panoya kopyalandı
+108	Adresi kopyala
+109	Kopyalanamadı
+110	Bu tarayıcıda dikey sürüm yapılamadı.
+111	Kaza
+112	Puan için kaza yap ya da menüden (Esc) Kıl Payı ve günlük meydan okumayı dene. Ders, tekrar gerekirse menüde.
+113	Puan için kaza yap ya da üstteki menü düğmesinden Kıl Payı ve günlük meydan okumayı dene. Ders, tekrar gerekirse menüde.
+114	Bir arabaya çarp
+115	Kaza modu
+116	Kaza modu açık. Herhangi bir arabaya çarp.
+117	Kazalarda ağır çekim
+118	Kaza · 60 sn
+119	Kaza · 60 saniye
+120	Kaza kamerasında alan derinliği
+121	Krem
+122	Gezinti
+123	Özel: kendi performans ayarı karışımın.
+124	Büyük kazalarda çarpıcı açılara geçer
+125	Günlük #{0} · {1}
+126	Günlük #{0} · bugünün dünya ilk 100'ü
+127	Günlük meydan okuma #{0}
+128	Görev tamam
+129	Skorların ve yazıların arkasında koyu zemin
+130	Şafak
+131	Sil
+132	Tamamen silinsin mi?
+133	Detaylı arabalar
+134	Ekran
+135	Tamam
+136	İndir
+137	Döndürmek için sürükle · yakınlaştırmak için kaydır veya sıkıştır · H bu paneli gizler · Esc çıkar
+138	Sür
+139	Sürüş dersi
+140	Sürüş dersi · {0}/{1}
+141	Sürüş dersi · bitti
+142	Alacakaranlık
+143	Akan zaman
+144	Değişen hava
+145	Efektler
+146	Partiyi bitir
+147	Motor
+148	Motor, egzoz patlamaları ve geri tepmeler, Efektlere ek olarak
+149	Motor, yol, kazalar
+150	Herkes aynı yolda aynı trafikle sürer. En yüksek skor kazanır.
+151	Çık
+152	Pozlama
+153	Ekstrem: ekran çözünürlüğünün üstünde (%150) çizer, en yüksek yansımalar ve 40 detaylı araba. Yalnızca üst düzey ekran kartları için.
+154	Soluk
+155	Başarısız
+156	Görüş alanı
+157	Film greni
+158	Yangın musluğu
+159	Bugünün ilk denemesi
+160	Bayrak direği
+161	Sis
+162	Kare hızı sınırı
+163	Serbest oyun
+164	Tam ekran
+165	Başlarken tam ekran
+166	Funk, disko veya chill · değiştirmek için T
+167	Oyun
+168	Garaj
+169	Bahçe duvarı
+170	Uygulamayı al
+171	Arabanı havalandır
+172	Hedef
+173	İlk dokunuşta tam ekrana geçer. Sağ üstteki düğme ya da F
+174	Altın
+175	Altın ışık
+176	Anladım
+177	Gren
+178	Grafik
+179	Grafikler şuna düşürüldü:
+180	Yeşil
+181	HUD boyutu
+182	El freni
+183	El freni: direksiyonu çevir ve çekerek arabayı döndür
+184	Çit
+185	Eski güncellemeleri gizle
+186	Paneli gizle
+187	Yüksek
+188	Yüksek kontrastlı HUD
+189	Yüksek: sabit kare hızında tam görüntü.
+190	Bir arabaya çarp
+191	180 km/sa üstünde bir arabaya çarp
+192	Herhangi bir arabaya çarp
+193	Arabalara çarp, çevreyi parçala. Daha büyük zincirleme kaza, daha büyük çarpan. Kaza yapınca süre işlemeye devam eder.
+194	Arabalara çarp, çevreyi parçala. Daha büyük zincirleme kaza, daha büyük çarpan. Araban yeniden doğunca süre işlemeye devam eder.
+195	Arabalara çarp, çevreyi parçala. Zincirleme kazadaki her ekstra araba çarpanı artırır. Taklalar bonus puan getirir.
+196	FREN'e basılı tut. HB el frenidir.
+198	Ekranın herhangi bir yerine bir parmağını basılı tut.
+199	Sert fren için aşağı okunu (veya S) basılı tut. Boşluk el frenidir.
+200	Hızlanmak için yukarı okunu (veya W) basılı tut.
+201	Arabaların ne kadar uzaktan gölge düşürdüğü
+202	Ne sıklıkla konuştuğu
+203	Low Sun'da {0} yaptım ({1}, {2} sn). Aynı yol, aynı trafik: geçebilir misin?
+204	Low Sun'ı yükle
+205	Uygulamayı yükle
+206	Anında tekrar
+207	Koşucu
+208	Sadece sahil boyunca sür. Radyo açık, puan yok, trafik mesafesini korur.
+209	Sakla
+210	Saklandı: bu eski tekrarlarla birlikte silinmeyecek.
+211	Klavye, kaydırma ve oyun kumandası
+212	Büfe
+213	{0} palmiye devir
+214	Bir palmiye devir
+215	Kapatmak için L veya listenin dışına dokun
+216	LOW SUN GÜNLÜK #{0}
+217	LS direksiyon · RT gaz · LT fren · A el freni · LB arkaya bak · X radyo · Y ilk 100 · L2+R2 ekran değiştir
+218	Lamba direği
+219	Solak
+220	Cankurtaran kulesi
+221	Boyada canlı çevre yansıması
+222	Görünüm
+223	Arkaya bak
+224	Arkaya bak (basılı tut)
+225	Atlat, +{0} kazan
+226	Atlat, +{0}{1} kazan
+227	Atlatıyorsun… {0}
+228	Düşük
+229	Low Sun meydan okuması
+230	Low Sun, tarayıcıda ücretsiz: https://{0}/game/
+231	Düşük: en hızlısı. Eski telefonlar ve dizüstüler için.
+232	En düşük
+233	En düşük: hafif, 720p. Çok eski cihazlar ya da pil tasarrufu için.
+234	Posta kutusu
+235	Bir arabayı taklaya getir
+236	Dikey yap
+237	Dikey video hazırlanıyor… %{0}
+238	Ana ses
+239	En yüksek çözünürlük
+240	Orta
+241	Orta
+242	Orta: dengeli. Çoğu telefonda iyi.
+243	Menü
+244	Menü ve ayarlar
+245	Min: çalışan ekran kartı olmayan bilgisayarlar için. Çok düşük çözünürlük, parlama ve bulanıklık yok, iki detaylı araba.
+246	Mod
+247	Sabah
+248	Hareket
+249	Hareket bulanıklığı
+250	Murphy yorumları
+251	Murphy konuşur
+252	Murphy'nin görevi
+253	Müzik
+254	Sessiz
+255	Doğal
+256	Kıl Payı
+257	Kıl Payı modu
+258	Kıl Payı · 75 sn
+259	Kıl Payı · 90 saniye
+260	Kıl Payı · ezildi
+261	Kıl Payı · bu cihazdaki ilk 100
+262	Kıl Payı · dünya ilk 100
+263	Kıl payı geçiş
+264	Kıl payı geçişler
+265	Yakındaki arabalar tam detayla çizilir
+266	Neon tabela
+267	Yeni en iyi
+268	Bugünün yeni rekoru!
+269	Yeni rekor · bugün dünyada #{0}
+270	Yeni rekor · dünyada #{0} · {1}
+271	Sonraki meydan okuma
+272	Sonraki istasyon
+273	Sonraki şarkı
+274	Sonraki şarkı (sonraki istasyon için basılı tut)
+275	Belki bir dahaki sefere
+276	Güzel
+277	Gece
+278	Kamera sarsıntısı, hız bulanıklığı veya kaza kamerası yok
+279	Henüz tekrar yok. Bir şeye çarp ya da fotoğraf modunda fotoğraf çek.
+280	Henüz deneme yok. Git bir şeyler kır.
+281	Bugün henüz deneme yok. İlk sen ol.
+282	Henüz deneme yok. İlk sen ol.
+283	Noir
+284	Öğle
+285	Normal
+286	Henüz bugünün dünya ilk 100'ünde değil
+287	Şimdi değil
+288	Bu tarayıcı sunmuyor. iPhone'da: Paylaş → Ana Ekrana Ekle
+289	Kapalı
+290	Eski güncellemeler
+291	iPhone veya iPad'de şuna dokun:
+292	Hızlanmak için bir parmak · dönmek için kaydır · fren için iki parmak · Ayarlar'da daha fazlası
+293	Bir jilet gibi geçiş
+294	Anında tekrarı aç
+295	Aç ya da bekle
+296	Turuncu
+297	Kapalı hava
+298	Boya
+299	Palmiye
+300	Şemsiye
+301	Parkmetre
+302	Parti modu
+303	Parti · {0} · sonuçlar
+304	Parti · {0} · tur {1} / {2}
+305	Arabaların olabildiğince yakınından geç
+306	Cihazı ver
+307	{0} sırası
+308	Duraklatıldı
+309	Yaya
+310	Performans
+311	Darbelerde telefon titreşimi ve kumanda titreşimi
+312	Telefonlar
+313	Telefonlar ve tabletler
+314	Fotoğraf
+315	Fotoğraf modu
+316	Saksı
+317	Oyna
+318	Ücretsiz oyna:
+319	Ücretsiz oyna: low-sun.berdal.dev
+320	Ana ekranından veya masaüstünden, tam ekran ve çevrimdışı oyna.
+321	Bugünün meydan okumasını oyna
+322	Oyuncu {0}
+323	Oyuncular
+324	Oynanıyor
+325	Puan
+326	Son efektler
+327	Modlar, günlük meydan okuma, tekrarlar ve ayarlar için Esc'ye bas.
+328	Mor
+329	Sert fren için ikinci bir parmak koy.
+330	Sakin
+331	Meydan okumadan çık
+332	Radyo istasyonu
+333	Yağmur
+334	Jilet gibi
+335	Kırmızı
+336	Hareketi azalt
+337	Yansımalar
+338	Rövanş
+339	Çizim ölçeği
+340	Tekrar
+341	Tekrarlar
+342	Sıfırla
+343	Arabayı yerleştir
+344	Kazadan sonra arabayı yola koy
+345	Devam
+346	Ezildi
+347	Bugün herkes için aynı yol ve trafik. 60 saniyede olabildiğince çok hasar ver. Araban yeniden doğar, süre işlemeye devam eder.
+348	Bugün herkes için aynı yol ve trafik. 90 saniyede olabildiğince çok kıl payı geçiş yap. Bir şeye dokunmak komboyu kaybettirir.
+349	Galerine kaydedildi: Menü → Tekrarlar
+350	Skor
+351	Geri gönder: bunu geç
+352	Ayarlar
+353	Gölge mesafesi
+354	Paylaş
+355	Burada paylaşım yok, bu yüzden indirildi.
+356	Keskinleştirme
+357	Dükkan tabelası
+358	FPS göster
+359	Gümüş
+360	Geç
+361	Parmağını sola ve sağa kaydır.
+362	Kaldırımdan {0} şey parçala
+363	Trafiğe dal, kazaları zincirle, bonus puan için takla at.
+364	Biraz
+365	Hız bulanıklığı
+366	Hızlan
+367	Hız, vites ve devir, sağ altta
+368	Hız göstergesi
+369	Başla
+370	Direksiyon
+371	Sol ve sağ oklarla (veya A ve D) dön.
+372	Direksiyon
+373	Direksiyon pedi sol altta · GAS ve FREN sağ altta · kaydırmak için HB
+374	Direksiyon pedi sağ altta · GAS ve FREN sol altta · kaydırmak için HB
+376	Direksiyon hassasiyeti
+377	Hâlâ yavaş mı? Ekran kartı sürücüsünü güncelle (Windows Update → Gelişmiş seçenekler → İsteğe bağlı güncelleştirmeler) ya da başka bir tarayıcı dene.
+378	Hâlâ yavaş mı? Şunu dene:
+379	Vitrin
+380	Fırtına
+381	Seri başladı. Yarın tekrar gel.
+382	Sokak lambası
+383	Dizi ışıklar
+384	Şeritler
+385	Altyazı boyutu
+386	Altyazılar
+387	Güneş ışınları
+388	Güneşlenen
+389	Şezlong
+390	Gün batımı
+391	Sörf tahtaları
+392	Kaydır
+393	Kaydır: hızlanmak için bir parmağını basılı tut, dönmek için yana kaydır. İki parmak fren yapar.
+394	Masa
+395	Fotoğraf çek
+396	Petrol mavisi
+397	Araba radyosu
+398	Menü
+399	Menü düğmesinde modlar, tekrarlar ve ayarlar var.
+400	Güneş seçtiğin saatten ilerler: 20 dakikada tam bir gün ve gece
+401	Hava birkaç dakikada bir kendiliğinden değişir, açık gökyüzünden fırtınaya
+402	Parçalanan şeyler
+403	Bu menü
+404	Bu ay
+405	Bu yıl
+406	Trafikte hızla aradan geç. Ne kadar yakın o kadar iyi. Hiçbir şeye dokunma.
+407	Eğme
+408	Eğme hassasiyeti
+409	Telefonunu direksiyon gibi eğ.
+410	Dönmek için telefonu eğ · hızlanmak için bir parmak · fren için iki · Ayarlar'da daha fazlası
+411	Eğme: dönmek için telefonu eğ. Bir parmak hızlanır, iki fren yapar; sert dönerken iki parmak el frenini çeker.
+412	Süre
+413	Saat ve hava
+414	Günün saati
+415	Düzeltmek için:
+416	Bugün
+417	Bugünün ilkleri
+418	İlk 100
+419	Bu cihazdaki ilk 100 deneme
+420	En yüksek hız
+421	Dokunmatik direksiyon
+422	Havlu
+423	Trafik ışığı
+424	Çöp kutusu
+425	Tekrar dene
+426	Ultra: tam çözünürlük, daha keskin yansımalar, daha detaylı trafik. Güçlü bir ekran kartı gerekir.
+427	Tarayıcının menüsünü kullan:
+428	Titreşim
+429	Bu tarayıcı video kaydedemiyor.
+430	Vinyet
+431	Canlı
+432	Ses
+433	Voleybol filesi
+434	Ses düzeyi
+435	Duvardan sıçrama
+436	Duvara çarpma
+437	Aranıyor
+438	Puanları izle
+439	Hava
+440	Bu cihazda WebGL2 yok.
+441	Yenilikler
+442	Beyaz
+443	Arkadaşlarla
+444	Dünya ilk 100
+445	Tek zincirleme kazada {0} arabayı hurdaya çevir
+446	Olabildiğince çok şey parçala
+447	Sarı
+448	Bugünkü en iyin
+449	Bugünkü en iyin: dünyada #{0}
+450	En iyin: dünyada #{0}
+451	Tarayıcın
+452	Yardımcı sürücün
+453	Kazaların burada kısa videolar olarak saklanır
+454	Ekran kartın kullanılmıyor
+455	Adın
+456	Hazırsın
+457	Yakınlaştır
+458	{0} cm yakın
+459	kombo kaybedildi · {0}
+460	şimdilik.
+461	donanım hızlandırma
+462	Ayarlar → Grafik içinde.
+463	ayarlarında, aç ve tarayıcıyı yeniden başlat.
+464	şunu ara:
+465	kıl payı geçiş
+466	puan · {0} gün üst üste
+467	, oyun akıcı kalsın diye. Ayarlar → Grafik'ten değiştir.
+468	ilk 100
+469	ilk 100 ·
+470	aç:
+471	tarayıcın
+472	· henüz dünya ilk 100'ünde değil
+473	· polis {0} m {1}
+474	· polis yolda
+475	· sürmek için herhangi bir düğmeye bas
+476	· dikey
+477	"{0}" — Murphy
+478	★ Saklandı
+479	☆ Sakla
+480	Dil
+481	Oyun seçilen dilde yeniden başlar. Murphy şimdilik İngilizce konuşuyor
+482	{0} gün üst üste
+483	puan
+484	GAS'a basılı tut, sağ altta.
+485	GAS'a basılı tut, sol altta.
+486	Direksiyon pedi, sol altta.
+487	Direksiyon pedi, sağ altta.
+488	Ekstrem
+489	Tuşlar
+490	Oklar / WASD
+491	Boşluk
+492	B (basılı tut)
+493	BASILI TUT
+494	EĞ
+495	KAYDIR
+496	PED
+497	ÇARP
+498	MENÜ
+499	HADİ
+500	Kasa
+501	Fastback
+502	Sedan
+503	Station vagon
+504	Aile sedanı
+505	Tek Kaza turunda 100.000 yap
+506	Günlük meydan okumayı 3 gün üst üste oyna
+507	Tek Kaza turunda 1.000.000 yap
+508	Kilitli
+509	Garajda yeni araba:
+510	Menü → Oyna → Garaj
+511	Sis haftası
+512	Gece haftası
+513	Fırtına haftası
+514	Şafak haftası
+515	Altın saat haftası
+516	Bu hafta günlük meydan okuma yoğun siste.
+517	Bu hafta günlük meydan okuma gece, sokak lambalarının altında.
+518	Bu hafta günlük meydan okuma fırtınada: ıslak yol, daha az tutuş.
+519	Bu hafta günlük meydan okuma şafakta, şehir uyanmadan önce.
+520	Bu hafta günlük meydan okuma gün batımında, alçak güneşte.

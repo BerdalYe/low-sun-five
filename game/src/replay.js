@@ -5,6 +5,9 @@
 
 const SEG = 8, AVANT_MIN = 0.8, QUEUE = 1.8, MAXI = 24, GARDE = 16;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
+import { tr } from './i18n.js';
+import { ownLinks } from './portal.js';
+const SITE = 'low-sun.berdal.dev';      // SHARE: on every clip, so whoever sees it knows where to play
 // avc3 first: it accepts the image size changing mid-recording (fullscreen, phone being rotated), avc1 doesn't
 const MIMES = ['video/mp4;codecs=avc3.42E01E,mp4a.40.2', 'video/mp4;codecs=avc3', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 
@@ -133,7 +136,8 @@ export class Replay {
     c.font = `600 ${Math.round(20 * u)}px Focal, system-ui, sans-serif`;
     c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 12 * u;
     c.fillStyle = 'rgba(255,255,255,.85)';
-    c.fillText('LOW SUN', W - 22 * u, H - 22 * u);
+    c.fillText('LOW SUN', W - 22 * u, ownLinks ? H - 44 * u : H - 22 * u);
+    if (ownLinks) { c.font = `500 ${Math.round(14 * u)}px Focal, system-ui, sans-serif`; c.fillStyle = 'rgba(255,255,255,.72)'; c.fillText(SITE, W - 22 * u, H - 24 * u); }      // (PORTALS: their rules, no address)
     if (hud && hud.pts > 0) {
       c.textAlign = 'center';
       c.font = `700 ${Math.round(40 * u)}px Focal, system-ui, sans-serif`;
@@ -201,7 +205,8 @@ export class Replay {
   }
   async shareIt(x) {
     const f = new File([x.blob], this.fileName(x), { type: x.mime.split(';')[0] });
-    try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Low Sun' }); return ''; } } catch (e) { if (e && e.name === 'AbortError') return ''; }
+    const text = ownLinks ? tr('Low Sun, free in the browser: https://{0}/game/', SITE) : 'Low Sun';      // SHARE: the link goes with the file (apps that take only the file keep the address burnt into it)
+    try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share(navigator.canShare({ files: [f], text }) ? { files: [f], title: 'Low Sun', text } : { files: [f], title: 'Low Sun' }); return ''; } } catch (e) { if (e && e.name === 'AbortError') return ''; }
     this.downloadIt(x); return 'Sharing isn’t available here, so it was downloaded instead.';
   }
   ouvrir(x, then) {
@@ -260,7 +265,9 @@ export class Replay {
           tDraw = performance.now();
           g.drawImage(v, sx, 0, sw, vh, 0, 0, W, H);
           g.save(); g.textAlign = 'center'; g.font = '600 30px Focal, system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.88)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 16;
-          g.fillText('LOW SUN', W / 2, H - 70); g.restore();
+          g.fillText('LOW SUN', W / 2, H - 84);
+          if (ownLinks) { g.font = '500 22px Focal, system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(tr('Play free:') + ' ' + SITE, W / 2, H - 50); }
+          g.restore();
           if (!thumb && v.currentTime > Math.min(1, v.duration / 3)) { const t = document.createElement('canvas'); t.width = 180; t.height = 320; t.getContext('2d').drawImage(c, 0, 0, 180, 320); thumb = t.toDataURL('image/jpeg', 0.75); }
           if (isFinite(v.duration) && v.duration > 0) progress(Math.min(1, v.currentTime / v.duration));
         };

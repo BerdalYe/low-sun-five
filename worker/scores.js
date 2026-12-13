@@ -9,7 +9,18 @@
 // Binding: a D1 database named DB (wrangler.toml, or Settings → Bindings of the Pages project). The tables create themselves; the leaderboards start from zero.
 
 const TOP = 100, DAY = 86400000;
-const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+// PORTALS: the game also runs on other sites (game portals), which call these leaderboards from their own address.
+// Anyone may read and send (no cookie, no login: nothing to protect beyond the checks below).
+export const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
+
+// CHECKS: what a real game can score. Real crash runs: up to ~75,000 points per wrecked car (2.4 million with 76 cars);
+// near misses score far less. The limits leave a wide margin above that; past them the score is refused, not trimmed.
+const LIMITS = { crash: { perCar: 400000, base: 400000, max: 60e6, cars: 3000 }, nearmiss: { perCar: 60000, base: 60000, max: 12e6, cars: 3000 } };
+function plausible(b, s, c) {
+  const L = b.startsWith('nearmiss') ? LIMITS.nearmiss : LIMITS.crash;      // (a daily board can be either mode: crash limits, the looser)
+  return c <= L.cars && s <= L.max && s <= L.base + c * L.perCar;
+}
 
 // name of the requested leaderboard; a daily challenge is only accepted for yesterday, today or tomorrow (time zones)
 function boardName(b) {
@@ -76,6 +87,7 @@ export async function onRequestPost({ request, env }) {
   if (n.length < 2) n = 'DRIVER';
   const s = Math.round(Number(body && body.s)), c = Math.max(0, Math.min(100000, Math.round(Number(body && body.c) || 0)));
   if (!Number.isFinite(s) || s <= 0 || s > 2e9) return json({ error: 'bad score' }, 400);
+  if (!plausible(b, s, c)) return json({ error: 'implausible score' }, 400);      // CHECKS
   const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'inconnu', now = Date.now();
   try {
     await prepareDb(db);

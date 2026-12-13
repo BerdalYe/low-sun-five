@@ -1,0 +1,519 @@
+0	{0} / 2 trocas de faixa
+1	{0} / 90 km/h
+2	{0} capotagens
+3	{0} carros
+4	{0} está desenhando o jogo só com o processador, por isso fica muito lento. Os gráficos estão em
+5	{0} está pronto
+6	{0} saltos
+7	{0} perdidas
+8	{0} raspões
+9	{0} raspões em 15 segundos
+10	{0} raspões em carros na contramão
+11	{0} passadas no limite
+12	{0} fez essa pontuação. Mesma estrada, mesmo trânsito: você consegue bater?
+13	{0} segundos
+14	{0} coisas destruídas
+15	{0} venceu!
+16	{0} · na contramão
+17	(o quadrado com uma seta), depois
+18	e depois clique em
+19	e depois reinicie o Firefox.
+20	e depois reinicie o Opera.
+21	, marque
+22	, desmarque
+23	. O Chrome e o Edge também mostram um botão de instalar na barra de endereço.
+24	1 capotagem
+25	1 carro
+26	1 salto
+27	1 raspão
+28	1 coisa destruída
+29	1 dia seguido
+30	2 DEDOS
+31	De 2 a 4 jogadores passam o aparelho. Mesma estrada, mesmo trânsito, vence a maior pontuação.
+32	Pedestres em 3D
+33	Um amigo
+34	Um raspão acima de 180 km/h
+35	Acelerar
+36	Aceitar
+37	Adicionar à Tela de Início
+38	Adicionar à tela inicial
+39	Tarde
+40	Sempre
+41	Antisserrilhado
+42	Setas dirigir · ↓ frear · Espaço freio de mão · B olhar para trás · P foto · F tela cheia · Esc menu e modos
+43	Tentativas
+44	Áudio
+45	O Auto reduz quando a taxa de quadros cai. Acima de 100% fica mais nítido que a sua tela
+46	Gravar batidas automaticamente
+47	Auto: incline o celular para virar se ele permitir; se não, deslize. Um dedo acelera, dois freiam.
+48	Toldo
+49	Desfoque do fundo
+50	Somado
+51	Capotagem
+52	Capotagens
+53	Quiosque de praia
+54	Banco
+55	Melhor combo
+56	No ar · {0} s
+57	Batida forte
+58	Maior batida
+59	Preto
+60	Brilho
+61	Brilho, raios de sol e desfoque de movimento. Desligado é bem mais rápido num computador fraco
+62	Azul
+63	Frear
+64	Frear (segure parado para dar ré)
+65	Freie forte
+66	Faça um combo ×{0}
+67	Ponto de ônibus
+68	Pego
+69	Botões
+70	Botões: pedais à esquerda, direção à direita
+71	Botões: direcional embaixo à esquerda (deslize o polegar), GAS, FREIO e freio de mão (HB) embaixo à direita. Canhoto troca os lados.
+72	Tremor da câmera
+73	Você consegue bater?
+74	Cancelar
+75	Cobertura
+76	Limita os quadros por segundo: mais estável, mais fresco e poupa bateria. Desligado segue a sua tela
+77	Sombras dos carros
+78	Carro destruído
+79	Carros destruídos
+80	Catamarã
+81	Encadeie carros na mesma batida para um multiplicador maior.
+82	Cadeira
+83	Desafie um amigo
+84	Desafie um amigo a bater
+85	Link do desafio copiado. Cole para um amigo.
+86	Desafio · {0} · {1} s
+87	Desafio · {0} · contra {1}
+88	Troque de faixa
+89	Falante
+90	Aberração cromática
+91	Faixas de cinema
+92	Câmera de batida cinematográfica
+93	Limpo
+94	Fechar
+95	Por pouco
+96	Mais perto e mais rápido vale mais. Encadeie passadas para um combo. Tocar em algo faz perder.
+97	Mais perto e mais rápido vale mais. Carros na contramão valem extra. Encadeie passadas para um combo; tocar em algo faz perder.
+98	Passada mais perto
+99	Nublado
+100	Conforto
+101	Concluído!
+102	Contato
+103	Controles
+104	Frio
+105	Viatura destruída
+106	Copiado
+107	Copiado para a área de transferência
+108	Copiar endereço
+109	Não foi possível copiar
+110	Não foi possível criar a versão vertical neste navegador.
+111	Batida
+112	Bata para ganhar pontos, ou experimente Raspão e o desafio diário no menu (Esc). A lição fica no menu se precisar de novo.
+113	Bata para ganhar pontos, ou experimente Raspão e o desafio diário pelo botão de menu no topo. A lição fica no menu se precisar de novo.
+114	Bata num carro
+115	Modo Batida
+116	O modo Batida está ligado. Bata em qualquer carro.
+117	Câmera lenta nas batidas
+118	Batida · 60 s
+119	Batida · 60 segundos
+120	Profundidade de campo na câmera de batida
+121	Creme
+122	Passeio
+123	Personalizado: sua própria mistura de ajustes de desempenho.
+124	Corta para ângulos dramáticos nas grandes batidas
+125	Diário #{0} · {1}
+126	Diário #{0} · top 100 mundial de hoje
+127	Desafio diário #{0}
+128	Desafio cumprido
+129	Fundo escuro atrás das pontuações e textos
+130	Amanhecer
+131	Apagar
+132	Apagar de vez?
+133	Carros detalhados
+134	Tela
+135	Pronto
+136	Baixar
+137	Arraste para girar · role ou faça pinça para zoom · H esconde este painel · Esc sai
+138	Dirigir
+139	Aula de direção
+140	Aula de direção · {0}/{1}
+141	Aula de direção · concluída
+142	Anoitecer
+143	Hora dinâmica
+144	Clima dinâmico
+145	Efeitos
+146	Encerrar partida
+147	Motor
+148	Motor, estouros e explosões do escapamento, além dos Efeitos
+149	Motor, estrada, batidas
+150	Todos dirigem na mesma estrada com o mesmo trânsito. Vence a maior pontuação.
+151	Sair
+152	Exposição
+153	Extremo: renderiza acima da resolução da tela (150%) com reflexos máximos e 40 carros detalhados. Só para GPUs de ponta.
+154	Desbotado
+155	Falhou
+156	Campo de visão
+157	Granulação de filme
+158	Hidrante
+159	Primeira corrida de hoje
+160	Mastro
+161	Neblina
+162	Limite de quadros
+163	Jogo livre
+164	Tela cheia
+165	Tela cheia ao começar
+166	Funk, disco ou chill · T para trocar
+167	Partida
+168	Garagem
+169	Muro de jardim
+170	Baixe o app
+171	Faça seu carro voar
+172	Objetivo
+173	Fica em tela cheia no primeiro toque. Botão no canto superior direito, ou F
+174	Ouro
+175	Dourado
+176	Entendi
+177	Granulação
+178	Gráficos
+179	Gráficos reduzidos para
+180	Verde
+181	Tamanho do HUD
+182	Freio de mão
+183	Freio de mão: vire e puxe para derrapar
+184	Cerca viva
+185	Esconder atualizações antigas
+186	Esconder painel
+187	Alto
+188	HUD de alto contraste
+189	Alto: a imagem completa com taxa de quadros estável.
+190	Bata num carro
+191	Bata num carro a mais de 180 km/h
+192	Bata em qualquer carro
+193	Bata nos carros e destrua o cenário. Engavetamentos maiores, multiplicador maior. O relógio continua correndo quando você bate.
+194	Bata nos carros e destrua o cenário. Engavetamentos maiores, multiplicador maior. O relógio continua correndo quando seu carro volta.
+195	Bata nos carros e destrua o cenário. Cada carro a mais num engavetamento aumenta o multiplicador. Capotagens dão pontos extras.
+196	Segure FREIO. HB é o freio de mão.
+198	Segure um dedo em qualquer lugar da tela.
+199	Segure a seta para baixo (ou S) para frear forte. Espaço é o freio de mão.
+200	Segure a seta para cima (ou W) para acelerar.
+201	Até que distância os carros projetam sombra
+202	Com que frequência ele comenta
+203	Fiz {0} no Low Sun ({1}, {2} s). Mesma estrada, mesmo trânsito: você consegue bater?
+204	Instalar Low Sun
+205	Instalar app
+206	Replay instantâneo
+207	Corredor
+208	Só dirija pela costa. Rádio ligado, sem pontos, o trânsito mantém distância.
+209	Guardar
+210	Guardado: este não será apagado com os replays antigos.
+211	Teclado, deslizar e controle
+212	Banca
+213	Derrube {0} palmeiras
+214	Derrube uma palmeira
+215	L ou toque fora da lista para fechar
+216	LOW SUN DIÁRIO #{0}
+217	LS virar · RT acelerar · LT frear · A freio de mão · LB olhar para trás · X rádio · Y top 100 · L2+R2 trocar tela
+218	Poste de luz
+219	Canhoto
+220	Posto de salva-vidas
+221	Ambiente ao vivo refletido na pintura
+222	Visual
+223	Olhar para trás
+224	Olhar para trás (segure)
+225	Despiste-os por +{0}
+226	Despiste-os por +{0}{1}
+227	Despistando… {0}
+228	Baixo
+229	Desafio do Low Sun
+230	Low Sun, grátis no navegador: https://{0}/game/
+231	Baixo: o mais rápido. Para celulares e notebooks antigos.
+232	Mínimo
+233	Mínimo: leve, em 720p. Para aparelhos bem antigos ou para poupar bateria.
+234	Caixa de correio
+235	Faça um carro capotar
+236	Deixar na vertical
+237	Criando vídeo vertical… {0}%
+238	Geral
+239	Resolução máxima
+240	Méd
+241	Médio
+242	Médio: equilibrado. Bom na maioria dos celulares.
+243	Menu
+244	Menu e ajustes
+245	Mín: para computadores sem placa de vídeo funcionando. Resolução mínima, sem brilho nem desfoque, dois carros detalhados.
+246	Modo
+247	Manhã
+248	Movimento
+249	Desfoque de movimento
+250	Comentários do Murphy
+251	Murphy fala
+252	Desafio do Murphy
+253	Música
+254	Mudo
+255	Natural
+256	Raspão
+257	Modo Raspão
+258	Raspão · 75 s
+259	Raspão · 90 segundos
+260	Raspão · atropelou
+261	Raspão · top 100 neste aparelho
+262	Raspão · top 100 mundial
+263	Raspão
+264	Raspões
+265	Carros próximos desenhados com todos os detalhes
+266	Letreiro de neon
+267	Nova melhor corrida
+268	Novo recorde de hoje!
+269	Novo recorde · Mundial #{0} hoje
+270	Novo recorde · Mundial #{0} · {1}
+271	Próximo desafio
+272	Próxima estação
+273	Próxima música
+274	Próxima música (segure para a próxima estação)
+275	Quem sabe na próxima
+276	Boa
+277	Noite
+278	Sem tremor de câmera, desfoque de velocidade nem câmera de batida
+279	Ainda não há replays. Bata em algo, ou tire uma foto no modo foto.
+280	Nenhuma corrida ainda. Vá quebrar alguma coisa.
+281	Nenhuma corrida hoje ainda. Seja o primeiro.
+282	Nenhuma corrida ainda. Seja o primeiro.
+283	Noir
+284	Meio-dia
+285	Normal
+286	Ainda fora do top 100 mundial de hoje
+287	Agora não
+288	Este navegador não oferece. No iPhone: Compartilhar → Adicionar à Tela de Início
+289	Desligado
+290	Atualizações antigas
+291	No iPhone ou iPad: toque em
+292	Um dedo para acelerar · deslize para virar · dois dedos para frear · mais opções em Ajustes
+293	Uma passada no limite
+294	Abrir replay instantâneo
+295	Abra, ou espere
+296	Laranja
+297	Encoberto
+298	Pintura
+299	Palmeira
+300	Guarda-sol
+301	Parquímetro
+302	Modo festa
+303	Festa · {0} · resultados
+304	Festa · {0} · rodada {1} de {2}
+305	Passe o mais perto possível dos carros
+306	Passe o aparelho
+307	Passe para {0}
+308	Pausado
+309	Pedestre
+310	Desempenho
+311	Vibração do celular e do controle nos impactos
+312	Celulares
+313	Celulares e tablets
+314	Foto
+315	Modo foto
+316	Floreira
+317	Jogar
+318	Jogue grátis:
+319	Jogue grátis: low-sun.berdal.dev
+320	Jogue pela tela inicial ou pela área de trabalho, em tela cheia e offline.
+321	Jogar o desafio de hoje
+322	Jogador {0}
+323	Jogadores
+324	Jogando
+325	Pontos
+326	Pós-processamento
+327	Aperte Esc para os modos, o desafio diário, os replays e os ajustes.
+328	Roxo
+329	Coloque um segundo dedo para frear forte.
+330	Quieto
+331	Sair do desafio
+332	Estação de rádio
+333	Chuva
+334	No limite
+335	Vermelho
+336	Reduzir movimento
+337	Reflexos
+338	Revanche
+339	Escala de renderização
+340	Replay
+341	Replays
+342	Redefinir
+343	Reposicionar carro
+344	Reposicionar o carro depois de uma batida
+345	Continuar
+346	Atropelou
+347	Mesma estrada e trânsito para todos hoje. Cause o máximo de estrago que puder em 60 segundos. Seu carro volta, o relógio continua.
+348	Mesma estrada e trânsito para todos hoje. Faça o máximo de raspões que puder em 90 segundos. Tocar em algo faz perder o combo.
+349	Salvo na sua galeria: Menu → Replays
+350	Pontuação
+351	Devolva: bata essa
+352	Ajustes
+353	Distância das sombras
+354	Compartilhar
+355	Compartilhar não está disponível aqui, então foi baixado.
+356	Nitidez
+357	Placa de loja
+358	Mostrar FPS
+359	Prata
+360	Pular
+361	Deslize o dedo para a esquerda e para a direita.
+362	Destrua {0} coisas da calçada
+363	Bata no trânsito, encadeie destroços, capote para ganhar pontos extras.
+364	Pouco
+365	Desfoque de velocidade
+366	Acelere
+367	Velocidade, marcha e rotação, embaixo à direita
+368	Velocímetro
+369	Começar
+370	Virar
+371	Vire com as setas para a esquerda e para a direita (ou A e D).
+372	Direção
+373	Direcional embaixo à esquerda · GAS e FREIO embaixo à direita · HB para derrapar
+374	Direcional embaixo à direita · GAS e FREIO embaixo à esquerda · HB para derrapar
+376	Sensibilidade da direção
+377	Continua lento? Atualize o driver de vídeo (Windows Update → Opções avançadas → Atualizações opcionais) ou tente outro navegador.
+378	Continua lento? Tente
+379	Vitrine
+380	Tempestade
+381	Sequência iniciada. Volte amanhã.
+382	Poste
+383	Varal de luzes
+384	Faixas
+385	Tamanho das legendas
+386	Legendas
+387	Raios de sol
+388	Banhista
+389	Espreguiçadeira
+390	Pôr do sol
+391	Pranchas de surfe
+392	Deslizar
+393	Deslizar: segure um dedo para acelerar e deslize para os lados para virar. Dois dedos freiam.
+394	Mesa
+395	Tirar foto
+396	Azul-petróleo
+397	O rádio do carro
+398	O menu
+399	O botão de menu tem os modos, os replays e os ajustes.
+400	O sol avança a partir da hora que você escolheu: um dia e uma noite inteiros em 20 minutos
+401	O clima muda sozinho a cada poucos minutos, de céu limpo a tempestades
+402	Coisas destruídas
+403	Este menu
+404	Este mês
+405	Este ano
+406	Costure pelo trânsito em alta velocidade. Mais perto é melhor. Não toque em nada.
+407	Inclinar
+408	Sensibilidade da inclinação
+409	Incline o celular como um volante.
+410	Incline o celular para virar · um dedo para acelerar · dois para frear · mais opções em Ajustes
+411	Inclinar: incline o celular para virar. Um dedo acelera, dois freiam; dois dedos virando forte puxam o freio de mão.
+412	Tempo
+413	Hora e clima
+414	Hora do dia
+415	Para resolver:
+416	Hoje
+417	Top de hoje
+418	Top 100
+419	Top 100 corridas neste aparelho
+420	Velocidade máxima
+421	Direção por toque
+422	Toalha
+423	Semáforo
+424	Lixeira
+425	Tentar de novo
+426	Ultra: resolução total, reflexos mais nítidos, trânsito mais detalhado. Precisa de uma GPU forte.
+427	Use o menu do seu navegador:
+428	Vibração
+429	Este navegador não grava vídeo.
+430	Vinheta
+431	Vívido
+432	Voz
+433	Rede de vôlei
+434	Volume
+435	Salto no muro
+436	Batida no muro
+437	Procurado
+438	Olhe os pontos
+439	Clima
+440	WebGL2 não está disponível neste aparelho.
+441	Novidades
+442	Branco
+443	Com amigos
+444	Top 100 mundial
+445	Destrua {0} carros num só engavetamento
+446	Destrua o máximo que puder
+447	Amarelo
+448	Seu melhor de hoje
+449	Seu melhor de hoje: Mundial #{0}
+450	Seu melhor: Mundial #{0}
+451	Seu navegador
+452	Seu copiloto
+453	Suas batidas ficam salvas aqui como vídeos curtos
+454	Sua placa de vídeo não está sendo usada
+455	Seu nome
+456	Você está pronto
+457	Zoom
+458	a {0} cm
+459	combo perdido · {0}
+460	por enquanto.
+461	aceleração por hardware
+462	em Ajustes → Gráficos.
+463	nas configurações dele, ative e reinicie o navegador.
+464	procure
+465	raspões
+466	pontos · {0} dias seguidos
+467	para manter o jogo fluido. Mude em Ajustes → Gráficos.
+468	top 100
+469	top 100 ·
+470	ative
+471	seu navegador
+472	· ainda fora do top 100 mundial
+473	· polícia a {0} m {1}
+474	· a polícia está a caminho
+475	· aperte qualquer botão para dirigir
+476	· vertical
+477	“{0}” — Murphy
+478	★ Guardado
+479	☆ Guardar
+480	Idioma
+481	O jogo reinicia no idioma escolhido. Murphy fala inglês, por enquanto
+482	{0} dias seguidos
+483	pontos
+484	Segure GAS, embaixo à direita.
+485	Segure GAS, embaixo à esquerda.
+486	Direcional, embaixo à esquerda.
+487	Direcional, embaixo à direita.
+488	Extremo
+489	Teclas
+490	Setas / WASD
+491	Espaço
+492	B (segurar)
+493	SEGURE
+494	INCLINE
+495	DESLIZE
+496	PAD
+497	BATA
+498	MENU
+499	VAI
+500	Carroceria
+501	Fastback
+502	Sedã
+503	Perua
+504	Sedã familiar
+505	Faça 100.000 numa corrida de Batida
+506	Jogue o desafio diário 3 dias seguidos
+507	Faça 1.000.000 numa corrida de Batida
+508	Bloqueado
+509	Carro novo na garagem:
+510	Menu → Jogar → Garagem
+511	Semana da neblina
+512	Semana noturna
+513	Semana da tempestade
+514	Semana do amanhecer
+515	Semana da hora dourada
+516	Nesta semana o desafio diário é na neblina densa.
+517	Nesta semana o desafio diário é à noite, sob os postes.
+518	Nesta semana o desafio diário é numa tempestade: pista molhada, menos aderência.
+519	Nesta semana o desafio diário é ao amanhecer, antes de a cidade acordar.
+520	Nesta semana o desafio diário é ao pôr do sol, com o sol baixo.

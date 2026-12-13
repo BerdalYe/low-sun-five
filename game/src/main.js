@@ -33,6 +33,11 @@ import { Photo } from './photo.js';
 import { Dares } from './dares.js';
 import { Heat, PAINT_POLICE, PAINT_POLICE2 } from './heat.js';
 import { Tutorial } from './tuto.js';
+import { tr } from './i18n.js';      // LANGUAGE (it loads the chosen language's table before the game builds its screens)
+import { Challenge, sendChallenge, readChallenge } from './challenge.js';
+import { Unlocks } from './unlocks.js';
+import { eventOfWeek } from './events.js';
+import { onPortal, portalLoaded, portalPlaying, portalHappy, portalBreak, portalAdOn, portalParam, startPortal, portalMuteWatch } from './portal.js';
 import { Party } from './party.js';
 import { Occupants } from './occupants.js';
 import { DJ, TUTO } from './murphy.js';
@@ -719,6 +724,10 @@ let nCarBox = 0, nCarBoxAll = 0;
 const tB = {};
 const CAB_OFF = [-0.45, -0.15, -0.55, -0.20], CAB_LEN = [2.5, 2.2, 3.1, 2.4], CAB_H = [0.42, 0.46, 0.60, 0.54];
 const SHAPES = [[0, 0, 0], [1, 0.02, 0], [2, 0.17, 0], [1, 0.10, 0]];
+// UNLOCKS: the body the player drives (unlocks.js); only the fastback has the detailed 3D model, the others are drawn like the traffic
+const unlocks = new Unlocks();
+const bodyNow = () => unlocks.body(cfg.s.carBody);
+const heroUsesMesh = () => heroMesh.ready && bodyNow().shape === 0;
 const CULL = Q.get('cull') === 'back' ? gl.BACK : gl.FRONT;
 const P_EXPOSURE = num('exp', 0.36), GRADE0 = [1, 1, 0, 1];
 let photoFocus = 10;      // GRAPHICS: bloom, rays and blur come from cfg.s; PHOTO: focus distance
@@ -736,7 +745,7 @@ function setCommon(pr) {
   pr.set('uTrafficLights', trafficLights);       // JUNCTION
   /* >>> SMASH car height (shadow off the road), facade holes */ smash.shared(pr); /* <<< SMASH */
   // >>> MESH shadow of the real silhouette on the road (unit 4), except when the car is rolling
-  pr.set('uHeroSh', 4); pr.set('uHeroShMat', heroMesh.shMat); pr.set('uHeroShOn', heroMesh.ready && heroMesh.shOk && cfg.s.shadows && !crash.playerDyn ? 1 : 0);
+  pr.set('uHeroSh', 4); pr.set('uHeroShMat', heroMesh.shMat); pr.set('uHeroShOn', heroUsesMesh() && heroMesh.shOk && cfg.s.shadows && !crash.playerDyn ? 1 : 0);
   // <<< MESH
 }
 
@@ -855,7 +864,7 @@ function gatherCars() {
   { const j0 = Math.max(1, Math.round(p.s / JCT)); for (let i = 0; i < 3; i++) { const j = j0 - 1 + i, f = j >= 1 ? world.feu(j) : null; trafficLights[i * 4] = j >= 1 ? j * JCT : -1e6; trafficLights[i * 4 + 1] = f ? f.bd : 2; trafficLights[i * 4 + 2] = f ? f.tr : 0; } }
   // <<< JUNCTION
   drawList.length = 0;
-  drawList.push({ s: p.s, d: p.d, heading: a.th + p.yaw, yawRel: p.yaw, roll: p.roll, pitch: -p.pitch, wheel: p.wheel, brake: p.brake, steer: p.steer, v: Math.abs(p.v), hero: 1, paint: carPaint(cfg.s.carPaint), paint2: stripe(cfg.s.stripeColor), stripes: cfg.s.stripesOn ? 1 : 0, th: a.th, shape: SHAPES[0] });      // GARAGE
+  drawList.push({ s: p.s, d: p.d, heading: a.th + p.yaw, yawRel: p.yaw, roll: p.roll, pitch: -p.pitch, wheel: p.wheel, brake: p.brake, steer: p.steer, v: Math.abs(p.v), hero: 1, paint: carPaint(cfg.s.carPaint), paint2: stripe(cfg.s.stripeColor), stripes: cfg.s.stripesOn ? 1 : 0, th: a.th, shape: SHAPES[bodyNow().shape] });      // GARAGE, UNLOCKS
   // >>> CRASH
   crash.decorateHero(drawList[0], a);
   // <<< CRASH
@@ -969,7 +978,7 @@ function render() {
   put(inst.carbox.ib, carBoxes, nCarBox * 16);
   put(inst.carboxAll.ib, carBoxesAll, nCarBoxAll * 16);
   // >>> MESH the car seen from the sun, for its own shadows
-  if (heroMesh.ready && cfg.s.shadows) {
+  if (heroUsesMesh() && cfg.s.shadows) {
     const c = drawList[0];
     // mid-roll, the car has a real 3D orientation: it gives the sun's direction in its frame
     const rot = c.dynPos && c.body ? crash.pose(c.body, heroPose).rot : carMatrix(c.heading, c.roll, c.pitch, carRot);
@@ -1001,7 +1010,7 @@ function render() {
   heroCar = null;
   for (const c of drawList) {
     // >>> MESH
-    if (c.hero && heroMesh.ready) { heroCar = c; continue; }
+    if (c.hero && heroUsesMesh()) { heroCar = c; continue; }
     // <<< MESH
     const b = world.road.at(c.s, tA);
     P.car.set('uCarPos', b.x + Math.cos(b.th) * c.d - ox, 0, b.z - Math.sin(b.th) * c.d - oz);
@@ -1116,7 +1125,7 @@ function tick(dt) {
     const freePlay = !daily.active && !party.on && !demo.on && !tuto.on && ((userActive && !CAP) || window.__libre === true);      // __libre: tests in capture mode
     dares.frame(dtReel, mode, freePlay);
     heat.frame(dt, mode === 'crash' && freePlay);
-    if (!tuto.doneFlag && !tuto.on && userActive && HUD && !DEMO_OK && !daily.active && !party.on && !CAP) tuto.startIt();
+    if (!tuto.doneFlag && !tuto.on && userActive && HUD && !DEMO_OK && !daily.active && !party.on && !CAP && !challenge.busy) tuto.startIt();      // (CHALLENGE: a friend's challenge first; the lesson stays in the menu)
     tuto.frame(dt, world.p, input);
     fantome.frame(dt);
     if (daily.active && !party.on && daily.countdown <= 0 && !daily.saidStart) { daily.saidStart = true; sound.say('daily_debut', true); }
@@ -1182,7 +1191,8 @@ function loop(now) {
   const P = paused();
   slowGuard.frame(ms, !P, !(crash.cam && crash.cam.on) && crash.ts > 0.9);      // SLOW (not during a slow-motion crash shot)
   if (P !== pauseVue) { pauseVue = P; document.documentElement.classList.toggle('paused', P); keys.clear(); pointers.clear(); tactile.releaseAll(); }
-  sound.pause(!P ? false : (replay.isOpen || daily.countdown > 0) ? 'silence' : 'lobby');      // PAUSE: menu music, or silence (viewer, countdown)
+  sound.pause(!P ? false : (replay.isOpen || daily.countdown > 0 || portalAdOn()) ? 'silence' : 'lobby');
+  portalPlaying(!P && userActive && !demo.on);      // PORTALS: play is going on, or not      // PAUSE: menu music, or silence (viewer, countdown)
   if (P) {
     resize();
     if (photo.on) photoCamera();
@@ -1203,7 +1213,7 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); });
 canvas.addEventListener('webglcontextrestored', () => location.reload());
 
 const helpTextEl = () => isTouch
-  ? (cfg.s.touchSteer === 'buttons' ? 'Steering pad bottom left · GAS and BRAKE bottom right · HB to slide'
+  ? (cfg.s.touchSteer === 'buttons' ? (cfg.s.padLeft ? 'Steering pad bottom right · GAS and BRAKE bottom left · HB to slide' : 'Steering pad bottom left · GAS and BRAKE bottom right · HB to slide')
     : cfg.s.touchSteer !== 'swipe' && window.isSecureContext && !tilt.off ? 'Tilt your phone to steer · one finger to accelerate · two to brake · more options in Settings' : 'One finger to accelerate · swipe to steer · two fingers to brake · more options in Settings')
   : 'Arrows drive · ↓ brake · Space handbrake · B look back · P photo · F fullscreen · Esc menu & modes';
 hint.textContent = helpTextEl();
@@ -1215,6 +1225,7 @@ if (fpsBox) fpsBox.style.display = cfg.s.fps ? 'block' : 'none';
 const HUD = Q.get('hud') !== '0' && !CAP;
 let reflSeen = cfg.s.refl;
 function applySettings(s) {
+  if (crash.pb && !crash.playerDyn) crash.pb.shape = bodyNow().shape;      // UNLOCKS: the body also sets the crash physics (size, crumple points)
   if (num('scale', 0) <= 0 && fixedScale !== s.scale) { fixedScale = s.scale; perf.acc = 0; perf.n = 0; perf.slow = 0; perf.cool = 4; allocTargets(); }
   if (s.refl !== reflSeen) { reflSeen = s.refl; initEnv(); if (ENV.on) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_CUBE_MAP, ENV.tex); } }
   loadPedestrians();
@@ -1238,6 +1249,7 @@ function applySettings(s) {
   resize();
 }
 cfg.onChange(applySettings);
+{ const langSet = cfg.s.lang; cfg.onChange((s) => { if (s.lang !== langSet) { cfg.save(); location.reload(); } }); }      // LANGUAGE: a new language, a fresh start
 // <<< SETTINGS
 
 // >>> MODES Cruise (no crashes), Crash, Near Miss; the crash module's button and C key go through here
@@ -1281,17 +1293,43 @@ function startRun(cfg, finish) {
   tick(0);      // the world is rebuilt at the start and the camera is placed there before the countdown (the game is frozen meanwhile)
   return j;
 }
+// EVENTS: the week's theme sets the daily challenge's time and weather; the player's own come back after the run
+function eventConditions(on) {
+  const ev = eventOfWeek(), s = cfg.s;
+  timeOfDay.set_up(on && ev.time ? ev.time : s.timeOfDay, on && ev.time ? false : s.timeCycle);
+  weather.set_up(on && ev.weather ? ev.weather : s.weather, on && ev.weather ? false : s.weatherCycle);
+  applySky();
+}
 function startDaily() {
   if (party.on) party.close();
   const j = startRun(null, (pts, P) => {
+    eventConditions(false);
     fantome.fin(pts);
-    daily.showResult(pts, P, { retry: startDaily, done: () => setMode(modeLibre), top: () => score.leaderboard(true, daily.boardOfDay()) });
+    setTimeout(checkUnlocks, 800);      // UNLOCKS: the streak may have grown
+    daily.showResult(pts, P, { retry: () => withBreak(startDaily), done: () => setMode(modeLibre), top: () => score.leaderboard(true, daily.boardOfDay()), vs: () => sendChallenge(j, pts, score.nameStr) });
     // the day's world leaderboard (on the online site only)
     if (pts > 0) score.send(pts, j.mode === 'nearmiss' ? P.nm : P.carList, 'daily-' + j.storeKey).then((r) => daily.worldRank(r));
   });
   fantome.debut(j);
+  eventConditions(true);
 }
-function quitDaily() { daily.quit(); score.daily = null; score.resetCar(); daily.updateChip(NOMS[mode]); fantome.active = false; if (party.on) party.close(); }
+// >>> CHALLENGE a link opened with ?vs=…: the sender's run (same road, traffic, mode and length), their score to beat
+const challenge = new Challenge({ daily, Q, myName: () => score.nameStr });
+function startChallenge(run) {
+  if (party.on) party.close();
+  fantome.active = false;      // (the daily ghost drives another road)
+  startRun(run, (pts, P) => challenge.result(pts, P, (r) => withBreak(() => startChallenge(r)), () => { score.daily = null; setMode(modeLibre); }));
+}
+// PORTALS: an ad break before another run (nothing happens without a portal)
+function withBreak(fn) { portalBreak(() => sound.suspend(), () => sound.resume()).then(fn); }
+if (challenge.pending && HUD) setTimeout(() => challenge.intro(startChallenge, () => {}), 700);
+// PORTALS: a challenge can also come through the portal's own sharing link (read once its SDK is ready)
+if (onPortal && HUD && !challenge.pending) startPortal().then(() => {
+  const c = readChallenge(new URLSearchParams({ vs: portalParam('vs') || '', by: portalParam('by') || '' }));
+  if (c && !challenge.busy) { challenge.pending = c; challenge.intro(startChallenge, () => {}); }
+});
+// <<< CHALLENGE
+function quitDaily() { eventConditions(false); daily.quit(); score.daily = null; score.resetCar(); daily.updateChip(NOMS[mode]); fantome.active = false; if (party.on) party.close(); }
 // >>> GHOST the day's best run on this device, replayed next to the player (positions every 0.1 s)
 const fantome = {
   active: false, best: null, rec: [], t: 0, storeKey: '', aheadOf: undefined, passes: false,
@@ -1374,6 +1412,7 @@ function buzzIt(sev) {
     dares.choc(sev, true); heat.choc(A, B);      // DARES, POLICE
     if (sev >= 3) buzzIt(sev);
     if (sev >= 6 && mode !== 'cruise' && !demo.on) replay.mark(NOMS[mode]);
+    if (sev >= 20 && mode === 'crash' && !demo.on) portalHappy();      // PORTALS: a huge hit
   };
 }
 // <<< REPLAY AND PHOTO
@@ -1386,7 +1425,13 @@ const tuto = new Tutorial({ isTouch, visible: HUD,      // the lesson's texts fo
 const party = new Party({ visible: HUD });
 score.onNearMiss = (nearTo, n, faceOn, v) => { dares.frole(nearTo, n, faceOn, v); if (n === 10 || n === 20) sound.say('combo', true); };
 score.onLost = () => sound.say('combo_perdu', true);
-score.onBank = (S) => { heat.seriesOf(S); if (tuto.on) tuto.g.absorbed = true; };
+score.onBank = (S) => { heat.seriesOf(S); if (tuto.on) tuto.g.absorbed = true; setTimeout(checkUnlocks, 1500); };
+// UNLOCKS: what the player has done so far (best Crash run on this device, daily streak) opens new bodies in the garage
+function checkUnlocks() {
+  const best = Math.max(0, ...(score.tops.crash || []).map((x) => x.s || 0));
+  for (const b of unlocks.check({ crash: best, streak: daily.seriesOf() })) slowGuard.avis(`${tr('New car in the garage:')} <b>${tr(b.nameStr)}</b>. ${tr('Menu → Play → Garage')}`);
+}
+setTimeout(checkUnlocks, 2500);
 // STUNT: a real jump (more than half a second in the air) earns points by its duration and speed
 smash.onLand = (tAir, vAir) => {
   if (!crash.on || demo.on || crash.playerDyn) return;
@@ -1466,8 +1511,9 @@ const menu = new Menu({ cfg, visible: HUD, host: {
   mode: () => (daily.active ? '' : mode),
   setMode: (m) => setMode(m),
   dailyInfo: () => daily.info(),
-  startDaily, quitDaily: () => { quitDaily(); setMode(modeLibre); },
+  startDaily: () => withBreak(startDaily), quitDaily: () => { quitDaily(); setMode(modeLibre); },      // (PORTALS: an ad break first)
   shareDaily: () => daily.shareIt(),
+  unlocks,      // UNLOCKS: the garage shows what is earned
   dailyTop: () => score.leaderboard(true, daily.boardOfDay()),
   photo: () => photo.toggle(true),
   top: () => score.leaderboard(true),
@@ -1482,7 +1528,7 @@ const menu = new Menu({ cfg, visible: HUD, host: {
     return daily.resultInfo || daily.countdown > 0 || party.isOpen;
   },
 } });
-const paused = () => menu.open || photo.on || replay.isOpen || daily.countdown > 0 || daily.resultInfo || party.isOpen;
+const paused = () => menu.open || photo.on || replay.isOpen || daily.countdown > 0 || daily.resultInfo || party.isOpen || portalAdOn();      // (PORTALS: an ad break)
 menu.onOpen = (on) => { if (on && tuto.on) tuto.g.menu = true; };
 let pauseVue = false;
 if (daily.chip) daily.chip.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); menu.toggle(true, 'play'); });
@@ -1510,6 +1556,9 @@ if (CAP) {
   window.__shot = (q = 0.92) => canvas.toDataURL('image/jpeg', q);
   window.__ready = true;
 } else requestAnimationFrame(loop);
+// PORTALS: the game is loaded once its first frames are drawn
+if (onPortal) requestAnimationFrame(() => requestAnimationFrame(() => portalLoaded()));
+if (onPortal) portalMuteWatch((m) => sound.setMuted(m));      // PORTALS: the portal's mute switch
 
 // --- BOOTH: reports activity to the booth shell (so it doesn't change screen while someone is playing) ---
 if (FRAMED) {

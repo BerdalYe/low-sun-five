@@ -3,6 +3,8 @@
 // The crash module reports through crash.onImpact(A, B, violence, proche); everything else is read here.
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
+// PORTALS: on its own site the game asks its leaderboard with a relative address; anywhere else (a game portal), the full one
+const API = /(^|\.)berdal\.dev$/.test(location.hostname) ? 'api/scores' : 'https://low-sun.berdal.dev/game/api/scores';
 // >>> NEAR MISS Near Miss mode: you score by grazing cars at speed; the slightest contact loses the current streak
 const CLES_TOP = { crash: 'lowsun.top', nearmiss: 'lowsun.top.nm' };
 const NM_ECART = 1.6, NM_CALME = 3.5;      // maximum side gap (m) between the car bodies; streak banked after 3.5 s without a near miss
@@ -250,7 +252,7 @@ export class Score {
   async send(pts, c, board = 'crash') {
     if (!this.online) return null;
     try {
-      const r = await fetch('api/scores', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: this.nameStr, s: pts, c, board, pid: this.pid }) });
+      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ n: this.nameStr, s: pts, c, board, pid: this.pid }) });
       if (!r.ok) return null;
       const j = await r.json();
       if (j && j.top) this.worldTops[board] = j.top;
@@ -262,10 +264,10 @@ export class Score {
     if (per && per !== 'all') {
       if (!this.online) return null;
       const storeKey = board + '@' + per;
-      try { const r = await fetch('api/scores?board=' + encodeURIComponent(board) + '&period=' + per + '&pid=' + encodeURIComponent(this.pid)); if (!r.ok) return null; const j = await r.json(); return (this.worldTops[storeKey] = j.top || []); } catch { return null; }
+      try { const r = await fetch(API + '?board=' + encodeURIComponent(board) + '&period=' + per + '&pid=' + encodeURIComponent(this.pid)); if (!r.ok) return null; const j = await r.json(); return (this.worldTops[storeKey] = j.top || []); } catch { return null; }
     }
     if (!this.online) return null;
-    try { const r = await fetch('api/scores?board=' + encodeURIComponent(board) + '&pid=' + encodeURIComponent(this.pid)); if (!r.ok) return null; const j = await r.json(); return (this.worldTops[board] = j.top || []); } catch { return null; }
+    try { const r = await fetch(API + '?board=' + encodeURIComponent(board) + '&pid=' + encodeURIComponent(this.pid)); if (!r.ok) return null; const j = await r.json(); return (this.worldTops[board] = j.top || []); } catch { return null; }
   }
   get monde() { return this.worldTops.crash || null; }
 

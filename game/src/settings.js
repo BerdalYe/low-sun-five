@@ -28,10 +28,10 @@ export const REFL = [
 ];
 const LOOK = { fpsMax: 0, bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, fov: 1, fps: false, timeOfDay: 'sunset', timeCycle: false, weather: 'clear', weatherCycle: false };      // weather: clear, cloudy, overcast, rain, fog, storm      // timeOfDay: dawn, morning, noon, afternoon, sunset, dusk, night; timeCycle: time passes
 const SON = { vol: 1, music: 1, sfx: 1, engine: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, some, normal, chatty
-const COMMANDES = { steer: 1, tilt: 1, haptics: true, touchSteer: 'auto' };      // touchSteer: auto (tilt if the phone provides it), tilt, buttons, swipe
-const CONFORT = { shake: 1, slowmo: true, crashCam: true, reduceMotion: false, hud: 1, contrast: false, speedo: true, autoFs: false };      // autoFs: fullscreen on the first touch
+const COMMANDES = { steer: 1, tilt: 1, haptics: true, touchSteer: 'auto', padLeft: false };      // padLeft: Buttons mode mirrored (pedals on the left)      // touchSteer: auto (tilt if the phone provides it), tilt, buttons, swipe
+const CONFORT = { lang: 'auto', shake: 1, slowmo: true, crashCam: true, reduceMotion: false, hud: 1, contrast: false, speedo: true, autoFs: false };      // autoFs: fullscreen on the first touch
 const REPLAYS = { record: true };
-const VOITURE = { carPaint: 'teal', stripeColor: 'cream', stripesOn: true };      // GARAGE: the car's colours (garage.js)
+const VOITURE = { carPaint: 'teal', stripeColor: 'cream', stripesOn: true, carBody: 'fastback' };      // carBody: unlocks.js      // GARAGE: the car's colours (garage.js)
 
 // Settings saved before the code was translated to English used French keys and values: carry them over once.
 const OLD_KEYS = { heure: 'timeOfDay', cycle: 'timeCycle', meteo: 'weather', meteoDyn: 'weatherCycle' };
