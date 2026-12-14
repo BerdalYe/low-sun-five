@@ -211,6 +211,7 @@ export class Smash {
   }
   occupants() {
     if (this.aFinir) this.finish();
+    this.applyBends();      // TREES: knocked palms keep their lean
     const w = this.world;
     for (const q of this.poses) w.addPieton(q.k, q.s, q.d, q.y, q.h, q.seed, 0);
   }
@@ -552,7 +553,7 @@ export class Smash {
       if (q.departed) continue;
       const ds = q.s - p.s, dd = q.d - p.d;
       if (ds > 4 || ds < -4 || dd > 4 || dd < -4 || !this.keyBind(ds, dd, 0.26, 0.26, cy, sy)) continue;
-      if (p.v < TYPES.palmTree.vMin) this.resist(q.s, q.d, cy, sy);
+      if (p.v < TYPES.palmTree.vMin) { if (p.v > 1.8) this.bend(q, cy, sy, p.v); this.resist(q.s, q.d, cy, sy); }      // TREES: a knock that doesn't fell it still marks it
       else { const v = p.v; this.knockDown(q, cy, sy, v); this.choc(TYPES.palmTree, v, q.s, q.d, cy, sy); }
     }
   }
@@ -753,6 +754,30 @@ export class Smash {
   }
 
   // A palm tree is hit: it leaves the scenery (and the shadow table), topples in the direction of the impact and stays down.
+  // >>> TREES a knock too slow to fell the palm: it shakes, sheds a few fronds and keeps a lean, a little more each time
+  // (kept for the rest of the drive: the lean comes back when the scenery is rebuilt, see applyBends)
+  bend(q, cy, sy, v) {
+    const now = performance.now();
+    if (now - (q.tBend || -1e9) < 1000) return;      // one knock per contact, not one per frame
+    q.tBend = now;
+    const bends = this.bends || (this.bends = new Map());
+    const th = this.world.road.at(q.s, this._bend || (this._bend = {})).th, k = Math.min(0.35, v * 0.05);
+    // the car's direction (along the road cy, across it sy) in the world's axes, where the palm instances live
+    const ex = (cy * Math.sin(th) + sy * Math.cos(th)) * k, ez = (cy * Math.cos(th) - sy * Math.sin(th)) * k;
+    const b = bends.get(q.k) || { x: 0, z: 0 }, nx = clamp(b.x + ex, -1.6, 1.6), nz = clamp(b.z + ez, -1.6, 1.6);
+    const P = this.world.palms; P[q.idx * 8 + 5] += nx - b.x; P[q.idx * 8 + 6] += nz - b.z; this.sale |= 2;
+    b.x = nx; b.z = nz; bends.set(q.k, b);
+    // a few fronds let go of the standing crown
+    const crown = { cs: q.s, cd: q.d, cy: q.y + q.h, b: 0, th: 0, az: Math.atan2(sy, cy), vx: 0, vy: 0, w: 0, sc: q.sc, games: 0 };
+    this.detachAll(crown, 1 + Math.min(2, Math.floor(v / 2.5)), 0.35 + v * 0.05);
+    this.sound.play('choc_leger_2', { gain: 0.35, rate: 0.75 + this.rnd() * 0.15, within: 0.02 });      // the dull knock of the trunk
+  }
+  applyBends() {
+    if (!this.bends || !this.bends.size) return;
+    const P = this.world.palms;
+    for (const q of this.palms) { const b = this.bends.get(q.k); if (b && !q.departed) { P[q.idx * 8 + 5] += b.x; P[q.idx * 8 + 6] += b.z; this.sale |= 2; } }
+  }
+  // <<< TREES
   knockDown(q, cy, sy, v, de = null) {      // de: what hits it (a wreck), otherwise the player's car
     const w = this.world;
     q.departed = true;

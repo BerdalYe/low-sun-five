@@ -2,6 +2,13 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 13, 2026: Drive on after a crash
+
+- Wet roads at night look real: each streetlight leaves a long, soft streak instead of a bright golden smear.
+- You can still drive after a crash: as long as the car is on its wheels, steer, accelerate and brake to save it. A wrecked car still won't answer.
+- Palm trees take damage: a knock too slow to fell one shakes loose a few fronds and leaves it leaning, a little more with each hit.
+- Menus: the garage has its own tab, and the game draws far less behind an open menu, so phones stay cooler and menus scroll smoothly.
+
 ## Dec 13, 2026: A faster start, and challenge your friends
 
 - Challenge a friend: after the daily challenge, send a link. Your friend drives the same road in the same traffic, any day, to beat your score, then can send theirs back.

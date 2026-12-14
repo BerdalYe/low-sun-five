@@ -228,6 +228,7 @@ export class Crash {
   // ---------- simulation step ----------
   step(dt, input) {
     this.dtCur = dt;
+    this.inputNow = input;      // CONTROL: the driver's hands during a crash (stepBody)
     if (!this.on) return;
     this.tSim += dt; this.kinN = 0;
     const w = this.world, p = w.p, pb = this.pb;
@@ -481,6 +482,16 @@ export class Crash {
     const lost = b === this.pb && (this.hs || Math.abs(b.yaw) > 0.6);
     const br = b.free ? 0 : b.kind === 'garee' ? -1 : b === this.pb ? (lost ? 1 : 0.30) : (b.age > 0.25 ? 1 : 0.15);
     for (let i = 0; i < 4; i++) L[i] = dm.wheels[i] > 0.3 ? 1 : br < 0 ? (i > 1 ? 1 : 0.05) : br;
+    // CONTROL after a crash: as long as the car sits on its wheels the driver still drives it. Steering turns the front wheels
+    // (less at speed), the throttle pushes through the rear ones, the brake locks all four, the handbrake the rear ones.
+    // Hands off, the car settles as before (wheels half braked, locked when it is lost). A wrecked car answers nothing.
+    if (b === this.pb) {
+      const inp = this.inputNow || {}, dead = this.hs || b.exploded, sp = Math.hypot(b.vs, b.vd);
+      const steer = dead ? 0 : clamp(inp.steer || 0, -1, 1), gas = !dead && inp.gas > 0 && !(inp.brake > 0), brake = inp.brake > 0, hand = inp.hand > 0;
+      b.steerA = steer * 0.42 / (1 + sp / 22);
+      b.drive = gas ? b.m * 3.4 : 0;
+      if (!dead && (steer || gas || brake || hand)) for (let i = 0; i < 4; i++) if (dm.wheels[i] <= 0.3) L[i] = brake || (hand && i > 1) ? 1 : 0.04;
+    } else { b.steerA = 0; b.drive = 0; }
     // a rim catching the asphalt in a full slide: rare, and only at high speed
     if (b.dig > 0) b.dig -= dt;
     else {
@@ -2925,7 +2936,7 @@ export class Crash {
     // in a close shot, the player's car does without its own shadow cast on itself (fourteen evaluations per pixel)
     if (this.cam.on) entry.hero = 0.45;
     if (!this.playerDyn) return;
-    entry.heading = road.th + X.yaw; entry.roll = 0; entry.pitch = 0; entry.yawRel = X.yaw; entry.brake = 1; entry.steer = 0; entry.dynPos = true; entry.wheel = X.wheel;
+    entry.heading = road.th + X.yaw; entry.roll = 0; entry.pitch = 0; entry.yawRel = X.yaw; entry.brake = 1; entry.steer = clamp((X.steerA || 0) / 0.32, -1, 1); entry.dynPos = true; entry.wheel = X.wheel;      // (CONTROL: the front wheels turn)
   }
   // Full position and orientation of a wreck in the render frame (for any renderer, ray-traced or mesh).
   // out.pos: the car's origin (on the ground under the centre); out.rot: 3×3 matrix in columns (right, up, forward).

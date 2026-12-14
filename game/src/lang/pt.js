@@ -508,7 +508,7 @@ export default {
  "Score 1,000,000 in one Crash run": "Faça 1.000.000 numa corrida de Batida",
  "Locked": "Bloqueado",
  "New car in the garage:": "Carro novo na garagem:",
- "Menu → Play → Garage": "Menu → Jogar → Garagem",
+ "Menu → Garage": "Menu → Garagem",
  "Fog week": "Semana da neblina",
  "Night week": "Semana noturna",
  "Storm week": "Semana da tempestade",
@@ -518,5 +518,6 @@ export default {
  "This week the daily challenge runs at night, under the street lamps.": "Nesta semana o desafio diário é à noite, sob os postes.",
  "This week the daily challenge runs in a storm: wet roads, less grip.": "Nesta semana o desafio diário é numa tempestade: pista molhada, menos aderência.",
  "This week the daily challenge runs at dawn, before the city wakes up.": "Nesta semana o desafio diário é ao amanhecer, antes de a cidade acordar.",
- "This week the daily challenge runs at sunset, in the low sun.": "Nesta semana o desafio diário é ao pôr do sol, com o sol baixo."
+ "This week the daily challenge runs at sunset, in the low sun.": "Nesta semana o desafio diário é ao pôr do sol, com o sol baixo.",
+ "Earn new bodies by playing; paint and stripes are yours to pick.": "Ganhe carrocerias novas jogando; pintura e faixas você escolhe."
 };

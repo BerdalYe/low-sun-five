@@ -1196,7 +1196,9 @@ function loop(now) {
   if (P) {
     resize();
     if (photo.on) photoCamera();
-    render();
+    // PERFORMANCE: under the menu the picture hardly moves: redrawn a few times a second, and at once when a setting changes
+    // (time, weather, paint… are previewed live), so the GPU rests and the menu scrolls smoothly on a phone
+    if (!menu.open || pausedDirty || (pausedN++ % 6) === 0) { render(); pausedDirty = false; }
     if (photo.on && photo.askFor) photo.take();
     replay.frame(dtR, true, false, null);
     return;
@@ -1429,7 +1431,7 @@ score.onBank = (S) => { heat.seriesOf(S); if (tuto.on) tuto.g.absorbed = true; s
 // UNLOCKS: what the player has done so far (best Crash run on this device, daily streak) opens new bodies in the garage
 function checkUnlocks() {
   const best = Math.max(0, ...(score.tops.crash || []).map((x) => x.s || 0));
-  for (const b of unlocks.check({ crash: best, streak: daily.seriesOf() })) slowGuard.avis(`${tr('New car in the garage:')} <b>${tr(b.nameStr)}</b>. ${tr('Menu → Play → Garage')}`);
+  for (const b of unlocks.check({ crash: best, streak: daily.seriesOf() })) slowGuard.avis(`${tr('New car in the garage:')} <b>${tr(b.nameStr)}</b>. ${tr('Menu → Garage')}`);
 }
 setTimeout(checkUnlocks, 2500);
 // STUNT: a real jump (more than half a second in the air) earns points by its duration and speed
@@ -1530,7 +1532,8 @@ const menu = new Menu({ cfg, visible: HUD, host: {
 } });
 const paused = () => menu.open || photo.on || replay.isOpen || daily.countdown > 0 || daily.resultInfo || party.isOpen || portalAdOn();      // (PORTALS: an ad break)
 menu.onOpen = (on) => { if (on && tuto.on) tuto.g.menu = true; };
-let pauseVue = false;
+let pauseVue = false, pausedN = 0, pausedDirty = true;
+cfg.onChange(() => { pausedDirty = true; });      // PERFORMANCE: a setting changed under the menu: redraw now
 if (daily.chip) daily.chip.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); menu.toggle(true, 'play'); });
 daily.updateChip(NOMS[mode]);
 applySettings(cfg.s);

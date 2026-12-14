@@ -508,7 +508,7 @@ export default {
  "Score 1,000,000 in one Crash run": "Tek Kaza turunda 1.000.000 yap",
  "Locked": "Kilitli",
  "New car in the garage:": "Garajda yeni araba:",
- "Menu → Play → Garage": "Menü → Oyna → Garaj",
+ "Menu → Garage": "Menü → Garaj",
  "Fog week": "Sis haftası",
  "Night week": "Gece haftası",
  "Storm week": "Fırtına haftası",
@@ -518,5 +518,6 @@ export default {
  "This week the daily challenge runs at night, under the street lamps.": "Bu hafta günlük meydan okuma gece, sokak lambalarının altında.",
  "This week the daily challenge runs in a storm: wet roads, less grip.": "Bu hafta günlük meydan okuma fırtınada: ıslak yol, daha az tutuş.",
  "This week the daily challenge runs at dawn, before the city wakes up.": "Bu hafta günlük meydan okuma şafakta, şehir uyanmadan önce.",
- "This week the daily challenge runs at sunset, in the low sun.": "Bu hafta günlük meydan okuma gün batımında, alçak güneşte."
+ "This week the daily challenge runs at sunset, in the low sun.": "Bu hafta günlük meydan okuma gün batımında, alçak güneşte.",
+ "Earn new bodies by playing; paint and stripes are yours to pick.": "Yeni kasaları oynayarak kazan; boya ve şeritleri sen seç."
 };

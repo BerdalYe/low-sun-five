@@ -203,11 +203,11 @@
 203	Ich habe {0} in Low Sun geschafft ({1}, {2} s). Gleiche Straße, gleicher Verkehr: Schaffst du mehr?
 204	Low Sun installieren
 205	App installieren
-206	Sofort-Wiederholung
+206	Sofort-Replay
 207	Jogger
 208	Einfach die Küste entlangfahren. Radio an, keine Punkte, der Verkehr hält Abstand.
 209	Behalten
-210	Behalten: diese wird nicht mit alten Wiederholungen gelöscht.
+210	Behalten: diese wird nicht mit alten Replays gelöscht.
 211	Tastatur, Wischen und Controller
 212	Kiosk
 213	Fälle {0} Palmen
@@ -276,7 +276,7 @@
 276	Gut
 277	Nacht
 278	Kein Kamerawackeln, keine Geschwindigkeitsunschärfe, keine Crash-Kamera
-279	Noch keine Wiederholungen. Crashe irgendwo rein oder mach ein Foto im Fotomodus.
+279	Noch keine Replays. Crashe irgendwo rein oder mach ein Foto im Fotomodus.
 280	Noch keine Runde. Geh etwas kaputt machen.
 281	Heute noch keine Runden. Sei der Erste.
 282	Noch keine Runden. Sei der Erste.
@@ -291,7 +291,7 @@
 291	Auf iPhone oder iPad: tippe auf
 292	Ein Finger gibt Gas · wischen zum Lenken · zwei Finger bremsen · mehr Optionen in den Einstellungen
 293	Ein hauchdünnes Manöver
-294	Sofort-Wiederholung öffnen
+294	Sofort-Replay öffnen
 295	Öffne es oder warte
 296	Orange
 297	Bedeckt
@@ -324,7 +324,7 @@
 324	Läuft
 325	Punkte
 326	Nachbearbeitung
-327	Drücke Esc für Modi, die tägliche Herausforderung, Wiederholungen und Einstellungen.
+327	Drücke Esc für Modi, die tägliche Herausforderung, Replays und Einstellungen.
 328	Lila
 329	Leg einen zweiten Finger auf, um kräftig zu bremsen.
 330	Ruhig
@@ -337,8 +337,8 @@
 337	Spiegelungen
 338	Revanche
 339	Renderskalierung
-340	Wiederholung
-341	Wiederholungen
+340	Replay
+341	Replays
 342	Zurücksetzen
 343	Auto zurücksetzen
 344	Das Auto nach einem Crash zurücksetzen
@@ -346,7 +346,7 @@
 346	Überfahren
 347	Heute die gleiche Straße und der gleiche Verkehr für alle. Richte in 60 Sekunden so viel Schaden an wie möglich. Dein Auto startet neu, die Uhr läuft weiter.
 348	Heute die gleiche Straße und der gleiche Verkehr für alle. Schaffe in 90 Sekunden so viele Beinahe-Crashs wie möglich. Jede Berührung kostet deinen Combo.
-349	In deiner Galerie gespeichert: Menü → Wiederholungen
+349	In deiner Galerie gespeichert: Menü → Replays
 350	Punkte
 351	Schick sie zurück: Schlag das
 352	Einstellungen
@@ -395,7 +395,7 @@
 396	Petrol
 397	Das Autoradio
 398	Das Menü
-399	Die Menütaste führt zu Modi, Wiederholungen und Einstellungen.
+399	Die Menütaste führt zu Modi, Replays und Einstellungen.
 400	Die Sonne zieht ab deiner gewählten Uhrzeit weiter: ein ganzer Tag und eine Nacht in 20 Minuten
 401	Das Wetter wechselt alle paar Minuten von selbst, von klarem Himmel bis Sturm
 402	Dinge zerlegt
@@ -506,7 +506,7 @@
 507	Schaffe 1.000.000 in einer Crash-Runde
 508	Gesperrt
 509	Neues Auto in der Garage:
-510	Menü → Spielen → Garage
+510	Menü → Garage
 511	Nebelwoche
 512	Nachtwoche
 513	Sturmwoche
@@ -517,3 +517,4 @@
 518	Diese Woche läuft die tägliche Herausforderung im Sturm: nasse Straßen, weniger Grip.
 519	Diese Woche läuft die tägliche Herausforderung im Morgengrauen, bevor die Stadt erwacht.
 520	Diese Woche läuft die tägliche Herausforderung bei Sonnenuntergang, in der tiefen Sonne.
+521	Neue Karosserien verdienst du beim Spielen; Lack und Streifen wählst du selbst.

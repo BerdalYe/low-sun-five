@@ -127,13 +127,18 @@ vec3 streetLights(vec2 sd, float y, vec3 n){
 vec3 streetLightGlints(vec2 sd, vec3 n, vec3 I, float shiny){
   if (uSkyK.z < 0.01 || shiny < 0.01) return vec3(0.0);
   vec3 e = vec3(0.0);
-  float k0 = floor((sd.x - 6.0) / 40.0 + 0.5), dur = mix(25.0, 900.0, shiny);
+  // REFLECTIONS (realism): a wet road mirrors each lamp as a long, narrow, soft streak, a good deal dimmer than the lamp.
+  // The glint is taken on a smoothed normal (the road's grain only ripples it a little: no blocky glitter), at a
+  // moderate brightness, and it fades with distance along the road.
+  vec3 ns = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.35));
+  float k0 = floor((sd.x - 6.0) / 40.0 + 0.5), dur = mix(40.0, 1400.0, shiny);
   for (int j = -1; j <= 3; j++) {
     float sk = (k0 + float(j)) * 40.0 + 6.0;
     if (abs(mod(sk - 6.0 + 240.0, 480.0) - 240.0) < 12.0) continue;
     vec3 l = normalize(vec3(-6.55 - sd.y, 7.35, sk - sd.x));
     vec3 h = normalize(l - I);
-    e += vec3(1.0, 0.62, 0.30) * pow(max(dot(n, h), 0.0), dur) * (0.6 + 6.0 * shiny);
+    float fade = 1.0 / (1.0 + abs(sk - sd.x) * 0.012);
+    e += vec3(1.0, 0.66, 0.36) * pow(max(dot(ns, h), 0.0), dur) * (0.35 + 1.4 * shiny) * fade;
   }
   return e * uSkyK.z;
 }

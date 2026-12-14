@@ -82,6 +82,7 @@ export class Menu {
   rafraichir() {
     if (!this.root || !this.open) return;
     if (this.tab === 'play') this.drawPlay();
+    if (this.tab === 'garage') this.drawGarage();
     if (this.tab === 'replays' && this.host.gallery) this.host.gallery(this.root.querySelector('[data-pane="replays"] .mn-gal'));
     this.sync();
   }
@@ -102,9 +103,10 @@ export class Menu {
       <div class="mn-card" tabindex="-1">
         <header>
           <div class="mn-top"><div><div class="mn-k">Paused</div><h2>Low Sun</h2></div><button class="mn-x" data-act="close" aria-label="Close"><span class="mn-xk">Esc</span><span class="mn-xt">Close</span></button></div>
-          <nav class="mn-tabs" role="tablist"><button data-tab="play">Play</button><button data-tab="replays">Replays</button><button data-tab="settings">Settings</button></nav>
+          <nav class="mn-tabs" role="tablist"><button data-tab="play">Play</button><button data-tab="garage">Garage</button><button data-tab="replays">Replays</button><button data-tab="settings">Settings</button></nav>
         </header>
         <div data-pane="play"><div class="mn-play"></div></div>
+        <div data-pane="garage" hidden><div class="mn-gar"></div></div>
         <div data-pane="replays" hidden>
           <section>${row('Auto-record crashes', tog('record'), 'Your crashes are saved here as short videos')}</section>
           <section class="mn-gal"></section>
@@ -279,6 +281,22 @@ export class Menu {
     return `<section class="mn-app"><h3>Get the app</h3><p>${txt}</p>${e === 'bouton' ? '<button class="mn-btn mn-go" data-play="installer">Install Low Sun</button>' : ''}</section>`;
   }
 
+  // GARAGE: its own tab (it made the Play tab long): body (unlocks.js), paint, stripes
+  drawGarage() {
+    const el = this.root.querySelector('.mn-gar'); if (!el) return;
+    el.innerHTML = `
+      <section class="mn-garage"><p class="mn-gi">Earn new bodies by playing; paint and stripes are yours to pick.</p>
+        <div class="gx-l">Body</div>
+        <div class="gx-seg mn-body" data-k="carBody">${BODIES.map((b) => { const got = !this.host.unlocks || this.host.unlocks.has(b.id); return `<button data-v="${b.id}"${got ? '' : ` class="mn-lock" data-lock="${esc(b.hint)}"`}><b>${esc(b.nameStr)}</b>${got ? '' : '<small>Locked</small>'}</button>`; }).join('')}</div>
+        <p class="gx-note mn-body-n" data-lock-note></p>
+        <div class="gx-l">Paint</div>
+        <div class="gx-seg mn-swatch" data-k="carPaint">${Object.entries(PEINTURES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} paint"></button>`).join('')}</div>
+        <div class="gx-l">Stripes</div>
+        <div class="mn-garage-b"><div class="gx-seg mn-swatch" data-k="stripeColor">${Object.entries(BANDES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} stripes"></button>`).join('')}</div>${tog('stripesOn')}</div>
+      </section>
+`;
+    this.sync();
+  }
   drawPlay() {
     const el = this.root.querySelector('.mn-play'), h = this.host, m = h.mode(), d = h.dailyInfo();
     el.innerHTML = this.notesHtml() + `
@@ -305,15 +323,6 @@ export class Menu {
         ${seg('timeOfDay')}
         ${seg('weather')}
         <div class="mn-cond-t">${row('Dynamic time', tog('timeCycle'))}${row('Dynamic weather', tog('weatherCycle'))}</div>
-      </section>
-      <section class="mn-garage"><h3>Garage</h3>
-        <div class="gx-l">Body</div>
-        <div class="gx-seg mn-body" data-k="carBody">${BODIES.map((b) => { const got = !this.host.unlocks || this.host.unlocks.has(b.id); return `<button data-v="${b.id}"${got ? '' : ` class="mn-lock" data-lock="${esc(b.hint)}"`}><b>${esc(b.nameStr)}</b>${got ? '' : '<small>Locked</small>'}</button>`; }).join('')}</div>
-        <p class="gx-note mn-body-n" data-lock-note></p>
-        <div class="gx-l">Paint</div>
-        <div class="gx-seg mn-swatch" data-k="carPaint">${Object.entries(PEINTURES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} paint"></button>`).join('')}</div>
-        <div class="gx-l">Stripes</div>
-        <div class="mn-garage-b"><div class="gx-seg mn-swatch" data-k="stripeColor">${Object.entries(BANDES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} stripes"></button>`).join('')}</div>${tog('stripesOn')}</div>
       </section>
       <section><h3>With friends</h3>
         <button class="mn-mode" data-play="party"><b>Party mode</b><span>2 to 4 players pass the device. Same road, same traffic, highest score wins.</span></button>
@@ -407,6 +416,8 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
   background: rgba(12,10,8,.76); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
   box-shadow: 0 0 0 1px rgba(255,255,255,.10) inset, 0 24px 60px rgba(0,0,0,.45); transform: translateY(10px) scale(.985); transition: transform .28s cubic-bezier(.2,.8,.2,1); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
 #menu.on .mn-card { transform: none; }
+/* PERFORMANCE: on phones and tablets a lighter glass (a wide blur over the 3D picture is costly), a little more opaque instead */
+html.touch-ui #menu .mn-card { background: rgba(12,10,8,.86); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 #menu .mn-card:focus { outline: none; }
 #menu header { position: sticky; top: 0; z-index: 3; padding: 18px 20px 10px; background: #100d0a; box-shadow: 0 1px 0 rgba(255,255,255,.08); }
 #menu .mn-top { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
@@ -422,8 +433,11 @@ html.framed .hudbtn { top: calc(max(10px, env(safe-area-inset-top)) + 70px); }
 #menu .mn-x:hover { opacity: 1; background: rgba(255,255,255,.14); }
 #menu .mn-xt, html.touch-ui #menu .mn-xk { display: none; }      /* a touch screen has no Esc key: the button says Close */
 html.touch-ui #menu .mn-xt { display: inline; }
-#menu .mn-tabs { display: flex; gap: 22px; }
-#menu .mn-tabs button { position: relative; border: 0; background: none; padding: 6px 0 8px; font-size: 15px; font-weight: 600; letter-spacing: .02em; opacity: .5; }
+#menu .mn-tabs { display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; }
+#menu .mn-tabs::-webkit-scrollbar { display: none; }
+#menu .mn-gi { margin: 0 0 12px; font-size: 13px; opacity: .75; }
+@media (max-width: 430px) { #menu .mn-tabs { gap: 13px; } #menu .mn-tabs button { font-size: 14px; } }
+#menu .mn-tabs button { position: relative; flex: none; white-space: nowrap; border: 0; background: none; padding: 6px 0 8px; font-size: 15px; font-weight: 600; letter-spacing: .02em; opacity: .5; }
 #menu .mn-tabs button:hover { opacity: .85; }
 #menu .mn-tabs button.on { opacity: 1; }
 #menu .mn-tabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: #ffff00; }

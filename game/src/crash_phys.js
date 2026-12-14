@@ -170,13 +170,16 @@ export function integrate(b, h, T) {
     Fn = Math.min(Fn, m * G * 6);
     b.wOn[i] = 1; support += Fn * g.ny;
     if (g.nx !== 0 && -pvx * Math.sign(g.nx) * Math.abs(g.nx) > wallHit) { wallHit = -pvx * Math.sign(g.nx) * Math.abs(g.nx); hitY = g.h; hitX = X; }
-    const vlong = pvx * fx + pvz * fz, vlat = pvx * sx + pvz * sz, lock = b.lock[i];
+    // CONTROL: the front wheels point where the driver steers (b.steerA, radians); the rear ones carry the throttle (b.drive, newtons)
+    let wfx = fx, wfz = fz, wsx = sx, wsz = sz;
+    if (i < 2 && b.steerA) { const c = Math.cos(b.steerA), s = Math.sin(b.steerA); wfx = fx * c + sx * s; wfz = fz * c + sz * s; wsx = wfz; wsz = -wfx; }
+    const vlong = pvx * wfx + pvz * wfz, vlat = pvx * wsx + pvz * wsz, lock = b.lock[i];
     // the tyre holds sideways as much as it can; lengthwise, no more than the brake asks
     const lim = mu * Fn * (g.h < -0.15 ? 0.65 : 1), bl = lock * lim + 45 * Math.abs(vlong) + (g.h < -0.15 ? 0.25 * lim : 0);
-    let flat = -vlat * mq, flong = clamp(-vlong * mq, -bl, bl);
+    let flat = -vlat * mq, flong = clamp(-vlong * mq, -bl, bl) + (i > 1 && b.drive ? b.drive * 0.5 : 0);
     const mag = Math.hypot(flat, flong);
     if (mag > lim) { const k = lim / mag; flat *= k; flong *= k; b.wSlip[i] = Math.hypot(vlat, lock > 0.9 ? vlong : 0); }
-    const ax = flat * sx + flong * fx + Fn * g.nx, ay = Fn * g.ny, az = flat * sz + flong * fz;
+    const ax = flat * wsx + flong * wfx + Fn * g.nx, ay = Fn * g.ny, az = flat * wsz + flong * wfz;
     Fx += ax; Fy += ay; Fz += az;
     Tx += cy * az - cz * ay; Ty += cz * ax - cx * az; Tz += cx * ay - cy * ax;
     b.wS[i] = b.s + cz; b.wD[i] = b.d + cx; b.wG[i] = g.h;
