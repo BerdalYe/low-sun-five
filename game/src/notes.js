@@ -7,7 +7,7 @@ export const UPDATES = [
     id: '2026-12-15c', date: 'Dec 15, 2026', title: 'A quieter Murphy',
     items: [
       'Murphy talks less: he no longer comments on nearly every crash, and says at most three lines a minute. Want more or less? Settings, Audio, Murphy talks: Quiet, Some, Normal or Chatty.',
-      'Exhaust pops are quieter and sharper still: a short snap.',
+      'Exhaust pops are sharper still: a short, clear snap.',
     ],
   },
   {

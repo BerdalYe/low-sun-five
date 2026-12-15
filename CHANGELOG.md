@@ -5,7 +5,7 @@ What changed in each update of Low Sun. The same notes appear in the game, in th
 ## Dec 15, 2026: A quieter Murphy
 
 - Murphy talks less: he no longer comments on nearly every crash, and says at most three lines a minute. Want more or less? Settings, Audio, Murphy talks: Quiet, Some, Normal or Chatty.
-- Exhaust pops are quieter and sharper still: a short snap.
+- Exhaust pops are sharper still: a short, clear snap.
 
 ## Dec 15, 2026: Quicker steering, crisper exhaust
 

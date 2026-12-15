@@ -356,16 +356,16 @@ export class Sound {
     if (!c || c.state !== 'running' || !this.monde) return;
     const t = c.currentTime, q = this.q();
     // short and sharp: a snap more than a boom (the body was lower, louder and longer before)
-    this.hiss(t, (1000 + Math.random() * 800) * q, 1.3, 0.38 * k, 0.022 + 0.028 * k, (0.9 + Math.random() * 0.5) * q);
-    this.hiss(t, (3800 + Math.random() * 2000) * q, 1.8, 0.28 * k, 0.009, q);      // the sharp attack: a tick
-    this.hitInfo(t, (150 + Math.random() * 50) * q, 80 * q, 0.14 * k, 0.03);
+    this.hiss(t, (1000 + Math.random() * 800) * q, 1.3, 0.62 * k, 0.022 + 0.028 * k, (0.9 + Math.random() * 0.5) * q);
+    this.hiss(t, (3800 + Math.random() * 2000) * q, 1.8, 0.48 * k, 0.009, q);      // the sharp attack: a tick
+    this.hitInfo(t, (150 + Math.random() * 50) * q, 80 * q, 0.22 * k, 0.03);
   }
   // a proper backfire (each time a flame leaves the pipes): the recording, a sharp crack on top, and the engine
   // ducking for a moment so it can be heard (otherwise, flat out, it covered it: you saw the flame without hearing it)
   bang(k = 1, within = 0) {
     const c = this.ctx;
     if (!c || c.state !== 'running' || !this.monde) return;
-    this.play('petarade', { gain: 0.42 * Math.min(1.2, k), rate: (k < 0.6 ? 1.65 + Math.random() * 0.3 : 1.4 + Math.random() * 0.15), within, output: 'moteur' });      // (quiet and pitched up: a short snap, not a boom)
+    this.play('petarade', { gain: 0.68 * Math.min(1.2, k), rate: (k < 0.6 ? 1.65 + Math.random() * 0.3 : 1.4 + Math.random() * 0.15), within, output: 'moteur' });      // (quiet and pitched up: a short snap, not a boom)
     const go = () => {
       this.pop(Math.min(1, 0.45 + 0.4 * k));
       if (this.engineGain && !this.limiterSeen) { const t = c.currentTime; this.engineGain.gain.cancelScheduledValues(t); this.engineGain.gain.setValueAtTime(0.5, t); this.engineGain.gain.setTargetAtTime(0.62, t + 0.04, 0.05); }      // (a short dip so the crack is heard)
