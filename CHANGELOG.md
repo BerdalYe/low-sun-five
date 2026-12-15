@@ -2,6 +2,11 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 15, 2026: A quieter Murphy
+
+- Murphy talks less: he no longer comments on nearly every crash, and says at most three lines a minute. Want more or less? Settings, Audio, Murphy talks: Quiet, Some, Normal or Chatty.
+- Exhaust pops are quieter and sharper still: a short snap.
+
 ## Dec 15, 2026: Quicker steering, crisper exhaust
 
 - Steering is a little more eager: the wheels follow your input faster and turn a bit further at speed. Tight turns at low speed are unchanged.

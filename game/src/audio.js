@@ -12,13 +12,16 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // MURPHY_CHANCE (× "chance"). One-off moments (welcome, daily challenge, ghost, record…) always get through.
 // Three pacings for the player to pick (setting "Murphy talks": quiet, normal, chatty): silences, rests and chances, and the wait before
 // ordinary chatter (min, range). The MURPHY_CHANCE table is the quiet mode's; normal and chatty multiply those chances.
+// MURPHY's pacing. perMin: at most that many lines in any minute (the welcome and the big moments aside). He used to
+// talk after almost every crash (a "forced" line only waited 4 s after the last one): now Normal is about what Some was,
+// and Chatty about what Normal was.
 const RYTHMES = {
-  quiet:  { gapAmt: 20, force: 6, restTime: 40, odds: 1,   calme: [55, 35] },
-  some:   { gapAmt: 15, force: 5, restTime: 31, odds: 1.2, calme: [42, 28] },      // in between
-  normal: { gapAmt: 11, force: 4, restTime: 24, odds: 1.5, calme: [32, 22] },
-  chatty: { gapAmt: 5,  force: 2.5, restTime: 12, odds: 3, calme: [18, 12] },
+  quiet:  { gapAmt: 40, force: 20, restTime: 90, odds: 0.6, calme: [150, 90], perMin: 1 },
+  some:   { gapAmt: 25, force: 12, restTime: 60, odds: 0.8, calme: [100, 60], perMin: 2 },      // in between
+  normal: { gapAmt: 18, force: 9,  restTime: 45, odds: 1,   calme: [70, 45],  perMin: 3 },
+  chatty: { gapAmt: 10, force: 4,  restTime: 24, odds: 1.5, calme: [32, 22],  perMin: 5 },
 };
-const MURPHY_CHANCE = { choc_leger: 0.3, choc_fort: 0.6, frole: 0.4, combo: 0.7, combo_perdu: 0.45, cascade: 0.6, remise: 0.5, recul: 0.5, frein: 0.5, tonneau: 0.8, carambolage: 0.85, vitesse: 0.8, calme: 1 };
+const MURPHY_CHANCE = { choc_leger: 0.15, choc_fort: 0.4, frole: 0.25, combo: 0.6, combo_perdu: 0.3, cascade: 0.5, remise: 0.35, recul: 0.4, frein: 0.35, tonneau: 0.6, carambolage: 0.65, vitesse: 0.6, calme: 1 };
 const MURPHY_TOUJOURS = new Set(['debut', 'daily_debut', 'daily_fin', 'fantome', 'gagnant', 'fete', 'record']);
 // The car radio: original tracks, streamed.
 // Ten tracks kept after listening by an audio model: real period funk and disco (the series Lovis judged "too pop" are removed).
@@ -269,6 +272,8 @@ export class Sound {
     if (!isRare) {
       if (t < this.voiceFree + this.rhythm.force) return false;           // even in a hurry, he breathes between two lines
       if (t < (this.nextCategory[cat] || 0)) return false;                 // he just said it
+      this.saidAt = (this.saidAt || []).filter((x) => t - x < 60);
+      if (this.saidAt.length >= (this.rhythm.perMin || 3)) return false;      // enough for this minute
       const ch = MURPHY_CHANCE[cat];
       if (ch !== undefined && Math.random() > ch * this.rhythm.odds) { this.nextCategory[cat] = t + 4; return false; }   // not this time (and no new draw for 4 s)
     }
@@ -280,7 +285,7 @@ export class Sound {
     const dur = l.b.duration;
     this.voiceEnd = t + 0.42 + dur;
     this.voiceFree = t + 0.42 + dur + 2.2; this.nextVoice = this.voiceFree + this.rhythm.gapAmt; this.lastVoice = this.voiceFree;
-    if (!isRare) this.nextCategory[cat] = this.voiceFree + this.rhythm.restTime;
+    if (!isRare) { this.nextCategory[cat] = this.voiceFree + this.rhythm.restTime; (this.saidAt = this.saidAt || []).push(t); }
     // the world goes quiet while it speaks
     this.monde.gain.cancelScheduledValues(t);
     this.monde.gain.setTargetAtTime(0.5, t + 0.2, 0.12);
@@ -351,19 +356,19 @@ export class Sound {
     if (!c || c.state !== 'running' || !this.monde) return;
     const t = c.currentTime, q = this.q();
     // short and sharp: a snap more than a boom (the body was lower, louder and longer before)
-    this.hiss(t, (650 + Math.random() * 700) * q, 1.1, 0.75 * k, 0.035 + 0.045 * k, (0.8 + Math.random() * 0.6) * q);
-    this.hiss(t, (2800 + Math.random() * 1800) * q, 1.6, 0.42 * k, 0.014, q);      // the sharp attack
-    this.hitInfo(t, (120 + Math.random() * 50) * q, 60 * q, 0.35 * k, 0.045 + 0.015 * k);
+    this.hiss(t, (1000 + Math.random() * 800) * q, 1.3, 0.38 * k, 0.022 + 0.028 * k, (0.9 + Math.random() * 0.5) * q);
+    this.hiss(t, (3800 + Math.random() * 2000) * q, 1.8, 0.28 * k, 0.009, q);      // the sharp attack: a tick
+    this.hitInfo(t, (150 + Math.random() * 50) * q, 80 * q, 0.14 * k, 0.03);
   }
   // a proper backfire (each time a flame leaves the pipes): the recording, a sharp crack on top, and the engine
   // ducking for a moment so it can be heard (otherwise, flat out, it covered it: you saw the flame without hearing it)
   bang(k = 1, within = 0) {
     const c = this.ctx;
     if (!c || c.state !== 'running' || !this.monde) return;
-    this.play('petarade', { gain: 0.75 * Math.min(1.2, k), rate: (k < 0.6 ? 1.45 + Math.random() * 0.3 : 1.22 + Math.random() * 0.16), within, output: 'moteur' });      // (quieter and pitched up: a sharp crack, not a big boom)
+    this.play('petarade', { gain: 0.42 * Math.min(1.2, k), rate: (k < 0.6 ? 1.65 + Math.random() * 0.3 : 1.4 + Math.random() * 0.15), within, output: 'moteur' });      // (quiet and pitched up: a short snap, not a boom)
     const go = () => {
       this.pop(Math.min(1, 0.45 + 0.4 * k));
-      if (this.engineGain && !this.limiterSeen) { const t = c.currentTime; this.engineGain.gain.cancelScheduledValues(t); this.engineGain.gain.setValueAtTime(0.42, t); this.engineGain.gain.setTargetAtTime(0.62, t + 0.06, 0.06); }      // (a short dip so the crack is heard)
+      if (this.engineGain && !this.limiterSeen) { const t = c.currentTime; this.engineGain.gain.cancelScheduledValues(t); this.engineGain.gain.setValueAtTime(0.5, t); this.engineGain.gain.setTargetAtTime(0.62, t + 0.04, 0.05); }      // (a short dip so the crack is heard)
     };
     if (within > 0) setTimeout(go, within * 1000); else go();
   }
