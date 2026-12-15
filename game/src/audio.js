@@ -350,19 +350,20 @@ export class Sound {
     const c = this.ctx;
     if (!c || c.state !== 'running' || !this.monde) return;
     const t = c.currentTime, q = this.q();
-    this.hiss(t, (300 + Math.random() * 550) * q, 0.9, 1.5 * k, 0.05 + 0.08 * k, (0.7 + Math.random() * 0.6) * q);
-    this.hiss(t, (2200 + Math.random() * 1500) * q, 1.4, 0.35 * k, 0.018, q);      // the sharp attack
-    this.hitInfo(t, (90 + Math.random() * 45) * q, 42 * q, 1.2 * k, 0.08 + 0.03 * k);
+    // short and sharp: a snap more than a boom (the body was lower, louder and longer before)
+    this.hiss(t, (650 + Math.random() * 700) * q, 1.1, 0.75 * k, 0.035 + 0.045 * k, (0.8 + Math.random() * 0.6) * q);
+    this.hiss(t, (2800 + Math.random() * 1800) * q, 1.6, 0.42 * k, 0.014, q);      // the sharp attack
+    this.hitInfo(t, (120 + Math.random() * 50) * q, 60 * q, 0.35 * k, 0.045 + 0.015 * k);
   }
   // a proper backfire (each time a flame leaves the pipes): the recording, a sharp crack on top, and the engine
   // ducking for a moment so it can be heard (otherwise, flat out, it covered it: you saw the flame without hearing it)
   bang(k = 1, within = 0) {
     const c = this.ctx;
     if (!c || c.state !== 'running' || !this.monde) return;
-    this.play('petarade', { gain: 1.6 * Math.min(1.2, k), rate: (k < 0.6 ? 1.25 + Math.random() * 0.35 : 0.92 + Math.random() * 0.16), within, output: 'moteur' });
+    this.play('petarade', { gain: 0.75 * Math.min(1.2, k), rate: (k < 0.6 ? 1.45 + Math.random() * 0.3 : 1.22 + Math.random() * 0.16), within, output: 'moteur' });      // (quieter and pitched up: a sharp crack, not a big boom)
     const go = () => {
-      this.pop(Math.min(1, 0.55 + 0.5 * k));
-      if (this.engineGain && !this.limiterSeen) { const t = c.currentTime; this.engineGain.gain.cancelScheduledValues(t); this.engineGain.gain.setValueAtTime(0.2, t); this.engineGain.gain.setTargetAtTime(0.62, t + 0.12, 0.1); }
+      this.pop(Math.min(1, 0.45 + 0.4 * k));
+      if (this.engineGain && !this.limiterSeen) { const t = c.currentTime; this.engineGain.gain.cancelScheduledValues(t); this.engineGain.gain.setValueAtTime(0.42, t); this.engineGain.gain.setTargetAtTime(0.62, t + 0.06, 0.06); }      // (a short dip so the crack is heard)
     };
     if (within > 0) setTimeout(go, within * 1000); else go();
   }

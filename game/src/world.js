@@ -1326,7 +1326,7 @@ export class World {
     p.acc += (acc - p.acc) * (1 - Math.exp(-dt * 6));
     const slows = p.v > 0 && (p.v - v0) / dt < -3.0;
     p.brake += (((input.brake > 0 && !reversing) || (reversing && input.gas > 0) || slows ? 1 : 0) - p.brake) * (1 - Math.exp(-dt * 14));
-    p.steer += (input.steer - p.steer) * (1 - Math.exp(-dt * 13));      // quicker steering
+    p.steer += (input.steer - p.steer) * (1 - Math.exp(-dt * 17));      // quicker steering (17: a little more eager than the old 13)
     // >>> DRIVING one physics model at every speed (no more "lane change" that straightens the car by itself):
     //  - the wheels give the rotation (2.6 m wheelbase, steering up to 33°), and the wheel angle drops with speed so that
     //    lateral acceleration doesn't exceed the grip (≈1.1 g): at 30 km/h you turn tight, at 150 you take a real curve;
@@ -1336,7 +1336,7 @@ export class World {
     const live = this.crash && this.crash.on, L = 2.6, avB = Math.abs(p.v), margin = 1.4, yaw0 = p.yaw;
     const onSand = freePlay && this.smash.surf && !this.smash.air;
     const grip = (live ? 21 : 18) * (onSand ? 0.6 : 1) * (this.traction || 1);      // (WEATHER: less grip in the wet)      // arcade grip (≈1.8 g): you turn decisively at every speed
-    const dMax = Math.min(0.58, Math.atan(L * grip / Math.max(avB * avB, 0.01)));
+    const dMax = Math.min(0.58, Math.atan(L * grip * 1.15 / Math.max(avB * avB, 0.01)));      // (×1.15: the wheel turns a little further at speed; tight turns slow down unchanged)
     let drift = p.drift2 || 0;
     if (!Number.isFinite(drift)) drift = 0;
     let rel = p.yaw - base;

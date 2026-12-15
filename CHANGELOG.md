@@ -2,6 +2,11 @@
 
 What changed in each update of Low Sun. The same notes appear in the game, in the menu under **Play → What's new** (from `src/notes.js`).
 
+## Dec 15, 2026: Quicker steering, crisper exhaust
+
+- Steering is a little more eager: the wheels follow your input faster and turn a bit further at speed. Tight turns at low speed are unchanged.
+- Exhaust flames and pops sound sharper and quieter: a crisp crack instead of a big boom.
+
 ## Dec 15, 2026: A title screen and a new garage
 
 - A title screen: the game opens on a picture of the coast while it loads, then Play, the three modes (point at one to read what it is), the daily challenge, Garage, Party mode, Replays and Settings.

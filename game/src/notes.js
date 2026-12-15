@@ -4,6 +4,13 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-15b', date: 'Dec 15, 2026', title: 'Quicker steering, crisper exhaust',
+    items: [
+      'Steering is a little more eager: the wheels follow your input faster and turn a bit further at speed. Tight turns at low speed are unchanged.',
+      'Exhaust flames and pops sound sharper and quieter: a crisp crack instead of a big boom.',
+    ],
+  },
+  {
     id: '2026-12-15a', date: 'Dec 15, 2026', title: 'A title screen and a new garage',
     items: [
       'A title screen: the game opens on a picture of the coast while it loads, then Play, the three modes (point at one to read what it is), the daily challenge, Garage, Party mode, Replays and Settings.',
