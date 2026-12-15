@@ -37,6 +37,7 @@ import { tr } from './i18n.js';      // LANGUAGE (it loads the chosen language's
 import { Challenge, sendChallenge, readChallenge } from './challenge.js';
 import { Unlocks } from './unlocks.js';
 import { eventOfWeek } from './events.js';
+import { Title } from './title.js';
 import { onPortal, portalLoaded, portalPlaying, portalHappy, portalBreak, portalAdOn, portalParam, startPortal, portalMuteWatch } from './portal.js';
 import { Party } from './party.js';
 import { Occupants } from './occupants.js';
@@ -154,6 +155,9 @@ if (radioBtn) {
   var noiseTex = makeTexture(gl, 256, 256, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, wrap: gl.REPEAT, data: nd, mips: true });
   var palmTex = makeTexture(gl, 1024, 2, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.NEAREST, data: world.palmTable });
 }
+// LOADING: the shaders compile in the background from here to Program.settle (the page doesn't freeze meanwhile)
+Program.begin();
+if (Q.get('coldgl')) Program.salt = `\nconst float LS_COLD_${Date.now()} = 0.0;\n`;
 // >>> SMASH
 const smash = new Smash({ gl, world, crash, score, sound, palmTex });
 // <<< SMASH
@@ -176,6 +180,9 @@ try {
   P.up = new Program(gl, FS_VS, UP_FS, 'bloom-upsample');
   P.comp = new Program(gl, FS_VS, COMPOSITE_FS, 'composite');
   P.final = new Program(gl, FS_VS, FINAL_FS, 'final');
+  // the traffic cars' shader (ray-traced) can take 20 s or more to compile the first time on some Windows drivers: the game doesn't wait
+  // for it, the cars appear when it is ready, and Play on the title waits for it (see graphicsReady)
+  await Program.settle(gl, () => { const l = document.querySelector('#title .tt-lt'); if (l) l.textContent = 'Preparing the graphics…'; }, [P.car], (e) => fail(String(e.message || e)));
 } catch (e) { fail(String(e.message || e)); throw e; }
 
 // --- geometry ---
@@ -336,6 +343,7 @@ const keys = new Set();
 const pointers = new Map();
 const tilt = { on: false, raw: 0, asked: false, off: Q.get('tilt') === '0' };
 let userActive = false, hintTimer = 0;
+let title = null;      // TITLE: the title screen (title.js), while it is up the game's input waits
 function onOrient(e) {
   if (e.beta == null || e.gamma == null) return;
   const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
@@ -354,6 +362,7 @@ function askTilt() {
   } else addEventListener('deviceorientation', onOrient);
 }
 function gesture() {
+  if (title && title.on) return;      // TITLE: the first tap belongs to the title screen
   demoInput();      // DEMO
   sound.start();
   askTilt();
@@ -371,6 +380,7 @@ canvas.addEventListener('pointercancel', pUp);
 canvas.addEventListener('touchend', () => askTilt(), { passive: true });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
+  if (title && title.on) { if (e.key !== 'Escape' && e.key !== 'Tab') { if (!e.repeat) title.key(e.key); if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); } return; }      // TITLE: Enter or Space plays
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
   if (e.key === 'm' || e.key === 'M') sound.setMuted(!sound.muted);
@@ -424,6 +434,7 @@ function pollPad() {
   const was = pad.sw; pad.sw = sw;
   const edge = (i) => { const now = pr(i), w = !!pad.prev[i]; pad.prev[i] = now; return now && !w; };
   const eA = edge(0), eB = edge(1), eX = edge(2), eY = edge(3), eStart = edge(9), any = g.buttons.some((_, i) => pr(i) || b(i) > 0.2) || g.axes.some(a => Math.abs(a || 0) > 0.3);
+  if (title && title.on && (eA || eStart)) { title.key('Enter'); return; }      // TITLE: A or Start plays
   if (!pad.on) { pad.on = true; if (!pad.hintSet && hint) { pad.hintSet = true; hint.textContent = PAD_HINT; if (Q.get('hud') !== '0' && !CAP) hint.classList.add('on'); } }
   if (boothHidden) { pad.steer = pad.gas = pad.brake = pad.hand = 0; return; }
   if (sw || was) { pad.steer = pad.gas = pad.brake = pad.hand = 0; return; }     // screen change: no throttle or brake
@@ -462,7 +473,7 @@ const demoBox = document.createElement('div');
 demoBox.id = 'demo'; demoBox.innerHTML = '<b>DEMO</b> · press any button to drive<small>© 2026 Berdal Productions</small>';
 if (Q.get('hud') !== '0' && !CAP) document.body.appendChild(demoBox);
 function demoStart() {
-  if (!DEMO_OK || demo.on) return;
+  if ((!DEMO_OK && !(title && title.on && !title.starting)) || demo.on) return;
   if (crash.playerDyn || crash.fadePhase || crash.bodies.length) crash.clearAll();
   if (!crash.on) crash.setMode(true);
   demo.on = true; demo.t = 0; demo.phase = 'drive'; demo.cleared = false; demo.force = false; bot.t = 1; bot.lane = world.p.d > 3.7 ? 5.45 : 1.95;
@@ -489,11 +500,11 @@ function newRace() {
   const p = world.p; p.v = world.cruise; p.yaw = 0; p.drift2 = 0; p.rLacet = 0; p.steer = 0; p.roll = 0; p.pitch = 0; p.brake = 0;
   if (crash.pb) { crash.pb.vs = p.v; crash.pb.vd = 0; }
 }
-function demoInput() { demo.idle = 0; demoStop(); }
+function demoInput() { if (title && title.on) return; demo.idle = 0; demoStop(); }      // (TITLE: the demo drives behind the title screen)
 ['pointerdown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => demoInput(), { passive: true, capture: true }));
 function demoVisible() { if (demo.idle > 2) { demoStop(); demo.idle = DEMO_IDLE; demoStart(); } }
 function demoFrame(dt) {
-  if (!DEMO_OK) return;
+  if (!DEMO_OK && !(title && title.on && !title.starting)) return;
   // a player watching their own crash touches nothing: we don't count that time
   if (!demo.on && !crash.playerDyn && !crash.fadePhase) demo.idle += dt;
   if (!demo.on) { if (demo.idle >= DEMO_IDLE) demoStart(); return; }
@@ -661,7 +672,8 @@ function project(x, y, z) {
 
 // >>> MESH the player's car as a real mesh; until it is loaded (or with ?mesh=0), the ray-traced car stays
 const heroMesh = new CarMesh(gl);
-if (Q.get('mesh') !== '0') heroMesh.load(Q.get('glb') || 'car/coupe.glb').then(() => { window.__mesh = heroMesh.tris; }).catch(e => console.warn(String(e)));
+const heroLoad = Q.get('mesh') === '0' ? Promise.resolve() : heroMesh.load(Q.get('glb') || 'car/coupe.glb');      // (TITLE: the menu waits for the car)
+if (Q.get('mesh') !== '0') heroLoad.then(() => { window.__mesh = heroMesh.tris; }).catch(e => console.warn(String(e)));
 // >>> PEDESTRIANS 3D pedestrians near the camera; without their files (or with ?pietons=0), the flat silhouettes stay everywhere
 const pietons = new Pedestrians3d(gl);
 const occupants = new Occupants({ world, crash });      // OCCUPANTS
@@ -1003,15 +1015,19 @@ function render() {
 
   // cars, ray-traced
   gl.enable(gl.CULL_FACE); gl.cullFace(CULL);
-  setCommon(P.car);
-  gl.bindVertexArray(carVao);
-  P.car.set('uEnv', 2); P.car.set('uEnvOn', ENV.on ? 1 : 0);
-  P.car.set('uBoxC', 0, 0.78, 0); P.car.set('uBoxH', 1.09, 0.80, 2.50);
+  const carOk = !!P.car.ok;      // LOADING: the cars' shader may still be compiling (first visit after an update)
+  if (carOk) {
+    setCommon(P.car);
+    gl.bindVertexArray(carVao);
+    P.car.set('uEnv', 2); P.car.set('uEnvOn', ENV.on ? 1 : 0);
+    P.car.set('uBoxC', 0, 0.78, 0); P.car.set('uBoxH', 1.09, 0.80, 2.50);
+  }
   heroCar = null;
   for (const c of drawList) {
     // >>> MESH
     if (c.hero && heroUsesMesh()) { heroCar = c; continue; }
     // <<< MESH
+    if (!carOk) continue;
     const b = world.road.at(c.s, tA);
     P.car.set('uCarPos', b.x + Math.cos(b.th) * c.d - ox, 0, b.z - Math.sin(b.th) * c.d - oz);
     P.car.set('uCarRot', carMatrix(c.heading, c.roll, c.pitch, carRot));
@@ -1079,6 +1095,7 @@ function render() {
   // >>> CRASH reset fade, reduced blur during slow motion
   pr.set('uExposure', P_EXPOSURE * ciel.expo * crash.expo).set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1)) * crash.blurK);
   if (photo.on) pr.set('uBlur', photo.v.vitesse * 0.125);      // PHOTO: optional speed blur
+  if (garSaved) pr.set('uBlur', 0);      // GARAGE: a sharp car
   if (!POST && !photo.on) pr.set('uBloomK', 0).set('uRays', 0).set('uBlur', 0);
   // <<< CRASH
   // >>> DEPTH of field during crash shots: the focus follows the camera's subject. Aperture of a cinema lens
@@ -1170,7 +1187,7 @@ function adapt(ms) {
 }
 
 const fpsBox = document.getElementById('fps');      // GRAPHICS: shown according to cfg.s.fps
-let last = 0, fAcc = 0, fN = 0, tNextFrame = 0;
+let last = 0, fAcc = 0, fN = 0, tNextFrame = 0, firstFrame = false, onFirstFrame = null;
 function loop(now) {
   requestAnimationFrame(loop);
   pollPad();   // GAMEPAD: read even when hidden, for the booth's screen change
@@ -1193,12 +1210,17 @@ function loop(now) {
   if (P !== pauseVue) { pauseVue = P; document.documentElement.classList.toggle('paused', P); keys.clear(); pointers.clear(); tactile.releaseAll(); }
   sound.pause(!P ? false : (replay.isOpen || daily.countdown > 0 || portalAdOn()) ? 'silence' : 'lobby');
   portalPlaying(!P && userActive && !demo.on);      // PORTALS: play is going on, or not      // PAUSE: menu music, or silence (viewer, countdown)
+  // GARAGE: the camera circles the car, drawn every frame; checked out here so that closing the menu (Esc) gives the HUD back
+  const gar = P && menu.open && menu.tab === 'garage' && !photo.on;
+  if (!gar && garSaved) garageRestore();
+  if (gar !== garView) { garView = gar; document.documentElement.classList.toggle('garage', gar); }      // (the HUD steps aside)
   if (P) {
     resize();
     if (photo.on) photoCamera();
+    if (gar) garageCamera(dtR);
     // PERFORMANCE: under the menu the picture hardly moves: redrawn a few times a second, and at once when a setting changes
     // (time, weather, paint… are previewed live), so the GPU rests and the menu scrolls smoothly on a phone
-    if (!menu.open || pausedDirty || (pausedN++ % 6) === 0) { render(); pausedDirty = false; }
+    if (!menu.open || gar || pausedDirty || (pausedN++ % 6) === 0) { render(); pausedDirty = false; }
     if (photo.on && photo.askFor) photo.take();
     replay.frame(dtR, true, false, null);
     return;
@@ -1206,6 +1228,7 @@ function loop(now) {
   // <<< PAUSE
   adapt(ms);
   tick(dtR);
+  if (!firstFrame) { firstFrame = true; if (onFirstFrame) onFirstFrame(); }      // TITLE
   replay.frame(dtR, false, crash.playerDyn || crash.ts < 0.97 || !!(score.seriesOf && !score.seriesOf.nm), hudReplay());      // REPLAY
   if (fpsBox && cfg.s.fps) { fAcc += ms; fN++; if (fAcc > 500) { fpsBox.textContent = `${(1000 * fN / fAcc).toFixed(0)} fps · ${T.scene.w}×${T.scene.h}${LDR ? ' · 8-bit' : ''}`; fAcc = 0; fN = 0; } }
 }
@@ -1225,6 +1248,9 @@ if (fpsBox) fpsBox.style.display = cfg.s.fps ? 'block' : 'none';
 
 // >>> SETTINGS each setting applies right away (graphics, sound, controls, comfort)
 const HUD = Q.get('hud') !== '0' && !CAP;
+// TITLE: a title screen on the game's own start; not in the booth (its demo is the attraction), not in tests, not with ?title=0
+const TITLE_ON = HUD && !DEMO_OK && Q.get('title') !== '0';
+if (!TITLE_ON) document.getElementById('title')?.remove();
 let reflSeen = cfg.s.refl;
 function applySettings(s) {
   if (crash.pb && !crash.playerDyn) crash.pb.shape = bodyNow().shape;      // UNLOCKS: the body also sets the crash physics (size, crumple points)
@@ -1324,11 +1350,11 @@ function startChallenge(run) {
 }
 // PORTALS: an ad break before another run (nothing happens without a portal)
 function withBreak(fn) { portalBreak(() => sound.suspend(), () => sound.resume()).then(fn); }
-if (challenge.pending && HUD) setTimeout(() => challenge.intro(startChallenge, () => {}), 700);
+if (challenge.pending && HUD && !(title && title.on) && !TITLE_ON) setTimeout(() => challenge.intro(startChallenge, () => {}), 700);
 // PORTALS: a challenge can also come through the portal's own sharing link (read once its SDK is ready)
 if (onPortal && HUD && !challenge.pending) startPortal().then(() => {
   const c = readChallenge(new URLSearchParams({ vs: portalParam('vs') || '', by: portalParam('by') || '' }));
-  if (c && !challenge.busy) { challenge.pending = c; challenge.intro(startChallenge, () => {}); }
+  if (c && !challenge.busy) { challenge.pending = c; if (!(title && title.on)) challenge.intro(startChallenge, () => {}); }
 });
 // <<< CHALLENGE
 function quitDaily() { eventConditions(false); daily.quit(); score.daily = null; score.resetCar(); daily.updateChip(NOMS[mode]); fantome.active = false; if (party.on) party.close(); }
@@ -1378,6 +1404,42 @@ function hudReplay() {
 }
 // photo mode camera: orbits the player's car, wherever it is (even mid-roll)
 const tP = {};
+// GARAGE: a slow turn around the player's car, the car framed in the part of the screen the panel leaves free
+let garYaw = 0.7, garSaved = null, garView = false;
+function garageCamera(dt) {
+  const c = drawList[0]; if (!c) return;
+  if (!garSaved) garSaved = { pos: cam.pos, f: cam.f, r: cam.r, u: cam.u, tanX: cam.tanX, tanY: cam.tanY, proj: proj.slice(), view: view.slice(), vp: vp.slice() };
+  garYaw += dt * 0.28;
+  const b = world.road.at(c.s, tP), y = c.y || 0;
+  const t = [b.x + Math.cos(b.th) * c.d - world.origin.x, y + 0.55, b.z - Math.sin(b.th) * c.d - world.origin.z];
+  const h = c.heading + Math.PI + garYaw, el = 0.2;
+  // where the panel is: beside it (wide screen) or under it (phone held upright); the car goes in the middle of what is left
+  const W = innerWidth, H = innerHeight, card = document.querySelector('#menu .mn-card')?.getBoundingClientRect();
+  let ox = 0, oy = 0;
+  if (card) { if (card.width < W * 0.85) ox = Math.min(0.6, card.right / W); else if (card.height < H * 0.9) oy = Math.min(0.6, card.height / H); }
+  const aspect = canvas.width / canvas.height;
+  let tanY = Math.tan(32.5 * Math.PI / 180) * 9 / 16;
+  if (aspect < 16 / 9) tanY = Math.min(Math.tan(37 * Math.PI / 180), Math.tan(32.5 * Math.PI / 180) / aspect);
+  if (oy) tanY *= 0.8;
+  // far enough back that the whole car (about 6.5 m with room around it) fits in the free part
+  const free = ox ? 1 - ox : 1, freeH = oy ? 1 - oy : 1;
+  const R = Math.max(6.5, Math.min(18, Math.max(6.5 / (2 * tanY * aspect * free), 4.2 / (2 * tanY * freeH))));
+  const pos = [t[0] + Math.sin(h) * Math.cos(el) * R, Math.max(t[1] + Math.sin(el) * R, (c.dynPos ? 0 : y) + 0.3), t[2] + Math.cos(h) * Math.cos(el) * R];
+  const f0 = v3.norm([t[0] - pos[0], t[1] - pos[1], t[2] - pos[2]]);
+  const r0 = v3.norm([f0[2], 0, -f0[0]]), u0 = v3.cross(f0, r0);
+  const k = R * tanY, aim = [t[0] - r0[0] * ox * k * aspect - u0[0] * oy * k, t[1] - r0[1] * ox * k * aspect - u0[1] * oy * k, t[2] - r0[2] * ox * k * aspect - u0[2] * oy * k];
+  const f = v3.norm([aim[0] - pos[0], aim[1] - pos[1], aim[2] - pos[2]]);
+  const r = v3.norm([f[2], 0, -f[0]]), u = v3.cross(f, r);
+  cam.pos = pos; cam.f = f; cam.r = r; cam.u = u; cam.tanY = tanY; cam.tanX = tanY * aspect;
+  perspective(proj, 2 * Math.atan(tanY), aspect, 0.3, 26000);
+  viewFromBasis(view, r, u, f, pos);
+  mul4(vp, proj, view);
+}
+function garageRestore() {
+  const g = garSaved; garSaved = null;
+  cam.pos = g.pos; cam.f = g.f; cam.r = g.r; cam.u = g.u; cam.tanX = g.tanX; cam.tanY = g.tanY;
+  proj.set(g.proj); view.set(g.view); vp.set(g.vp); pausedDirty = true;
+}
 function photoCamera() {
   const c = drawList[0]; if (!c) return;
   const b = world.road.at(c.s, tP), y = c.y || 0;
@@ -1523,6 +1585,10 @@ const menu = new Menu({ cfg, visible: HUD, host: {
   lecon: () => { if (daily.active) quitDaily(); setMode('crash'); tuto.startIt(); },
   gallery: (el) => replay.gallery(el),
   blocked: () => photo.on || replay.isOpen,
+  titleOn: () => !!(title && title.on),
+  toTitle: () => { if (title) title.reopen(); },      // TITLE: "Title screen" in the pause menu
+  hasTitle: () => !!title,      // TITLE: the menu opened from the title screen says Back
+  garageSpin: (dx) => { garYaw += dx * 0.012; },      // GARAGE: a drag turns the car
   escape: () => {
     if (replay.isOpen) { replay.close(); return true; }
     if (photo.on) { photo.toggle(false); return true; }
@@ -1559,6 +1625,36 @@ if (CAP) {
   window.__shot = (q = 0.92) => canvas.toDataURL('image/jpeg', q);
   window.__ready = true;
 } else requestAnimationFrame(loop);
+// >>> TITLE the title screen: the menu once the world is drawn and the car is in, then Play → sound → the game
+if (TITLE_ON) {
+  const modeAtStart = modeLibre;
+  title = new Title({ isTouch, host: {
+    mode: () => modeAtStart,
+    dailyInfo: () => daily.info(),
+    challenge: () => (challenge.pending ? { name: challenge.pending.name, text: `${challenge.pending.mode === 'nearmiss' ? 'Near Miss' : 'Crash'} · ${challenge.pending.lengthSec} s · ${challenge.pending.pts.toLocaleString('en-US')}` } : null),
+    openMenu: (tab) => menu.toggle(true, tab),
+    begin: () => { demo.idle = -1e9; demoStop(); sound.start(); askTilt(); },      // (the demo doesn't come back during the loading screen)      // (in the click itself: the browser lets the sound start)
+    graphicsReady: () => !!P.car.ok,      // LOADING: the cars' shader
+    soundProgress: () => ({ done: sound.loadDone || 0, total: sound.loadN || 0, ready: !!sound.pret, failed: !sound.ctx || !!sound.loadFail }),
+    back: () => {      // TITLE: back from the pause menu: the run ends, the demo car drives behind the menu again
+      if (daily.active) quitDaily();
+      if (party.isOpen) party.close?.();
+      userActive = false; demo.idle = DEMO_IDLE; demoStart();
+    },
+    go: (what, chosen) => {
+      demoStop(); demo.idle = 0; userActive = true; hintTimer = 3.5;
+      if (what === 'daily') { withBreak(startDaily); return; }
+      setMode(chosen || modeAtStart);
+      if (what === 'party') { party.ouvrir(); return; }
+      if (challenge.pending) challenge.intro(startChallenge, () => {});
+    },
+  } });
+  title.setProgress(0.45, 'Building the boulevard…');
+  const firstDrawn = new Promise((ok) => { if (firstFrame) ok(); else onFirstFrame = ok; });
+  firstDrawn.then(() => { title.setProgress(0.7, 'Starting the engine…'); demo.idle = DEMO_IDLE; });      // the demo car drives behind the menu
+  Promise.all([firstDrawn, Promise.race([heroLoad.catch(() => {}), new Promise((ok) => setTimeout(ok, 8000))])]).then(() => title.showMenu());
+}
+// <<< TITLE
 // PORTALS: the game is loaded once its first frames are drawn
 if (onPortal) requestAnimationFrame(() => requestAnimationFrame(() => portalLoaded()));
 if (onPortal) portalMuteWatch((m) => sound.setMuted(m));      // PORTALS: the portal's mute switch

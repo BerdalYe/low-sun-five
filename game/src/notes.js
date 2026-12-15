@@ -4,6 +4,17 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-15a', date: 'Dec 15, 2026', title: 'A title screen and a new garage',
+    items: [
+      'A title screen: the game opens on a picture of the coast while it loads, then Play, the three modes (point at one to read what it is), the daily challenge, Garage, Party mode, Replays and Settings.',
+      'A loading screen after Play, with a tip, while the sounds load.',
+      'Back to the title screen any time: Esc, then Title screen at the bottom of the menu.',
+      'No more freeze on the first start after an update: on some Windows PCs the cars\' graphics took up to 47 seconds to prepare and the page stopped responding. They now take about half as long, in the background, and the title screen comes up in a few seconds.',
+      'The menu is a panel down the side, in the same style as the title, with the game in view beside it. Opened from the title it says Back, not Paused.',
+      'Garage: the camera circles your car while you pick, round colour swatches in tidy rows, and the chosen colour is named. Drag beside the menu to turn the car.',
+    ],
+  },
+  {
     id: '2026-12-13b', date: 'Dec 13, 2026', title: 'Drive on after a crash',
     items: [
       'Wet roads at night look real: each streetlight leaves a long, soft streak instead of a bright golden smear.',

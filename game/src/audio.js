@@ -142,11 +142,12 @@ export class Sound {
   async loadAll() {
     const ctx = this.ctx;
     const r = await fetch('sons/sons.json');
-    if (!r.ok) throw new Error('sound list not found');
+    if (!r.ok) { this.loadFail = true; throw new Error('sound list not found'); }
     const M = this.manifest = await r.json();
     const read = async (f) => { const a = await (await fetch('sons/' + f + '?v=' + (M.version || 1))).arrayBuffer(); return await new Promise((ok, ko) => ctx.decodeAudioData(a, ok, ko)); };
     const names = [...M.boucles, ...M.coups];
-    await Promise.all(names.map(async (n) => { try { const b = await read(n + '.mp3'); this.buf[n] = M.boucles.includes(n) ? this.loopNode(b) : b; } catch (e) { console.warn('missing sound: ' + n); } }));
+    this.loadN = names.length; this.loadDone = 0;      // TITLE: the loading screen's bar
+    await Promise.all(names.map(async (n) => { try { const b = await read(n + '.mp3'); this.buf[n] = M.boucles.includes(n) ? this.loopNode(b) : b; } catch (e) { console.warn('missing sound: ' + n); } this.loadDone++; }));
     this.startIt();
     this.pret = true; this.tReady = ctx.currentTime;
     this.master.gain.setTargetAtTime(this.muted ? 0 : 0.7 * this.lvl.vol, ctx.currentTime, 0.6);

@@ -38,6 +38,7 @@
   history.replaceState(null, '', location.pathname + location.search);
 })();
 </script>
+<link rel="preload" as="image" href="title-1600.webp" imagesrcset="title-960.webp 960w, title-1600.webp 1600w" imagesizes="100vw" fetchpriority="high">      <!-- TITLE: the picture behind the loading screen -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/favicon.svg?v=2">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=2">
@@ -199,10 +200,94 @@ html.photo #lookbtn { visibility: hidden; }
 body:has(#menu.on) #demo, body:has(#menu.on) #hint { opacity: 0; }      /* the menu card is translucent: you don't read the demo through it */
 #demo small { position: absolute; left: 50%; top: calc(100% + 9px); transform: translateX(-50%); font-size: 11px; font-weight: 500; letter-spacing: .08em; opacity: .7; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 /* <<< DEMO */
+/* >>> TITLE */
+#title { position: fixed; inset: 0; z-index: 18; color: #fff; font-family: Focal, system-ui, sans-serif; display: flex; align-items: flex-end; overflow: hidden;
+  background: #1a1210; transition: background .9s, opacity .6s; }
+/* a real picture of the game (the same chase view as the live demo behind the menu): it fades away once the 3D is there */
+#title .tt-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; transform-origin: 50% 70%;
+  animation: ttzoom 24s ease-out both; transition: opacity 1.1s; }
+@keyframes ttzoom { from { transform: scale(1.0); } to { transform: scale(1.07); } }
+#title::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(0deg, rgba(10,6,14,.9) 0%, rgba(10,6,14,.6) 34%, rgba(10,6,14,.12) 62%, rgba(10,6,14,0) 80%), linear-gradient(90deg, rgba(10,6,14,.45) 0%, rgba(10,6,14,0) 55%); }
+#title .tt-in, #title .tt-foot { transition: opacity .25s; }
+body:has(#menu.on) #title .tt-in, body:has(#menu.on) #title .tt-foot { opacity: 0; pointer-events: none; }      /* the Garage or Settings panel over the title: the title's own buttons step aside */
+#title .tt-bg { z-index: 0; } #title::before { z-index: 1; } #title .tt-in, #title .tt-foot { z-index: 2; }      /* picture, then the shade, then the words */
+#title.menu, #title.going { background: transparent; }
+#title.menu .tt-bg, #title.going .tt-bg { opacity: 0; }
+#title.out { opacity: 0; pointer-events: none; }
+#title[hidden] { display: none; }
+#title .tt-in { position: relative; width: min(100% - 40px, 440px); margin: 0 0 max(7vh, calc(env(safe-area-inset-bottom) + 24px)) max(6vw, calc(env(safe-area-inset-left) + 20px)); }
+#title .tt-logo { margin: 0; font-size: clamp(54px, 10vw, 112px); font-weight: 700; line-height: .92; letter-spacing: -.035em; text-shadow: 0 2px 30px rgba(0,0,0,.35); }
+#title .tt-tag { margin: 10px 0 22px; font-size: 16px; opacity: .85; }
+#title .tt-load { display: flex; align-items: center; gap: 12px; }
+#title.menu .tt-load, #title.going .tt-load { display: none; }
+#title .tt-bar { position: relative; flex: 1; max-width: 260px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+#title .tt-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 2px; background: #ffff00; transition: width .25s; }
+#title.ld0 .tt-bar i { width: 35%; animation: ttsweep 1.3s ease-in-out infinite; }
+@keyframes ttsweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+#title .tt-lt { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; opacity: .8; }
+#title .tt-menu { display: flex; flex-direction: column; gap: 10px; opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s; }
+#title.menu .tt-menu, #title.going .tt-menu { opacity: 1; transform: none; }
+#title button { border: 0; color: #fff; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#title .tt-play { display: flex; align-items: center; justify-content: space-between; padding: 17px 22px; border-radius: 14px; background: #ffff00; color: #14110c; font-size: 22px; box-shadow: 0 10px 30px rgba(255,255,0,.18); }
+#title .tt-play b { font-weight: 700; letter-spacing: .02em; }
+#title .tt-key { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; opacity: .55; }
+#title .tt-play:hover { background: #ffff55; }
+#title .tt-modes { display: flex; padding: 4px; border-radius: 12px; background: rgba(255,255,255,.08); }
+#title .tt-modes button { flex: 1; padding: 10px 4px; border-radius: 9px; background: none; font-size: 14px; font-weight: 600; opacity: .7; }
+#title .tt-modes button.on { background: rgba(255,255,255,.16); opacity: 1; }
+#title .tt-modes button:hover { opacity: 1; }
+#title .tt-md { min-height: 2.7em; margin: -2px 2px 0; font-size: 13px; line-height: 1.35; opacity: .8; }
+#title .tt-daily, #title .tt-ch { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px; border-radius: 12px; text-align: left;
+  background: rgba(12,10,8,.55); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+#title .tt-ch { background: rgba(255,255,0,.12); box-shadow: inset 0 0 0 1.5px rgba(255,255,0,.6); }
+#title .tt-daily small, #title .tt-ch small { font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #ffff00; }
+#title .tt-daily b, #title .tt-ch b { font-size: 17px; }
+#title .tt-daily span, #title .tt-ch span { font-size: 13px; opacity: .8; }
+#title .tt-daily i { font-style: normal; opacity: .75; }
+#title .tt-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#title .tt-row button { padding: 11px 4px; border-radius: 10px; background: rgba(255,255,255,.1); font-size: 13px; font-weight: 600; }
+#title .tt-row button:hover, #title .tt-daily:hover { background: rgba(255,255,255,.18); }
+#title button:focus-visible { outline: 2px solid #ffff00; outline-offset: 2px; }
+#title .tt-going { display: flex; flex-direction: column; gap: 10px; }
+#title .tt-going .tt-bar { flex: none; max-width: none; }
+#title .tt-tip { margin: 10px 0 0; font-size: 14px; line-height: 1.45; opacity: .85; }
+#title .tt-tip b { color: #ffff00; margin-right: 6px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; }
+#title .tt-foot { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); margin: 0; font-size: 11px; opacity: .5; }
+@media (max-width: 560px) {
+  #title { align-items: flex-end; justify-content: center; }
+  #title .tt-in { margin: 0 auto max(5vh, calc(env(safe-area-inset-bottom) + 30px)); }
+  #title .tt-tag { margin-bottom: 18px; }
+  #title .tt-row { grid-template-columns: 1fr 1fr; }
+  #title .tt-foot { left: 0; right: 0; text-align: center; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #title .tt-in { margin-bottom: 12px; width: min(100% - 40px, 520px); }
+  #title .tt-logo { font-size: 44px; } #title .tt-tag { margin: 4px 0 10px; font-size: 13px; }
+  #title .tt-menu { gap: 7px; } #title .tt-play { padding: 11px 18px; font-size: 18px; }
+  #title .tt-daily { padding: 8px 14px; } #title .tt-daily b { font-size: 15px; }
+  #title .tt-row button { padding: 8px 4px; }
+}
+/* while the title screen is up, the game's own HUD stays out of sight */
+html.titling #score, html.titling #hint, html.titling #speedo, html.titling .hudbtn, html.titling #radiobtn, html.titling .hudchip, html.titling #lookbtn,
+html.titling #fsbtn, html.titling #pave, html.titling #demo, html.titling #tuto, html.titling #sub, html.titling #radio, html.titling #rtoast, html.titling #heat, html.titling #fin { visibility: hidden !important; }
+/* <<< TITLE */
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0"></canvas>
+<!-- >>> TITLE the title screen: here in the page so it shows at once; src/title.js runs it once the game has loaded -->
+<div id="title" class="ld0" role="dialog" aria-label="Low Sun">
+  <img class="tt-bg" src="title-1600.webp" srcset="title-960.webp 960w, title-1600.webp 1600w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
+  <div class="tt-in">
+    <h1 class="tt-logo">Low Sun</h1>
+    <p class="tt-tag">Drive the coast at sunset. Crash for points.</p>
+    <div class="tt-load"><div class="tt-bar"><i></i></div><span class="tt-lt">Loading</span></div>
+    <div class="tt-menu"></div>
+  </div>
+  <p class="tt-foot">© 2026 Berdal Productions</p>
+</div>
+<!-- <<< TITLE -->
 <div id="hint"></div>
 <div id="fps"></div>
 <div id="err"></div>

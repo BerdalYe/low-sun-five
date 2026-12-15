@@ -1,9 +1,13 @@
 // Small WebGL2 tools: programs, render targets, matrices.
 
-function compile(gl, type, src, name) {
+function compile(gl, type, src, name, later) {
   const sh = gl.createShader(type);
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
+  if (!later) check(gl, sh, type, src, name);
+  return sh;
+}
+function check(gl, sh, type, src, name) {
   if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
     const log = gl.getShaderInfoLog(sh) || '';
     const lines = src.split('\n');
@@ -15,23 +19,60 @@ function compile(gl, type, src, name) {
     }
     throw new Error(`Shader ${name} ${type === gl.VERTEX_SHADER ? 'VS' : 'FS'}\n${log}\n${ctx}`);
   }
-  return sh;
 }
 
 export class Program {
   static globals = {};
   static gver = 1;
   static global(k, a, b, c, d) { Program.globals[k] = [a, b, c, d]; Program.gver++; }
+  // LOADING: between Program.begin() and Program.settle(), programs compile in the background (KHR_parallel_shader_compile):
+  // the page stays alive instead of freezing for seconds while the graphics driver works (Chrome on Windows, the first time)
+  static batch = null;
+  static salt = '';      // (test: ?coldgl=1 makes every shader new to the driver's cache, as on a first visit)
+  static begin() { Program.batch = []; }
+  // later: programs not waited for (they finish in the background; p.ok says when they can draw, onLateError if they fail)
+  static async settle(gl, onWait, later = [], onLateError = null) {
+    const ext = gl.getExtension('KHR_parallel_shader_compile');
+    const all = Program.batch || []; Program.batch = null;
+    const list = ext ? all.filter((p) => !later.includes(p)) : all;
+    if (ext) for (const p of all) if (later.includes(p)) {
+      const poll = () => {
+        if (!gl.getProgramParameter(p.p, ext.COMPLETION_STATUS_KHR)) return setTimeout(poll, 100);
+        try { p.finish(); } catch (e) { if (onLateError) onLateError(e); else throw e; }
+      };
+      setTimeout(poll, 100);
+    }
+    if (ext) {
+      gl.flush();
+      let waited = false;
+      const t0 = performance.now(); Program.times = {};
+      if (Program.salt) for (const p of all) if (later.includes(p)) { const w = () => gl.getProgramParameter(p.p, ext.COMPLETION_STATUS_KHR) ? (window.__lateMs = Math.round(performance.now() - t0)) : setTimeout(w, 50); w(); }      // (how long each one took: window.__shaderTimes, for the ?coldgl=1 test)
+      while (list.some((p) => { const ok = gl.getProgramParameter(p.p, ext.COMPLETION_STATUS_KHR); if (ok && !(p.name in Program.times)) Program.times[p.name] = Math.round(performance.now() - t0); return !ok; })) {
+        if (!waited && onWait) { waited = true; onWait(); }
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    }
+    for (const p of list) p.finish();
+    if (Program.salt) window.__shaderTimes = Program.times;
+  }
   constructor(gl, vs, fs, name) {
     this.gl = gl;
     this.name = name;
+    const later = !!Program.batch;
     const p = gl.createProgram();
-    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs, name));
-    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs, name));
+    if (Program.salt) { vs += Program.salt; fs += Program.salt; }
+    const v = compile(gl, gl.VERTEX_SHADER, vs, name, later), f = compile(gl, gl.FRAGMENT_SHADER, fs, name, later);
+    gl.attachShader(p, v); gl.attachShader(p, f);
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Link ${name}: ${gl.getProgramInfoLog(p)}`);
     this.p = p;
     this.u = {};
+    if (later) { this.src = [v, vs, f, fs]; Program.batch.push(this); } else this.finish();
+  }
+  finish() {
+    const gl = this.gl, p = this.p;
+    if (this.src) { const [v, vs, f, fs] = this.src; this.src = null; check(gl, v, gl.VERTEX_SHADER, vs, this.name); check(gl, f, gl.FRAGMENT_SHADER, fs, this.name); }
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Link ${this.name}: ${gl.getProgramInfoLog(p)}`);
+    this.ok = true;
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) {
       const info = gl.getActiveUniform(p, i);

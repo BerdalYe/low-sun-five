@@ -200,6 +200,9 @@ uniform vec3 uBoxH;
 uniform vec4 uCarRoad;    // s, d, road heading, wheel angle
 uniform vec4 uCarState;   // brake, steering, speed, 1 = player's car
 uniform vec3 uPaint;
+// LOADING: always 0 (never set). A loop that starts from it can't be unrolled: Direct3D's compiler (Chrome on Windows) otherwise copied
+// the whole shape into each of the march's 64 steps, and the first compile of this shader took 47 s, freezing the page
+uniform int uZero;
 uniform vec3 uPaint2;
 uniform float uStripes;
 uniform vec3 uShape;
@@ -752,23 +755,41 @@ void main(){
   // >>> DETAIL the march keeps the distance read at the hit point: the shape isn't re-read afterwards (material and frames are already up to date),
   // and the normal makes do with three reads instead of four. These two saved evaluations pay for the dressing.
   float dHit = 0.0;
-  for (int i = 0; i < 64; i++) {
-    float dd = map(ro + rd * t);
-    if (dd < 0.0012 * (1.0 + t * 0.03)) { hit = true; dHit = dd; break; }
-    t += dd;
-    if (t > tF) break;
+  // LOADING: ONE call of the shape for the whole pixel, in one loop that goes through its stages: the march, then the normal (3 reads),
+  // the hollows (2), the car's shadow on itself (up to 14). Direct3D's compiler (Chrome on Windows) copies the shape into every place
+  // it is called: with four calls the first compile of this shader took 36 to 47 s and froze the page. Same reads, same picture.
+  vec3 p = ro, n = vec3(0.0), sl = uSunDir * uCarRot;
+  float m = 0.0, mTrou = 0.0, mZo = 0.0, mYo = 0.0, mPiece = 0.0;
+  float a1 = 0.0, a2 = 0.0, ts = 0.06, sh = 1.0;
+  bool selfSh = false;
+  int stage = 0, k = 0;
+  for (int i = uZero; i < 64 + 3 + 2 + 14; i++) {
+    vec3 q = stage == 0 ? ro + rd * t
+           : stage == 1 ? p + vec3(k == 0 ? 0.0022 : 0.0, k == 1 ? 0.0022 : 0.0, k == 2 ? 0.0022 : 0.0)
+           : stage == 2 ? p + n * (k == 0 ? 0.045 : 0.17)
+           : p + n * 0.014 + sl * ts;
+    float dd = map(q);
+    if (stage == 0) {      // the march (64 steps at most)
+      if (dd < 0.0012 * (1.0 + t * 0.03)) {
+        // >>> CRASH what the shape knows about the hit point: inside an opening, position in the intact car
+        hit = true; dHit = dd; p = q; m = gMat; mTrou = gTrou; mZo = gZo; mYo = gYo; mPiece = gPiece; stage = 1; k = 0;
+      } else { t += dd; if (t > tF || i >= 63) break; }
+    } else if (stage == 1) {      // >>> DETAIL normal by forward differences, from the distance already known
+      if (k == 0) n.x = dd; else if (k == 1) n.y = dd; else n.z = dd;
+      if (++k == 3) { n = normalize(n - dHit); stage = 2; k = 0; }
+    } else if (stage == 2) {      // ambient occlusion: the shape itself blocks the sky in the hollows (two reads)
+      if (k == 0) a1 = dd / 0.9; else a2 = dd / 0.9;
+      if (++k == 2) { selfSh = uCarState.w > 0.5 && dot(uCarRot * n, uSunDir) > 0.0; if (!selfSh) break; stage = 3; k = 0; }
+    } else {      // shadow the car casts on itself (spoiler, mirrors, roof), for the player's car
+      float hh = dd / 0.9;
+      sh = min(sh, 9.0 * hh / ts);
+      ts += clamp(hh, 0.035, 0.28);
+      if (sh < 0.02 || ts > 2.6 || ++k >= 14) break;
+    }
   }
   if (!hit) discard;
-  vec3 p = ro + rd * t;
   { vec3 fw = fwidth(p); gPx = 0.5 * (fw.x + fw.y + fw.z) + 1e-5; }
   gCarId = fract(dot(uPaint, vec3(12.9898, 78.233, 37.719)) * 43.758 + uShape.x * 0.37 + uShape.y * 3.1 + uShape.z * 0.618);
-  // <<< DETAIL
-  float m = gMat;
-  // >>> CRASH what the shape knows about the hit point: inside an opening, position in the intact car
-  float mTrou = gTrou, mZo = gZo, mYo = gYo, mPiece = gPiece;
-  // <<< CRASH
-  // >>> DETAIL normal by forward differences, from the distance already known
-  vec3 n = normalize(vec3(map(p + vec3(0.0022, 0.0, 0.0)), map(p + vec3(0.0, 0.0022, 0.0)), map(p + vec3(0.0, 0.0, 0.0022))) - dHit);
   // <<< DETAIL
   vec3 nW = normalize(uCarRot * n);
   vec3 wp = uCarPos + uCarRot * p;
@@ -786,23 +807,12 @@ void main(){
   float aoY = mix(0.35, 1.0, smoothstep(0.18, 0.80, p.y));
   // ambient occlusion: the shape itself blocks the sky in the hollows
   // >>> DETAIL two reads of the shape instead of three, coefficients retuned (same darkening in a right-angled hollow)
-  float a1 = map(p + n * 0.045) / 0.9, a2 = map(p + n * 0.17) / 0.9;
   float aoS = sat(1.0 - (max(0.045 - a1, 0.0) * 6.5 + max(0.17 - a2, 0.0) * 2.1));
   vec3 fwN = fwidth(n);      // curvature of the metal, to chip the lacquer off the edges of the folds
   // <<< DETAIL
   aoY *= mix(0.40, 1.0, aoS);
   // shadow the car casts on itself (spoiler, mirrors, roof), for the player's car
-  if (hero > 0.5 && ndl > 0.0) {
-    vec3 sl = uSunDir * uCarRot;
-    float ts = 0.06, sh = 1.0;
-    for (int i = 0; i < 14; i++) {
-      float hh = map(p + n * 0.014 + sl * ts) / 0.9;
-      sh = min(sh, 9.0 * hh / ts);
-      ts += clamp(hh, 0.035, 0.28);
-      if (sh < 0.02 || ts > 2.6) break;
-    }
-    vis *= sat(sh);
-  }
+  if (selfSh) vis *= sat(sh);
   float sunSpec = pow(max(dot(R, uSunDir), 0.0), 900.0) * 55.0 + pow(max(dot(R, uSunDir), 0.0), 60.0) * 1.1;
   // >>> CRASH the material is read in the intact car's frame: grille, lights, stripes and windows follow the crumpled metal
   if (uDmgOn > 0.5 && (m < 1.5 || m > 2.5)) { p.z = mZo; p.y = mYo; }

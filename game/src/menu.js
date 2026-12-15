@@ -63,6 +63,14 @@ export class Menu {
 
   toggle(on = !this.open, tab) {
     if (!this.root) return;
+    if (on && !this.open) {      // TITLE: opened from the title screen it is a plain panel: no "Paused", Back instead of Resume, no Play tab (the title has it)
+      const t = !!this.host.titleOn?.();
+      this.root.classList.toggle('mn-title', t);
+      this.root.querySelector('footer .gx-go').textContent = t ? 'Back' : 'Resume';
+      if (t && !tab && this.tab === 'play') tab = 'garage';
+      if (!t && !tab && this.wasTitle) tab = 'play';      // (the first pause after the title opens on Play)
+      this.wasTitle = t;
+    }
     if (tab) this.show(tab);
     if (on === this.open) return;
     this.open = on;
@@ -77,6 +85,7 @@ export class Menu {
     for (const b of this.root.querySelectorAll('.mn-tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
     for (const p of this.root.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== tab;
     this.root.classList.toggle('mn-dock', tab === 'settings');
+    this.root.classList.toggle('mn-gar-on', tab === 'garage');      // GARAGE: the camera circles the car beside the panel
     this.rafraichir();
   }
   rafraichir() {
@@ -195,16 +204,25 @@ export class Menu {
           </div>
         </div>
         <p class="mn-copy">© 2026 Berdal Productions</p>
-        <footer><button data-act="reset" class="mn-reset">Reset</button><button class="gx-go" data-act="close">Resume</button></footer>
+        <footer><button data-act="reset" class="mn-reset">Reset</button><button data-act="title" class="mn-home">Title screen</button><button class="gx-go" data-act="close">Resume</button></footer>
       </div>`;
     document.body.appendChild(root);
 
-    root.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target === root) this.toggle(false); });
+    root.addEventListener('pointerdown', (e) => {
+      e.stopPropagation(); if (e.target !== root) return;
+      if (this.tab !== 'garage') return this.toggle(false);
+      // GARAGE: a drag beside the panel turns the car; a plain tap still closes
+      let x0 = e.clientX, moved = 0;
+      const mv = (m) => { const dx = m.clientX - x0; x0 = m.clientX; moved += Math.abs(dx); this.host.garageSpin?.(dx); };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (moved < 6) this.toggle(false); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    });
     root.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.tab) return this.show(b.dataset.tab);
       if (b.dataset.sub) { this.sub = b.dataset.sub; return this.sync(); }
       if (b.dataset.act === 'close') return this.toggle(false);
+      if (b.dataset.act === 'title') { this.toggle(false); return this.host.toTitle?.(); }      // TITLE: back to the title screen
       if (b.dataset.act === 'reset') return this.cfg.reset(RUBRIQUES[this.sub]);
       if (b.dataset.play) return this.action(b.dataset.play, b.dataset.v);
       if (b.dataset.notes) { this.notesOuvert = b.dataset.notes === 'ouvrir' ? !this.notesOuvert : this.notesOuvert; if (b.dataset.notes === 'tout') this.notesTout = !this.notesTout; this.markNotesRead(); return this.drawPlay(); }
@@ -289,10 +307,11 @@ export class Menu {
         <div class="gx-l">Body</div>
         <div class="gx-seg mn-body" data-k="carBody">${BODIES.map((b) => { const got = !this.host.unlocks || this.host.unlocks.has(b.id); return `<button data-v="${b.id}"${got ? '' : ` class="mn-lock" data-lock="${esc(b.hint)}"`}><b>${esc(b.nameStr)}</b>${got ? '' : '<small>Locked</small>'}</button>`; }).join('')}</div>
         <p class="gx-note mn-body-n" data-lock-note></p>
-        <div class="gx-l">Paint</div>
-        <div class="gx-seg mn-swatch" data-k="carPaint">${Object.entries(PEINTURES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} paint"></button>`).join('')}</div>
-        <div class="gx-l">Stripes</div>
-        <div class="mn-garage-b"><div class="gx-seg mn-swatch" data-k="stripeColor">${Object.entries(BANDES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} stripes"></button>`).join('')}</div>${tog('stripesOn')}</div>
+        <div class="mn-gh"><span class="gx-l">Paint</span><span class="mn-cn" data-cn="carPaint"></span></div>
+        <div class="gx-seg mn-swatch" data-k="carPaint">${Object.entries(PEINTURES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} paint"><i></i></button>`).join('')}</div>
+        <div class="mn-gh"><span class="gx-l">Stripes</span><span class="mn-cn" data-cn="stripeColor"></span>${tog('stripesOn')}</div>
+        <div class="gx-seg mn-swatch mn-stripes" data-k="stripeColor">${Object.entries(BANDES).map(([k, p]) => `<button data-v="${k}" style="--c:${p.css}" title="${p.nameStr}" aria-label="${p.nameStr} stripes"><i></i></button>`).join('')}</div>
+        <p class="mn-spin">Drag beside the menu to turn the car.</p>
       </section>
 `;
     this.sync();
@@ -342,9 +361,10 @@ export class Menu {
     for (const b of this.root.querySelectorAll('.mn-sub button')) b.classList.toggle('on', b.dataset.sub === this.sub);
     for (const p of this.root.querySelectorAll('[data-sec]')) p.hidden = p.dataset.sec !== this.sub;
     this.root.querySelector('.mn-reset').hidden = this.tab !== 'settings';
+    this.root.querySelector('.mn-home').hidden = this.tab === 'settings' || !this.host.hasTitle?.() || !!this.host.titleOn?.();      // (not from the title itself; Settings has Reset there)
     for (const g of this.root.querySelectorAll('[data-k]')) {
       const k = g.dataset.k;
-      if (g.classList.contains('gx-seg')) for (const b of g.children) { const on = String(s[k]) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+      if (g.classList.contains('gx-seg')) for (const b of g.children) { const on = String(s[k]) === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); if (on) { const cn = this.root.querySelector(`[data-cn="${k}"]`); if (cn) cn.textContent = b.title; } }
       else if (g.classList.contains('gx-tog')) { g.classList.toggle('on', !!s[k]); g.setAttribute('aria-checked', !!s[k]); }
       else if (g.type === 'range') {
         g.value = s[k];
@@ -358,6 +378,7 @@ export class Menu {
     const nt = this.root.querySelector('[data-note-touch]');
     if (nt) nt.textContent = NOTES_TOUCH[s.touchSteer] || '';
     // "reduce motion" greys out the settings it replaces
+    this.root.querySelector('.mn-stripes')?.classList.toggle('mn-dim', !s.stripesOn);
     for (const k of ['shake', 'crashCam', 'blur']) { const r = this.root.querySelector(`[data-k="${k}"]`)?.closest('.gx-row'); if (r) r.classList.toggle('mn-off', s.reduceMotion); }
   }
 }
@@ -533,4 +554,85 @@ html.touch-ui #menu .mn-xt { display: inline; }
   #menu .gx-seg button { min-width: 34px; padding: 7px 6px; }
   #menu .mn-dr b { font-size: 13.5px; }
 }
+
+/* LOOK: like the title screen. A panel down the left side over a soft shade, the game in view on the right;
+   big heavy title, the yellow button as on the title */
+#menu { justify-content: flex-start; align-items: stretch; padding: 0; background: linear-gradient(90deg, rgba(10,6,14,.6) 0%, rgba(10,6,14,.3) 520px, rgba(10,6,14,0) 860px); }
+#menu.mn-dock { padding: 0; background: linear-gradient(90deg, rgba(10,6,14,.6) 0%, rgba(10,6,14,.3) 520px, rgba(10,6,14,0) 860px); }
+#menu .mn-card { width: min(100%, 470px); height: 100%; max-height: none; border-radius: 0; padding-left: env(safe-area-inset-left); box-sizing: border-box; display: flex; flex-direction: column;
+  background: rgba(14,10,10,.84); box-shadow: 1px 0 0 rgba(255,255,255,.08); transform: translateX(-28px); }
+html.touch-ui #menu .mn-card { background: rgba(14,10,10,.9); }
+#menu.on .mn-card { transform: none; }
+#menu header { padding: max(26px, calc(env(safe-area-inset-top) + 14px)) 28px 8px; background: rgba(14,10,10,.96); box-shadow: none; }
+#menu .mn-top { margin-bottom: 16px; }
+#menu h2 { margin-top: 4px; font-size: 40px; font-weight: 700; letter-spacing: -.03em; line-height: .95; }
+#menu .mn-tabs { gap: 22px; box-shadow: 0 1px 0 rgba(255,255,255,.08); }
+#menu .mn-tabs button { font-size: 16px; padding-bottom: 10px; }
+#menu section { padding: 16px 28px; }
+#menu section + section { border-top: 0; padding-top: 4px; }
+#menu .mn-sub { margin: 14px 28px 0; }
+#menu .mn-copy { margin: auto 28px 12px; padding-top: 14px; text-align: left; }
+#menu footer { padding: 12px 28px max(22px, calc(env(safe-area-inset-bottom) + 12px)); background: rgba(14,10,10,.96); box-shadow: none; }
+#menu footer button { border-radius: 14px; padding: 15px; font-size: 15px; }
+#menu footer .gx-go { font-size: 18px; font-weight: 700; letter-spacing: .02em; box-shadow: 0 10px 30px rgba(255,255,0,.14); }
+#menu footer .gx-go:hover { background: #ffff55 !important; }
+#menu.mn-title .mn-top .mn-k, #menu.mn-title .mn-tabs [data-tab="play"] { display: none; }
+@media (max-width: 560px) {
+  #menu .mn-card { width: 100%; }
+  #menu header { padding-left: 20px; padding-right: 20px; }
+  #menu h2 { font-size: 32px; }
+  #menu .mn-tabs { gap: 16px; }
+  #menu section { padding-left: 20px; padding-right: 20px; }
+  #menu .mn-sub { margin-left: 20px; margin-right: 20px; }
+  #menu .mn-copy { margin-left: 20px; }
+  #menu footer { padding-left: 20px; padding-right: 20px; }
+  /* GARAGE on a phone held upright: the panel leaves the top of the screen to the car */
+  #menu.mn-gar-on { align-items: flex-end; background: linear-gradient(0deg, rgba(10,6,14,.5), rgba(10,6,14,0) 70%); }
+  #menu.mn-gar-on .mn-card { height: 64%; border-radius: 18px 18px 0 0; box-shadow: 0 -1px 0 rgba(255,255,255,.08); transform: translateY(24px); }
+  #menu.mn-gar-on.on .mn-card { transform: none; }
+  #menu.mn-gar-on header { padding-top: 18px; }
+  #menu.mn-gar-on .mn-top { margin-bottom: 8px; }
+  #menu.mn-gar-on h2 { font-size: 24px; }
+  #menu.mn-gar-on .mn-top .mn-k { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #menu .mn-card { width: min(100%, 560px); border-radius: 0; }
+  #menu header { padding: max(8px, env(safe-area-inset-top)) 18px 0; }
+  #menu .mn-top { margin-bottom: 0; }
+  #menu h2 { font-size: 22px; }
+  #menu .mn-tabs { box-shadow: none; }
+  #menu .mn-tabs button { padding: 10px 0; font-size: 14px; }
+  #menu section { padding: 10px 18px; }
+  #menu .mn-sub { margin: 10px 18px 0; }
+  #menu .mn-copy { display: none; }
+  #menu footer { padding: 8px 18px max(10px, env(safe-area-inset-bottom)); }
+  #menu footer button { padding: 10px; }
+}
+/* GARAGE: bodies as quiet cards (the chosen one outlined in yellow), colours as round swatches in an even grid, the chosen colour named */
+#menu .mn-garage .gx-l { margin: 0; font-size: 15px; font-weight: 600; }
+#menu .gx-seg.mn-body { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; margin: 10px 0 6px; background: none; box-shadow: none; }
+#menu .gx-seg.mn-body button { min-height: 58px; padding: 10px 12px; align-items: flex-start; justify-content: center; border-radius: 12px; background: rgba(255,255,255,.06); color: #fff; opacity: 1; text-align: left; font-size: 14.5px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+#menu .gx-seg.mn-body button:hover { background: rgba(255,255,255,.1); }
+#menu .gx-seg.mn-body button.on { background: rgba(255,255,0,.1); color: #fff; box-shadow: inset 0 0 0 2px #ffff00; }
+#menu .gx-seg.mn-body button.mn-lock { opacity: 1; color: rgba(255,255,255,.5); background: rgba(255,255,255,.03); }
+#menu .gx-seg.mn-body button.mn-lock small { opacity: 1; color: rgba(255,255,255,.45); }
+#menu .gx-seg.mn-body button b { font-weight: 600; }
+#menu .mn-gh { display: flex; align-items: center; gap: 10px; min-height: 30px; margin: 14px 0 10px; }
+#menu .mn-gh .gx-l { flex: none; }
+#menu .mn-cn { flex: 1; font-size: 13px; opacity: .6; }
+#menu .gx-seg.mn-swatch { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 10px; padding: 0; margin: 0; background: none; box-shadow: none; }
+#menu .gx-seg.mn-swatch button { position: relative; width: 100%; min-width: 0; height: auto; aspect-ratio: 1 / 1; padding: 0; border-radius: 50%; opacity: 1;
+  background: var(--c); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), inset 0 -6px 10px rgba(0,0,0,.25); transition: transform .12s; }
+#menu .gx-seg.mn-swatch button i { position: absolute; inset: 18% 22% auto; height: 22%; border-radius: 50%; background: rgba(255,255,255,.22); filter: blur(1.5px); }      /* a little shine, like paint */
+#menu .gx-seg.mn-swatch button:hover { transform: scale(1.08); }
+#menu .gx-seg.mn-swatch button.on { background: var(--c); box-shadow: 0 0 0 2px #0e0a0a, 0 0 0 4px #ffff00, inset 0 -6px 10px rgba(0,0,0,.25); }
+#menu .mn-stripes { transition: opacity .2s; }
+#menu .mn-stripes.mn-dim { opacity: .3; }
+html.garage #score, html.garage #hint, html.garage #speedo, html.garage #radiobtn, html.garage .hudchip, html.garage #lookbtn, html.garage #fsbtn, html.garage #pave,
+html.garage #demo, html.garage #tuto, html.garage #sub, html.garage #radio, html.garage #rtoast, html.garage #heat, html.garage #photobtn { visibility: hidden !important; }
+#menu .mn-spin { margin: 18px 0 0; font-size: 12.5px; opacity: .5; }
+@media (max-width: 560px) { #menu .mn-spin { display: none; } }
+@media (orientation: landscape) and (max-height: 520px) { #menu .gx-seg.mn-body button { min-height: 0; padding: 7px 10px; flex-direction: row; justify-content: space-between; align-items: center; } #menu .mn-gi, #menu .mn-spin { display: none; } #menu .mn-gh { margin: 8px 0 6px; } }
+@media (max-width: 480px) { #menu .gx-seg.mn-swatch { grid-template-columns: repeat(5, 40px); gap: 12px 14px; } #menu .gx-seg.mn-swatch.mn-stripes { grid-template-columns: repeat(6, 40px); gap: 12px; } }      /* phone: two even rows of paint, one row of stripes */
 `;
