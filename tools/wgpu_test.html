@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>WebGPU shader test</title>
+<style>body{font:14px/1.5 system-ui;background:#111;color:#ddd;padding:20px}pre{white-space:pre-wrap;color:#f88}</style>
+<h1>WebGPU shader test</h1>
+<div id="out">Running...</div>
+<script type="module">
+// Compiles every converted program (game/src/wgsl_gen.js) with this browser's WebGPU and times each pipeline.
+// ?salt=1 adds a random constant so the browser's shader cache can't help (a first visit).
+import { WGSL } from '../game/src/wgsl_gen.js';
+const out = document.getElementById('out'), lines = [];
+const log = (s) => { lines.push(s); out.innerHTML = lines.join('<br>'); };
+const salt = new URLSearchParams(location.search).has('salt') ? `\nconst SALT_${Math.random().toString(36).slice(2)} = 1;\n` : '';
+const only = new URLSearchParams(location.search).get('only');
+const res = window.__wgpu = { programs: {} };
+(async () => {
+  if (!navigator.gpu) { log('No WebGPU here'); res.done = true; return; }
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  const device = await adapter.requestDevice();
+  res.adapter = adapter.info.vendor + ' ' + adapter.info.architecture;
+  log('Adapter: ' + res.adapter);
+  const fmtOf = { f32: 'float32', i32: 'sint32', u32: 'uint32' };
+  const t00 = performance.now();
+  const jobs = Object.entries(WGSL).filter(([n]) => !only || n === only).map(async ([name, p]) => {
+    const r = res.programs[name] = {};
+    const t0 = performance.now();
+    const vs = device.createShaderModule({ code: p.vs + salt, label: name + ' vs' }), fs = device.createShaderModule({ code: p.fs + salt, label: name + ' fs' });
+    for (const [st, m] of [['vs', vs], ['fs', fs]]) {
+      const info = await m.getCompilationInfo();
+      const errs = info.messages.filter((x) => x.type === 'error');
+      if (errs.length) { r.error = st + ': ' + errs.slice(0, 3).map((e) => `line ${e.lineNum}: ${e.message}`).join(' | '); }
+    }
+    if (r.error) { log(`<b>${name}</b> <pre>${r.error}</pre>`); return; }
+    // vertex inputs, from the entry point's parameters
+    const sig = p.vs.match(/@vertex\s*fn main\(([\s\S]*?)\)\s*->/)[1];
+    const attrs = [...sig.matchAll(/@location\((\d+)\)\s*\w+:\s*(vec(\d)<(\w+)>|(\w+))/g)].map((m) => {
+      const n = m[3] ? +m[3] : 1, ty = m[4] || m[5];
+      return { shaderLocation: +m[1], offset: 0, format: fmtOf[ty] + (n > 1 ? 'x' + n : '') };
+    });
+    attrs.forEach((a, i) => (a.offset = 16 * i));
+    const buffers = attrs.length ? [{ arrayStride: 16 * attrs.length, attributes: attrs }] : [];      // (all in one buffer: WebGPU allows 8 buffers, the palms use 11 inputs)
+    const outTy = p.fs.match(/@location\(0\)\s*\w*:?\s*vec4<(\w+)>/);
+    const format = outTy && outTy[1] === 'u32' ? 'rgba8uint' : 'rgba16float';
+    try {
+      await device.createRenderPipelineAsync({
+        layout: 'auto', label: name,
+        vertex: { module: vs, entryPoint: 'main', buffers },
+        fragment: { module: fs, entryPoint: 'main', targets: outTy ? [{ format }] : [] },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less' },
+        primitive: { topology: 'triangle-list' },
+      });
+      r.ms = Math.round(performance.now() - t0);
+      log(`${name}: ${r.ms} ms`);
+    } catch (e) { r.error = 'pipeline: ' + e.message; log(`<b>${name}</b> <pre>${r.error}</pre>`); }
+  });
+  await Promise.all(jobs);
+  res.totalMs = Math.round(performance.now() - t00);
+  log(`<b>All done in ${res.totalMs} ms</b>`);
+  res.done = true;
+})().catch((e) => { log('<pre>' + e.stack + '</pre>'); res.done = true; });
+</script>

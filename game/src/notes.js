@@ -4,6 +4,14 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-16a', date: 'Dec 16, 2026', title: 'WebGPU, smoother edges, no more exhaust pops',
+    items: [
+      'The game now draws with WebGPU in browsers that have it. On Windows the first start is much faster: the car graphics are ready in seconds instead of up to half a minute. Other browsers keep using WebGL, and if WebGPU ever fails on a device, the game switches back to WebGL by itself.',
+      'Smoother edges: anti-aliasing now blends each frame with the last few, so car outlines, window frames, palm fronds and road lines no longer shimmer or show stair steps, even while driving. It is the same Anti-aliasing switch in Settings.',
+      'The exhaust backfire and crackle sounds are gone: they never sounded right. The flames still show.',
+    ],
+  },
+  {
     id: '2026-12-15c', date: 'Dec 15, 2026', title: 'A quieter Murphy',
     items: [
       'Murphy talks less: he no longer comments on nearly every crash, and says at most three lines a minute. Want more or less? Settings, Audio, Murphy talks: Quiet, Some, Normal or Chatty.',

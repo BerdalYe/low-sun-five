@@ -253,7 +253,7 @@ void main(){
     for (int k = 0; k < 4; k++) {
       float w = aPoids[k];
       if (w <= 0.0) continue;
-      int b = int(aOs[k] + 0.5) * 3;
+      int b = int(aOs[k] * 255.0 + 0.5) * 3;      // (sent as normalised bytes: WebGPU has no byte-to-float without normalising)
       r0 += w * texelFetch(uBones, ivec2(b, li), 0); r1 += w * texelFetch(uBones, ivec2(b + 1, li), 0); r2 += w * texelFetch(uBones, ivec2(b + 2, li), 0);
     }
     vec4 q = vec4(p, 1.0);
@@ -363,7 +363,8 @@ export class Pedestrians3d {
     const lo = new Float32Array(buf.slice(20, 32)), hi = new Float32Array(buf.slice(32, 44));
     let o = 44;
     const pos = new Uint16Array(buf.slice(o, o + (nP + 1) * nV * 6)); o += (nP + 1) * nV * 6;
-    const nrm = new Int8Array(buf.slice(o, o + nV * 3)); o += nV * 3 + ((4 - (nV * 3) % 4) % 4);
+    const nrm3 = new Int8Array(buf.slice(o, o + nV * 3)); o += nV * 3 + ((4 - (nV * 3) % 4) % 4);
+    const nrm = new Int8Array(nV * 4); for (let v = 0; v < nV; v++) { nrm[v * 4] = nrm3[v * 3]; nrm[v * 4 + 1] = nrm3[v * 3 + 1]; nrm[v * 4 + 2] = nrm3[v * 3 + 2]; }      // (4 bytes a normal: WebGPU strides are multiples of 4)
     const uv = new Uint16Array(buf.slice(o, o + nV * 4)); o += nV * 4;
     const idx = new Uint16Array(buf.slice(o, o + nT * 6));
     // >>> RAGDOLL block added by cuire_mannequin.py: joints of each pose, body radii, bones and weights of each vertex
@@ -400,7 +401,7 @@ export class Pedestrians3d {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.UNSIGNED_SHORT, true, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 0, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 4, 0);
     const ib = gl.createBuffer(), inst = new Float32Array(MAXI * 8);
     gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(2, 1);
@@ -409,7 +410,7 @@ export class Pedestrians3d {
     // >>> RAGDOLL
     if (sq) {
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, bonesV, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, false, 0, 0);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.UNSIGNED_BYTE, true, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, weightV, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     }
@@ -542,3 +543,4 @@ export class Pedestrians3d {
     gl.bindVertexArray(null);
   }
 }
+export const SHADERS_3D = { VS, FS, OMBRE_VS, OMBRE_FS };      // (for the WebGPU shader build: tools/wgsl.mjs)

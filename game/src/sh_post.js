@@ -44,6 +44,74 @@ void main(){
 }
 `;
 
+// TAA (temporal anti-aliasing): each frame is drawn shifted by a fraction of a pixel (a different shift every frame),
+// and blended with the previous result, found again where it was on the screen. Over a few frames each pixel sums
+// many positions: edges smooth, and thin things (fronds, wires, road lines) stop shimmering.
+// - Where it was: this frame's depth, through the camera's movement (uReproj). The player's car (alpha 0, the speed
+//   blur's mask) follows the camera while driving: it stays in place.
+// - What can't be found again (a car passing the other way, smoke, something uncovered) is clipped to the colours around
+//   the pixel in this frame: the past can't leave a trail. Blended in a tonemapped space: a bright pixel doesn't flicker.
+export const TAA_FS = HEAD + CODEC + `
+in vec2 vUv;
+uniform sampler2D uCur;      // this frame (shifted)
+uniform sampler2D uHist;     // the previous result
+uniform sampler2D uDepth;    // this frame's depth
+uniform mat4 uReproj;        // this frame's clip space -> the previous one's (the world origin's moves included)
+uniform vec2 uTexel;
+uniform float uHistOn;       // 0: a camera cut, everything starts again
+uniform float uFollow;       // 1: the camera follows the player's car (driving); 0: crash shots, photo, garage
+out vec4 o;
+vec3 toY(vec3 c){ return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b, -0.25 * c.r + 0.5 * c.g - 0.25 * c.b); }
+vec3 fromY(vec3 y){ return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); }
+vec3 tm(vec3 c){ return c / (1.0 + max(c.r, max(c.g, c.b))); }
+vec3 itm(vec3 c){ return c / max(1e-4, 1.0 - max(c.r, max(c.g, c.b))); }
+vec3 cur9(vec2 uv){ return toY(tm(max(dec(texture(uCur, uv).rgb), vec3(0.0)))); }
+// the history, sharp: Catmull-Rom in 5 bilinear taps (plain bilinear would blur a little more every frame)
+vec3 hist(vec2 uv){
+  vec2 sz = 1.0 / uTexel, p = uv * sz, tc = floor(p - 0.5) + 0.5, f = p - tc;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2, t0 = (tc - 1.0) * uTexel, t3 = (tc + 2.0) * uTexel, t12 = (tc + w2 / w12) * uTexel;
+  float a = w12.x * w0.y, b = w0.x * w12.y, c = w12.x * w12.y, d = w3.x * w12.y, e = w12.x * w3.y;
+  vec3 r = dec(texture(uHist, vec2(t12.x, t0.y)).rgb) * a + dec(texture(uHist, vec2(t0.x, t12.y)).rgb) * b + dec(texture(uHist, t12).rgb) * c
+         + dec(texture(uHist, vec2(t3.x, t12.y)).rgb) * d + dec(texture(uHist, vec2(t12.x, t3.y)).rgb) * e;
+  return max(r / (a + b + c + d + e), vec3(0.0));
+}
+vec3 clipBox(vec3 h, vec3 lo, vec3 hi){
+  vec3 c = 0.5 * (hi + lo), e = 0.5 * (hi - lo) + 1e-4, v = h - c, a = abs(v / e);
+  float m = max(a.x, max(a.y, a.z));
+  return m > 1.0 ? c + v / m : h;
+}
+void main(){
+  vec4 c0 = texture(uCur, vUv);
+  vec3 cur = toY(tm(max(dec(c0.rgb), vec3(0.0))));
+  // the colours around (mean and spread), and the nearest depth (an edge moves with what is in front)
+  vec3 m1 = vec3(0.0), m2 = vec3(0.0);
+  float dMin = 1.0; vec2 dOff = vec2(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 of = vec2(float(x), float(y)) * uTexel;
+    vec3 s = (x == 0 && y == 0) ? cur : cur9(vUv + of);
+    m1 += s; m2 += s * s;
+    float d = texture(uDepth, vUv + of).r;
+    if (d < dMin) { dMin = d; dOff = of; }
+  }
+  m1 /= 9.0;
+  vec3 sig = sqrt(max(m2 / 9.0 - m1 * m1, vec3(0.0)));
+  vec4 pc = uReproj * vec4((vUv + dOff) * 2.0 - 1.0, dMin * 2.0 - 1.0, 1.0);
+  vec2 prev = pc.w > 0.0 ? pc.xy / pc.w * 0.5 + 0.5 - dOff : vec2(-1.0);
+  prev = mix(vUv, prev, max(clamp(c0.a, 0.0, 1.0), 1.0 - uFollow));
+  vec3 res = cur;
+  if (uHistOn > 0.5 && prev.x > 0.0 && prev.y > 0.0 && prev.x < 1.0 && prev.y < 1.0) {
+    vec3 h = clipBox(toY(tm(hist(prev))), m1 - 1.25 * sig, m1 + 1.25 * sig);
+    // more of the past when still (smoother), less when the picture moves fast (sharper)
+    float px = length((vUv - prev) / uTexel);
+    float fb = mix(0.92, 0.82, clamp(px / 20.0, 0.0, 1.0));
+    res = mix(cur, h, fb);
+  }
+  res = clamp(itm(fromY(res)), vec3(0.0), vec3(250.0));
+  o = vec4(encB(res), c0.a);
+}
+`;
+
 // Tent upsample, added to the current level.
 export const UP_FS = HEAD + CODEC + `
 in vec2 vUv;

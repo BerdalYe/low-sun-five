@@ -1,9 +1,10 @@
 // Low Sun: game loop, rendering, controls.
-import { Program, makeTexture, makeTarget, freeTarget, perspective, viewFromBasis, mul4, v3 } from './glx.js';
+import { Program, makeTexture, makeTarget, freeTarget, perspective, viewFromBasis, mul4, invert4, v3 } from './glx.js';
+import { createGPUGL } from './gpu.js';
 import { STRIP_VS, ROAD_FS, RIGHT_FS, LEFT_FS, OCEAN_VS, OCEAN_FS, SKY_VS, SKY_FS } from './sh_world.js';
 import { BOX_VS, BOX_FS, PALM_VS, PALM_FS, PEOPLE_VS, PEOPLE_FS, CARD_VS, CARD_FS, BIRD_VS, BIRD_FS } from './sh_objects.js';
 import { CAR_VS, CAR_FS } from './sh_car.js';
-import { FS_VS, DOWN_FS, UP_FS, COMPOSITE_FS, FINAL_FS } from './sh_post.js';
+import { FS_VS, DOWN_FS, UP_FS, COMPOSITE_FS, FINAL_FS, TAA_FS } from './sh_post.js';
 import { World, CAR_PAINTS, mulberry32, JCT, ORIGINE } from './world.js';
 import { boxMesh, cubeMesh, palmMesh } from './meshes.js';
 import { Sound } from './audio.js';
@@ -57,7 +58,14 @@ const errBox = document.getElementById('err');
 const fail = (msg) => { errBox.textContent = msg; errBox.style.display = 'block'; console.error(msg); };
 
 const GL_OPTS = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: CAP };
-const gl = canvas.getContext('webgl2', GL_OPTS);
+// GRAPHICS BACKEND: WebGPU when the browser has it (shaders compile in seconds instead of tens of seconds on Windows),
+// WebGL 2 otherwise. The renderer is the same: gpu.js answers the WebGL calls with WebGPU. ?gpu=webgl forces WebGL.
+let gl = null;
+if (Q.get('gpu') !== 'webgl' && !CAP) {
+  try { gl = await createGPUGL(canvas, { ...GL_OPTS, forceWebGPU: Q.get('gpu') === 'webgpu' }); } catch (e) { console.warn('WebGPU unavailable, using WebGL:', e); gl = null; }
+}
+const BACKEND = gl ? 'webgpu' : 'webgl';
+if (!gl) gl = canvas.getContext('webgl2', GL_OPTS);
 if (!gl) { fail('WebGL2 is not available on this device.'); throw new Error('no webgl2'); }
 
 let LDR = Q.has('ldr') || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
@@ -180,6 +188,7 @@ try {
   P.up = new Program(gl, FS_VS, UP_FS, 'bloom-upsample');
   P.comp = new Program(gl, FS_VS, COMPOSITE_FS, 'composite');
   P.final = new Program(gl, FS_VS, FINAL_FS, 'final');
+  P.taa = new Program(gl, FS_VS, TAA_FS, 'taa');      // TAA
   // the traffic cars' shader (ray-traced) can take 20 s or more to compile the first time on some Windows drivers: the game doesn't wait
   // for it, the cars appear when it is ready, and Play on the title waits for it (see graphicsReady)
   await Program.settle(gl, () => { const l = document.querySelector('#title .tt-lt'); if (l) l.textContent = 'Preparing the graphics…'; }, [P.car], (e) => fail(String(e.message || e)));
@@ -305,16 +314,20 @@ const slowGuard = new SlowGuard({ cfg, logiciel: renderer.logiciel || Q.get('sof
   resCanDrop: () => fixedScale <= 0 && scaleIdx < SCALES.length - 1 });
 // <<< GRAPHICS
 let scaleIdx = isTouch ? 2 : 1;
-const T = { scene: null, ldr: null, down: [], up: [] };
+const T = { scene: null, ldr: null, down: [], up: [], hist: [] };
+// TAA: the frame's sub-pixel shift (Halton 2, 3: 8 positions), the previous camera (to find a point again), the history's side
+const TAA = { n: 0, i: 0, reset: true, vpJ: new Float32Array(16), prevVp: new Float32Array(16), inv: new Float32Array(16), M: new Float32Array(16), tmp: new Float32Array(16), ox: 0, oz: 0, pos: [0, 0, 0], f: [0, 0, 1] };
+const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 let drawCount = 0;      // DETAIL: per-car random draw counter
 const NB = 5;
 function allocTargets() {
-  freeTarget(gl, T.scene); freeTarget(gl, T.ldr);
+  freeTarget(gl, T.scene); freeTarget(gl, T.ldr); (T.hist || []).forEach(t => freeTarget(gl, t));
   T.down.forEach(t => freeTarget(gl, t)); T.up.forEach(t => freeTarget(gl, t));
   const sc = fixedScale > 0 ? fixedScale : SCALES[scaleIdx];
   const w = Math.max(64, Math.round(canvas.width * sc / 2) * 2), h = Math.max(64, Math.round(canvas.height * sc / 2) * 2);
   T.scene = makeTarget(gl, w, h, hdrFmt(), 'tex');      // DEPTH: the depth is read by the depth of field blur
   T.ldr = makeTarget(gl, w, h, ldrFmt);
+  T.hist = [makeTarget(gl, w, h, hdrFmt()), makeTarget(gl, w, h, hdrFmt())]; TAA.reset = true;      // TAA: the result, and the previous one
   T.down = []; T.up = [];
   let bw = w, bh = h;
   for (let i = 0; i < NB; i++) {
@@ -1006,7 +1019,17 @@ function render() {
   occupants.frame(time, cam.pos, cfg.s.peds && pietons.pret);      // OCCUPANTS: the people in the cars, placed before being drawn
   if (cfg.s.peds) pietons.update(world, time, cam.pos);      // GRAPHICS
   // <<< PEDESTRIANS
-  VIEW.vp = vp; VIEW.pos = cam.pos; VIEW.r = cam.r; VIEW.u = cam.u; VIEW.f = cam.f; VIEW.tanX = cam.tanX; VIEW.tanY = cam.tanY; VIEW.sunDisk = 1;
+  // >>> TAA this frame's shift, a fraction of a pixel: x += jx·w in clip space
+  const taaOn = !!cfg.s.aa && Q.get('taa') !== '0' && !!P.taa.ok;
+  let vpScene = vp;
+  if (taaOn) {
+    TAA.n = (TAA.n % 8) + 1;
+    const jx = (halton(TAA.n, 2) - 0.5) * 2 / S.w, jy = (halton(TAA.n, 3) - 0.5) * 2 / S.h, J = TAA.vpJ;
+    for (let c = 0; c < 4; c++) { J[c * 4] = vp[c * 4] + jx * vp[c * 4 + 3]; J[c * 4 + 1] = vp[c * 4 + 1] + jy * vp[c * 4 + 3]; J[c * 4 + 2] = vp[c * 4 + 2]; J[c * 4 + 3] = vp[c * 4 + 3]; }
+    vpScene = J;
+  }
+  // <<< TAA
+  VIEW.vp = vpScene; VIEW.pos = cam.pos; VIEW.r = cam.r; VIEW.u = cam.u; VIEW.f = cam.f; VIEW.tanX = cam.tanX; VIEW.tanY = cam.tanY; VIEW.sunDisk = 1;
   gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb);
   gl.viewport(0, 0, S.w, S.h);
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
@@ -1064,9 +1087,28 @@ function render() {
   crash.draw(setCommon);
   // <<< CRASH
 
-  // bloom
   gl.bindVertexArray(emptyVao);
-  let src = S;
+  // >>> TAA blended with the previous frames; bloom, blur and grading then work on the smooth image
+  let SC = S;
+  if (taaOn) {
+    const prevT = T.hist[TAA.i], outT = T.hist[1 - TAA.i];
+    // clip now -> world (here) -> world (the previous origin) -> clip before
+    const dx = world.origin.x - TAA.ox, dz = world.origin.z - TAA.oz;
+    const moved = Math.hypot(cam.pos[0] + dx - TAA.pos[0], cam.pos[1] - TAA.pos[1], cam.pos[2] + dz - TAA.pos[2]);
+    const turned = cam.f[0] * TAA.f[0] + cam.f[1] * TAA.f[1] + cam.f[2] * TAA.f[2];
+    const cut = TAA.reset || moved > 6 || turned < 0.94 || !invert4(TAA.inv, vp);      // (a camera cut: no past to use)
+    const tr = TAA.tmp; tr.fill(0); tr[0] = tr[5] = tr[10] = tr[15] = 1; tr[12] = dx; tr[14] = dz;
+    mul4(TAA.M, tr, TAA.inv); mul4(TAA.M, TAA.prevVp, TAA.M);
+    fsPass(P.taa, outT, outT.w, outT.h).set('uCur', 0).set('uHist', 1).set('uDepth', 2).set('uReproj', TAA.M).set('uTexel', 1 / S.w, 1 / S.h).set('uHistOn', cut ? 0 : 1)
+      .set('uFollow', (crash.cam.on && cfg.crashCam) || photo.on || garSaved ? 0 : 1);      // (crash shots, photo, garage: the camera no longer follows the car)
+    tex(0, S.tex); tex(1, prevT.tex); tex(2, S.depthTex);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    TAA.i = 1 - TAA.i; TAA.reset = false; SC = outT;
+  } else TAA.reset = true;
+  TAA.prevVp.set(vp); TAA.ox = world.origin.x; TAA.oz = world.origin.z; TAA.pos = cam.pos.slice(); TAA.f = cam.f.slice();
+  // <<< TAA
+  // bloom
+  let src = SC;
   const POST = cfg.s.post !== false;      // GRAPHICS: without post-processing passes (minimum), the bloom isn't computed
   if (POST) for (let i = 0; i < NB; i++) {
     const d = T.down[i];
@@ -1106,12 +1148,12 @@ function render() {
     if (photo.on) pr.set('uDof', photoFocus, photo.v.flou * 0.05 / (4 * 1.8 * cam.tanY * cam.tanY), 0.022);      // PHOTO: focus on the car
     tex(2, S.depthTex); }
   // <<< DEPTH
-  tex(0, S.tex); tex(1, low.tex);
+  tex(0, SC.tex); tex(1, low.tex);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   const fp = fsPass(P.final, null, canvas.width, canvas.height);
   fp.set('uTex', 0).set('uTexel', 1 / T.ldr.w, 1 / T.ldr.h).set('uTime', time).set('uAspect', aspect);
   fp.set('uRain', photo.on ? 0 : ciel.weather[3]);      // WEATHER: the rain streaks (not in photo mode: we want a clean image)
-  fp.set('uOpt', cfg.s.aa ? 1 : 0, POST ? cfg.s.sharpen : 0, cfg.s.chroma && POST ? 1 : 0, photo.on ? photo.v.grain : POST ? cfg.s.grain : 0).set('uVig', photo.on ? photo.v.vig : cfg.s.vignette ? 1 : 0);      // GRAPHICS
+  fp.set('uOpt', cfg.s.aa && !taaOn ? 1 : 0, POST ? cfg.s.sharpen : 0, cfg.s.chroma && POST ? 1 : 0, photo.on ? photo.v.grain : POST ? cfg.s.grain : 0).set('uVig', photo.on ? photo.v.vig : cfg.s.vignette ? 1 : 0);      // GRAPHICS
   const gr = photo.on ? photo.grade : GRADE0;
   fp.set('uGrade', gr[0], gr[1], gr[2], gr[3]).set('uBars', photo.on && photo.v.cinemaBars ? Math.min(0.13, Math.max(0.06, 0.5 - 0.5 * (canvas.width / canvas.height) / 2.39)) : 0);      // PHOTO
   tex(0, T.ldr.tex);
@@ -1221,6 +1263,7 @@ function loop(now) {
     // PERFORMANCE: under the menu the picture hardly moves: redrawn a few times a second, and at once when a setting changes
     // (time, weather, paint… are previewed live), so the GPU rests and the menu scrolls smoothly on a phone
     if (!menu.open || gar || pausedDirty || (pausedN++ % 6) === 0) { render(); pausedDirty = false; }
+    if (gl.isWebGPU && ((photo.on && photo.askFor) || replay.active)) gl.presentNow();      // (WebGPU: the canvas gets the frame now, before it is copied)
     if (photo.on && photo.askFor) photo.take();
     replay.frame(dtR, true, false, null);
     return;
@@ -1229,6 +1272,7 @@ function loop(now) {
   adapt(ms);
   tick(dtR);
   if (!firstFrame) { firstFrame = true; if (onFirstFrame) onFirstFrame(); }      // TITLE
+  if (gl.isWebGPU && replay.active) gl.presentNow();
   replay.frame(dtR, false, crash.playerDyn || crash.ts < 0.97 || !!(score.seriesOf && !score.seriesOf.nm), hudReplay());      // REPLAY
   if (fpsBox && cfg.s.fps) { fAcc += ms; fN++; if (fAcc > 500) { fpsBox.textContent = `${(1000 * fN / fAcc).toFixed(0)} fps · ${T.scene.w}×${T.scene.h}${LDR ? ' · 8-bit' : ''}`; fAcc = 0; fN = 0; } }
 }
@@ -1609,7 +1653,7 @@ initEnv();
 world.build(0);
 uploadWorld();
 cam.heading = world.road.at(world.p.s, tA).th;
-window.game = { world, cam, gl, T, get time() { return time; }, input };
+window.game = { backend: BACKEND, world, cam, gl, T, get time() { return time; }, input };
 window.game.lent = slowGuard; window.game.renderer = renderer; window.game.timeOfDay = timeOfDay; window.game.weather = weather; window.game.applySky = applySky; Object.defineProperty(window.game, 'ciel', { get: () => ciel });      // SLOW (tests)
 // >>> CRASH
 window.game.crash = crash;

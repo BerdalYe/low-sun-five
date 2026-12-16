@@ -362,16 +362,9 @@ export class Sound {
   }
   // a proper backfire (each time a flame leaves the pipes): the recording, a sharp crack on top, and the engine
   // ducking for a moment so it can be heard (otherwise, flat out, it covered it: you saw the flame without hearing it)
-  bang(k = 1, within = 0) {
-    const c = this.ctx;
-    if (!c || c.state !== 'running' || !this.monde) return;
-    this.play('petarade', { gain: 0.68 * Math.min(1.2, k), rate: (k < 0.6 ? 1.65 + Math.random() * 0.3 : 1.4 + Math.random() * 0.15), within, output: 'moteur' });      // (quiet and pitched up: a short snap, not a boom)
-    const go = () => {
-      this.pop(Math.min(1, 0.45 + 0.4 * k));
-      if (this.engineGain && !this.limiterSeen) { const t = c.currentTime; this.engineGain.gain.cancelScheduledValues(t); this.engineGain.gain.setValueAtTime(0.5, t); this.engineGain.gain.setTargetAtTime(0.62, t + 0.04, 0.05); }      // (a short dip so the crack is heard)
-    };
-    if (within > 0) setTimeout(go, within * 1000); else go();
-  }
+  // EXHAUST: the backfire is silent now (the flames still show). The recording and the synthesised crack never sounded right,
+  // even after several retunings; kept as a function so the callers (flames, crackle) don't change
+  bang() {}
   // the gearbox changing gear: a sharp metallic clack, a knock through the drivetrain
   clunk(k = 0.5) {
     const c = this.ctx;
@@ -477,12 +470,11 @@ export class Sound {
         this.tPop = 0.045 + Math.random() * 0.14;
         const k = (0.10 + Math.random() * 0.32) * clamp(this.burble * 1.8, 0.35, 1);
         if (this.onPop && k > 0.28 && Math.random() < 0.45) { this.bang(k * 1.3); this.onPop(k); }      // EXHAUST: a small flame on the strongest ones, with its real backfire
-        else this.pop(k);
       }
     } else if (gas > 0.3) this.burble = 0;
     // ENGINE rev limiter: stuck at 7,000 rpm flat out, the ignition cuts and catches in stutters
     const limiter = gas > 0.5 && (p.rpm || 0) > 6930 && !shifting;
-    if (limiter) { this.engineGain.gain.setTargetAtTime((t * 14) % 1 < 0.5 ? 0.26 : 0.62, t, 0.008); if (Math.random() < dt * 4) this.pop(0.18); }
+    if (limiter) { this.engineGain.gain.setTargetAtTime((t * 14) % 1 < 0.5 ? 0.26 : 0.62, t, 0.008); }
     else if (this.limiterSeen) this.engineGain.gain.setTargetAtTime(0.62, t, 0.03);
     this.limiterSeen = limiter;
     // wanted pitch: it rises with rpm, from about 95 Hz at idle to 420 Hz at the top of the rev counter
