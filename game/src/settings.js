@@ -5,15 +5,15 @@ const CLE = 'lowsun.reglages.v2', ANCIENNE = 'lowsun.gfx.v1';
 
 // What the graphics presets set: what costs. The "look" (bloom, blur, grain…) is a matter of taste, they don't touch it.
 // post: the post-processing passes (bloom, rays, speed blur); off in "minimum", for a computer that draws without a graphics card
-export const PERF = ['scale', 'maxRes', 'refl', 'cars', 'shadows', 'shadowDist', 'peds', 'aa', 'dof', 'post'];
+export const PERF = ['scale', 'maxRes', 'refl', 'cars', 'shadows', 'shadowDist', 'peds', 'aa', 'ao', 'dof', 'post'];      // ao: contact shadows (ambient occlusion)
 export const PRESETS = {
-  minimum: { scale: 0.5, maxRes: 640,  refl: 0, cars: 2,  shadows: false, shadowDist: 40, peds: false, aa: false, dof: false, post: false },      // 320 × 180 upscaled
-  lowest: { scale: 0.5,  maxRes: 1280, refl: 0, cars: 4,  shadows: false, shadowDist: 40, peds: false, aa: false, dof: false, post: true },
-  low:    { scale: 0.6,  maxRes: 1920, refl: 0, cars: 8,  shadows: false, shadowDist: 40, peds: false, aa: true, dof: false, post: true },
-  medium: { scale: 0,    maxRes: 1920, refl: 1, cars: 14, shadows: true,  shadowDist: 70, peds: true,  aa: true, dof: true, post: true },
-  high:   { scale: 0,    maxRes: 1920, refl: 3, cars: 18, shadows: true,  shadowDist: 170, peds: true,  aa: true, dof: true, post: true },
-  ultra:  { scale: 1,    maxRes: 2560, refl: 4, cars: 26, shadows: true,  shadowDist: 400, peds: true,  aa: true, dof: true, post: true },
-  extreme: { scale: 1.5, maxRes: 3840, refl: 5, cars: 40, shadows: true,  shadowDist: 600, peds: true,  aa: true, dof: true, post: true },      // render above the screen's resolution
+  minimum: { scale: 0.5, maxRes: 640,  refl: 0, cars: 2,  shadows: false, shadowDist: 40, peds: false, aa: false, ao: false, dof: false, post: false },      // 320 × 180 upscaled
+  lowest: { scale: 0.5,  maxRes: 1280, refl: 0, cars: 4,  shadows: false, shadowDist: 40, peds: false, aa: false, ao: false, dof: false, post: true },
+  low:    { scale: 0.6,  maxRes: 1920, refl: 0, cars: 8,  shadows: false, shadowDist: 40, peds: false, aa: true, ao: false, dof: false, post: true },
+  medium: { scale: 0,    maxRes: 1920, refl: 1, cars: 14, shadows: true,  shadowDist: 70, peds: true,  aa: true, ao: false, dof: true, post: true },
+  high:   { scale: 0,    maxRes: 1920, refl: 3, cars: 18, shadows: true,  shadowDist: 170, peds: true,  aa: true, ao: true, dof: true, post: true },
+  ultra:  { scale: 1,    maxRes: 2560, refl: 4, cars: 26, shadows: true,  shadowDist: 400, peds: true,  aa: true, ao: true, dof: true, post: true },
+  extreme: { scale: 1.5, maxRes: 3840, refl: 5, cars: 40, shadows: true,  shadowDist: 600, peds: true,  aa: true, ao: true, dof: true, post: true },      // render above the screen's resolution
 };
 // Reflections: cube size, faces redrawn per frame (half = 3 of 6), palm trees in the reflection.
 // PERFORMANCE: every level now redraws half the faces per frame (each face 30 times a second). On curved paint the difference
@@ -26,7 +26,7 @@ export const REFL = [
   { size: 512, half: true, palms: true },
   { size: 1024, half: true, palms: true },
 ];
-const LOOK = { fpsMax: 0, bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, fov: 1, fps: false, timeOfDay: 'sunset', timeCycle: false, weather: 'clear', weatherCycle: false };      // weather: clear, cloudy, overcast, rain, fog, storm      // timeOfDay: dawn, morning, noon, afternoon, sunset, dusk, night; timeCycle: time passes
+const LOOK = { fpsMax: 0, bloom: 1, rays: 1, blur: 1, sharpen: 1, grain: 1, chroma: true, vignette: true, lensDrops: true, fov: 1, fps: false, timeOfDay: 'sunset', timeCycle: false, weather: 'clear', weatherCycle: false };      // weather: clear, cloudy, overcast, rain, fog, storm      // timeOfDay: dawn, morning, noon, afternoon, sunset, dusk, night; timeCycle: time passes
 const SON = { vol: 1, music: 1, sfx: 1, engine: 1, voice: 1, voiceOn: true, murphy: 'normal', subs: true, subSize: 1, station: 0 };      // murphy : quiet, some, normal, chatty
 const COMMANDES = { steer: 1, tilt: 1, haptics: true, touchSteer: 'auto', padLeft: false };      // padLeft: Buttons mode mirrored (pedals on the left)      // touchSteer: auto (tilt if the phone provides it), tilt, buttons, swipe
 const CONFORT = { lang: 'auto', shake: 1, slowmo: true, crashCam: true, reduceMotion: false, hud: 1, contrast: false, speedo: true, autoFs: false };      // autoFs: fullscreen on the first touch
@@ -55,6 +55,8 @@ export class Settings {
     const num = (k) => (Q.has(k) && !Number.isNaN(parseFloat(Q.get(k))) ? parseFloat(Q.get(k)) : null);
     const u = { scale: num('scale'), bloom: num('bloom') !== null ? num('bloom') / 0.09 : null, rays: num('rays') !== null ? num('rays') / 0.045 : null, blur: num('blur'), fov: num('fov'), cars: num('nsdf') };
     for (const k in u) if (u[k] !== null) this.s[k] = u[k];
+    if (v && typeof v === 'object' && !('ao' in v)) this.s.ao = PRESETS[this.s.preset] ? PRESETS[this.s.preset].ao : this.s.refl >= 3;      // (a save from before contact shadows: what its preset would give)
+    if (Q.get('ao') === '0') this.s.ao = false;
     if (Q.get('env') === '0') this.s.refl = 0;
     if (Q.get('ombre') === '0') this.s.shadows = false;
     if (Q.get('pietons') === '0') this.s.peds = false;

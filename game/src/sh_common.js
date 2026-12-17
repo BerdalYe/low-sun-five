@@ -35,6 +35,29 @@ float hash21(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yz
 vec3 hash32(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yxz + 33.33); return fract((p3.xxy + p3.yzz) * p3.zyx); }
 
 vec4 ntex(vec2 p){ return texture(uNoise, p / 256.0); }
+// >>> RAIN where the drops hit the ground (p in metres): rings that spread and fade (x, y: the slope they give the water),
+// and the tiny splash of each impact (z). Two offset grids of impacts, one every 0.4 m, each cell with its own beat.
+// fw: metres per pixel here (beyond about 2 cm a pixel the rings blur out, the splashes stay as flecks).
+vec3 rainHits(vec2 p, float rain, float fw){
+  vec3 r = vec3(0.0);
+  float far = 1.0 - smoothstep(0.012, 0.03, fw);
+  for (int k = 0; k < 2; k++) {
+    vec2 q = p / 0.4 + float(k) * vec2(0.5, 0.37);
+    vec2 id = floor(q), f = fract(q);
+    float h = hash21(id + float(k) * 17.3), per = mix(0.55, 1.1, hash11(h * 91.0));
+    float tt = uTime / per + h, a = fract(tt) * per;
+    float hh = hash21(id * 1.31 + floor(tt) * 7.7 + float(k));
+    if (hh > rain * 1.15) continue;                      // (light rain: fewer of them)
+    vec2 c = 0.5 + (vec2(hash11(hh * 13.0), hash11(hh * 29.0)) - 0.5) * 0.3;
+    vec2 dv = (f - c) * 0.4;
+    float rr = length(dv), R = a * 0.30;
+    float env = exp(-pow((rr - R) / 0.028, 2.0)) * (1.0 - a / per) * (1.0 - a / per) * far;
+    r.xy += dv / max(rr, 1e-3) * cos((rr - R) * 140.0) * env * 0.35;
+    r.z += exp(-rr * rr / mix(0.00025, 0.001, 1.0 - far)) * (1.0 - smoothstep(0.0, 0.07, a));
+  }
+  return r;
+}
+// <<< RAIN
 float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -94,10 +117,12 @@ vec3 hazeColor(vec3 v){
   float mu = max(dot(v, uGlowDir), 0.0);
   return uHazeC + (vec3(0.85, 0.66, 0.42) * pow(mu, 8.0) + vec3(2.5, 1.95, 1.3) * pow(mu, 40.0)) * uSkyK.x;
 }
-vec3 applyHaze(vec3 col, vec3 toFrag, float dist){
+float hazeAmt(float dist){
   float f = 1.0 - exp(-dist * 0.00105 * (1.0 + 34.0 * pow(uWeather.y, 1.5)));      // WEATHER: the fog blocks the view at a few tens of metres
-  f = min(f, mix(0.965, 0.998, uWeather.y));
-  return mix(col, hazeColor(toFrag), f);
+  return min(f, mix(0.965, 0.998, uWeather.y));
+}
+vec3 applyHaze(vec3 col, vec3 toFrag, float dist){
+  return mix(col, hazeColor(toFrag), hazeAmt(dist));
 }
 
 // --- shared ambient light ---
@@ -123,8 +148,10 @@ vec3 streetLights(vec2 sd, float y, vec3 n){
   }
   return e * uSkyK.z;
 }
-// streetlight reflections on a shiny surface (the road; when wet, a long streak of light towards each lamp). I: view ray.
-vec3 streetLightGlints(vec2 sd, vec3 n, vec3 I, float shiny){
+// streetlight reflections on a shiny surface (the road; when wet, a long streak of light towards each lamp). I: view ray,
+// th: the road's heading there (the lamp's direction is worked out along and across the road, the view in the world: it
+// must be turned into the world's frame, or each spot sees the lamp somewhere else and the streaks bend into arcs).
+vec3 streetLightGlints(vec2 sd, vec3 n, vec3 I, float shiny, float th){
   if (uSkyK.z < 0.01 || shiny < 0.01) return vec3(0.0);
   vec3 e = vec3(0.0);
   // REFLECTIONS (realism): a wet road mirrors each lamp as a long, narrow, soft streak, a good deal dimmer than the lamp.
@@ -132,10 +159,12 @@ vec3 streetLightGlints(vec2 sd, vec3 n, vec3 I, float shiny){
   // moderate brightness, and it fades with distance along the road.
   vec3 ns = normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.35));
   float k0 = floor((sd.x - 6.0) / 40.0 + 0.5), dur = mix(40.0, 1400.0, shiny);
+  float c = cos(th), sn = sin(th);
   for (int j = -1; j <= 3; j++) {
     float sk = (k0 + float(j)) * 40.0 + 6.0;
     if (abs(mod(sk - 6.0 + 240.0, 480.0) - 240.0) < 12.0) continue;
-    vec3 l = normalize(vec3(-6.55 - sd.y, 7.35, sk - sd.x));
+    vec3 lo = vec3(-6.55 - sd.y, 7.35, sk - sd.x);      // (along and across the road)
+    vec3 l = normalize(vec3(lo.x * c + lo.z * sn, lo.y, lo.z * c - lo.x * sn));
     vec3 h = normalize(l - I);
     float fade = 1.0 / (1.0 + abs(sk - sd.x) * 0.012);
     e += vec3(1.0, 0.66, 0.36) * pow(max(dot(ns, h), 0.0), dur) * (0.35 + 1.4 * shiny) * fade;
@@ -206,7 +235,9 @@ uniform float uHeroShOn;
 // <<< MESH
 // SHADOWS the player's car: 2048 shadow map, nine taps (a fine penumbra near the car, wider far from it)
 float heroPCF(vec3 q){
-  float z = q.z - 0.0016, t = (0.8 + 3.0 * clamp((q.z - 0.55) * 1.6, 0.0, 1.0)) / 2048.0, l = 0.0;
+  // (min 1: WebGL's 24-bit depth clamps the reference to 1, WebGPU's float depth does not; beyond the map's far end everything
+  // counted as in shadow there: a huge dark patch behind the car)
+  float z = min(q.z - 0.0016, 1.0), t = (0.8 + 3.0 * clamp((q.z - 0.55) * 1.6, 0.0, 1.0)) / 2048.0, l = 0.0;
   for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) l += texture(uHeroSh, vec3(q.xy + vec2(float(i), float(j)) * t, z)) * ((i == 0 && j == 0) ? 2.0 : (i == 0 || j == 0) ? 1.0 : 0.6);
   return l / 8.4;
 }

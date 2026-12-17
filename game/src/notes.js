@@ -4,6 +4,46 @@
 
 export const UPDATES = [
   {
+    id: '2026-12-17d', date: 'Dec 17, 2026', title: 'Real lights at night',
+    items: [
+      'Real lights at night: the headlights and tail lights of every car now light whatever they reach, not just the road. Other cars, buildings, palm trees and people show up in your beams, the paint gleams as you close in, oncoming cars light the road in front of them, and your tail lights cast a red glow on the road behind you. On Reflections Medium and up.',
+      'Light you can see: in the rain and the fog, the headlight beams and the cones of light under the street lamps now show in the air. On Reflections High and up.',
+      'Fire smoke: burning cars and crashes now send up their smoke in soft, curling wisps that drift with the wind, instead of a few big round puffs. Embers glow at night and hardly show by day.',
+      'Rain on the pavements: drops now make rings and tiny splashes on the pavements and the promenade too, not only on the road.',
+      'Fixed: the reflections of the street lamps on the wet road now run straight towards you, as on a real wet road, instead of bending into arcs on bends and at junctions. Headlight beams no longer draw curved bands of light on the road, and a wrecked car no longer floods the screen with light.',
+    ],
+  },
+  {
+    id: '2026-12-17c', date: 'Dec 17, 2026', title: 'Sparks, glass, smoke and flames',
+    items: [
+      'Showers of sparks: scraping metal, side swipes and crashes now throw up to seven times more sparks, worked out by the graphics card. They fly off white-hot, cool to deep orange as they go, and the heavy ones bounce and skid along the road before they die out. On the lowest graphics settings all of this stays as before.',
+      'Glass everywhere: a window that breaks now throws five times more pieces, most of them the little cubes tempered glass shatters into, and broken lights scatter three times more red and orange plastic. They spin and glint in the air, bounce, slide, and lie on the road glittering in the sun for about twenty seconds.',
+      'Paint, grit and dust: flakes of paint now flutter down three times as thick and stay on the road, impacts and hard landings kick up crumbs of asphalt that bounce and settle, kerbs crumble, wheels off the road throw earth, and a fine dust drifts away on the breeze, glowing when the sun is behind it.',
+      'Real exhaust smoke: the round grey blobs behind the car are gone. The exhaust now breathes out hundreds of fine wisps that leave the pipes, curl and spread into a thin plume, pale at idle, thicker when you floor it, dark and sooty on a cold start or a hard launch. At speed the smoke now comes out of the pipes themselves instead of appearing under the car.',
+      'Exhaust flames: lift off at high revs or shift flat out and the pipes spit short bursts of flame, orange with a blue root, followed by a puff of soot and now and then a spark or two. They show whether the sound is on or off, and the orange fireballs some backfires used to make are gone.',
+      'Spray, embers and tyre smoke: on a wet road the mist behind the wheels and the cars around you is far finer and thicker, the rooster tails are real drops that arc up and fall back, and raindrops throw tiny crowns of water around the car. Burning cars send up streams of embers that glow and fade, and a slide or a launch now rolls out a big cloud of tyre smoke.',
+      'At night, dust, smoke and spray light up in your headlights and under the street lamps, and broken glass on the road glitters in the beams.',
+    ],
+  },
+  {
+    id: '2026-12-17b', date: 'Dec 17, 2026', title: 'Rain on the lens, spray and splashes',
+    items: [
+      'Rain on the camera, drop by drop: every drop that lands is followed until it dries or leaves the picture, so none pop in or out. Small ones cling where they land, clear as water, each showing the street upside down. Drops that touch run together, and once one gets heavy enough it slides down in little jerks, swallowing the drops in its way and leaving a row of beads behind. At speed the air pushes the drops outwards from the middle of the lens and blows most of them off. Settings, Graphics, Raindrops on the lens turns it off.',
+      'Rain hitting the road: rings spread across the puddles and tiny splashes jump off the wet tarmac, near and far.',
+      'Real spray: your tyres throw a rooster tail of droplets and a thicker mist on a wet road, and the cars around you spray too, so you drive into their veil when you follow them.',
+      'Fixed: with WebGPU, the shadow of your car could stretch into a huge dark patch behind it.',
+    ],
+  },
+  {
+    id: '2026-12-17a', date: 'Dec 17, 2026', title: 'Wet roads that mirror the street, contact shadows',
+    items: [
+      'At night and in the rain, the wet road now mirrors the street: lit windows, neon signs, headlights, tail lights and the cars themselves, instead of only the sky. The wet promenade and pavements shine too, and a burning wreck throws a long orange streak across the wet tarmac. It comes with Reflections on High and above, the default on computers. On a dry road it stays a faint sheen.',
+      'Car paint now mirrors what is around it as well: the car beside you, the lights of the street, the wrecks of a pile-up.',
+      'Contact shadows: soft shading where things meet, under the cars, around the wheels, along kerbs and at the foot of walls, so nothing looks like it floats. On from High; you can switch it in Settings, Graphics.',
+      'Sharper picture when the game renders below your screen\'s resolution, as it does with the automatic resolution and on Low: anti-aliasing now rebuilds a full-size image from several frames instead of stretching a small one.',
+    ],
+  },
+  {
     id: '2026-12-16a', date: 'Dec 16, 2026', title: 'WebGPU, smoother edges, no more exhaust pops',
     items: [
       'The game now draws with WebGPU in browsers that have it. On Windows the first start is much faster: the car graphics are ready in seconds instead of up to half a minute. Other browsers keep using WebGL, and if WebGPU ever fails on a device, the game switches back to WebGL by itself.',

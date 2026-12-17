@@ -4,7 +4,9 @@ import { createGPUGL } from './gpu.js';
 import { STRIP_VS, ROAD_FS, RIGHT_FS, LEFT_FS, OCEAN_VS, OCEAN_FS, SKY_VS, SKY_FS } from './sh_world.js';
 import { BOX_VS, BOX_FS, PALM_VS, PALM_FS, PEOPLE_VS, PEOPLE_FS, CARD_VS, CARD_FS, BIRD_VS, BIRD_FS } from './sh_objects.js';
 import { CAR_VS, CAR_FS } from './sh_car.js';
-import { FS_VS, DOWN_FS, UP_FS, COMPOSITE_FS, FINAL_FS, TAA_FS } from './sh_post.js';
+import { FS_VS, DOWN_FS, UP_FS, COMPOSITE_FS, FINAL_FS, TAA_FS, SSR_FS, AO_FS, LENSDROP_VS, LENSDROP_FS, NIGHT_FS, NL_ADD_FS } from './sh_post.js';
+import { NightLights } from './nlights.js';
+import { LensRain } from './lens.js';
 import { World, CAR_PAINTS, mulberry32, JCT, ORIGINE } from './world.js';
 import { boxMesh, cubeMesh, palmMesh } from './meshes.js';
 import { Sound } from './audio.js';
@@ -189,6 +191,11 @@ try {
   P.comp = new Program(gl, FS_VS, COMPOSITE_FS, 'composite');
   P.final = new Program(gl, FS_VS, FINAL_FS, 'final');
   P.taa = new Program(gl, FS_VS, TAA_FS, 'taa');      // TAA
+  P.ssr = new Program(gl, FS_VS, SSR_FS, 'ssr');      // SSR: reflections in the wet road
+  P.ao = new Program(gl, FS_VS, AO_FS, 'ao');      // AO: contact shadows
+  P.lens = new Program(gl, LENSDROP_VS, LENSDROP_FS, 'lensDrops');      // LENS: the raindrops on the lens
+  P.night = new Program(gl, FS_VS, NIGHT_FS, 'nightLights');      // NIGHT LIGHTS: the cars' lights on everything
+  P.nlAdd = new Program(gl, FS_VS, NL_ADD_FS, 'nightLightsAdd');      // NIGHT LIGHTS: added to the scene
   // the traffic cars' shader (ray-traced) can take 20 s or more to compile the first time on some Windows drivers: the game doesn't wait
   // for it, the cars appear when it is ready, and Play on the title waits for it (see graphicsReady)
   await Program.settle(gl, () => { const l = document.querySelector('#title .tt-lt'); if (l) l.textContent = 'Preparing the graphics…'; }, [P.car], (e) => fail(String(e.message || e)));
@@ -284,6 +291,9 @@ const carVao = mkVao(() => { staticBuf(gl.ARRAY_BUFFER, carMesh.v); attr(0, 3, 3
 const birdVao = mkVao(() => { staticBuf(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1])); attr(0, 2, 2 * F, 0); });
 const oceanVao = mkVao(() => { staticBuf(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1])); attr(0, 2, 2 * F, 0); });
 const emptyVao = gl.createVertexArray();
+// LENS: one quad per drop
+let lensBuf;
+const lensVao = mkVao(() => { staticBuf(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1])); attr(0, 2, 2 * F, 0); lensBuf = dynBuf(64); attr(1, 4, 8 * F, 0, 1); attr(2, 4, 8 * F, 4 * F, 1); });
 
 // We redeclare each buffer instead of overwriting it: the GPU doesn't have to wait for the current frame.
 const put = (buf, arr, n) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, n === undefined ? arr : arr.subarray(0, Math.max(n, 8)), gl.DYNAMIC_DRAW); };
@@ -316,20 +326,33 @@ const slowGuard = new SlowGuard({ cfg, logiciel: renderer.logiciel || Q.get('sof
 let scaleIdx = isTouch ? 2 : 1;
 const T = { scene: null, ldr: null, down: [], up: [], hist: [] };
 // TAA: the frame's sub-pixel shift (Halton 2, 3: 8 positions), the previous camera (to find a point again), the history's side
+const LENS = { wind: 0, t: 0, sim: new LensRain(), on: false };      // LENS: rain on the camera's lens, drop by drop
 const TAA = { n: 0, i: 0, reset: true, vpJ: new Float32Array(16), prevVp: new Float32Array(16), inv: new Float32Array(16), M: new Float32Array(16), tmp: new Float32Array(16), ox: 0, oz: 0, pos: [0, 0, 0], f: [0, 0, 1] };
+const SSR_INV = new Float32Array(16);
+const NL = new NightLights();      // NIGHT LIGHTS
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 let drawCount = 0;      // DETAIL: per-car random draw counter
 const NB = 5;
 function allocTargets() {
-  freeTarget(gl, T.scene); freeTarget(gl, T.ldr); (T.hist || []).forEach(t => freeTarget(gl, t));
+  freeTarget(gl, T.scene); freeTarget(gl, T.ldr); freeTarget(gl, T.lens); (T.hist || []).forEach(t => freeTarget(gl, t)); if (T.ssr) freeTarget(gl, T.ssr); if (T.sceneColor) gl.deleteFramebuffer(T.sceneColor.fb);
   T.down.forEach(t => freeTarget(gl, t)); T.up.forEach(t => freeTarget(gl, t));
   const sc = fixedScale > 0 ? fixedScale : SCALES[scaleIdx];
   const w = Math.max(64, Math.round(canvas.width * sc / 2) * 2), h = Math.max(64, Math.round(canvas.height * sc / 2) * 2);
+  // TAA UPSCALING: below full resolution, the scene is still drawn small, but the TAA rebuilds the picture at the screen's size
+  // from its shifted frames (sharper than stretching it); everything after (bloom, grading) runs at that size
+  T.up2 = !!cfg.s.aa && Q.get('taa') !== '0' && Q.get('taau') !== '0' && sc < 0.99;      // (taau=0: without, to compare)
+  // (at most 1.7 times the scene's size: on the weakest settings, the passes after it mustn't cost more than the scene saves)
+  const up = T.up2 ? Math.min(1 / sc, 1.7) : 1;
+  const ow = T.up2 ? Math.max(64, Math.min(Math.round(canvas.width / 2) * 2, Math.round(w * up / 2) * 2)) : w, oh = T.up2 ? Math.max(64, Math.min(Math.round(canvas.height / 2) * 2, Math.round(h * up / 2) * 2)) : h;
   T.scene = makeTarget(gl, w, h, hdrFmt(), 'tex');      // DEPTH: the depth is read by the depth of field blur
-  T.ldr = makeTarget(gl, w, h, ldrFmt);
-  T.hist = [makeTarget(gl, w, h, hdrFmt()), makeTarget(gl, w, h, hdrFmt())]; TAA.reset = true;      // TAA: the result, and the previous one
+  T.ldr = makeTarget(gl, ow, oh, ldrFmt);
+  T.lens = makeTarget(gl, ow, oh, ldrFmt);      // LENS: the drops, read by the compositing
+  T.hist = [makeTarget(gl, ow, oh, hdrFmt()), makeTarget(gl, ow, oh, hdrFmt())]; TAA.reset = true;      // TAA: the result, and the previous one
+  // AO: the scene's colour alone (its depth is read meanwhile)
+  T.sceneColor = { fb: gl.createFramebuffer() }; gl.bindFramebuffer(gl.FRAMEBUFFER, T.sceneColor.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.scene.tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  T.ssr = LDR ? null : makeTarget(gl, w, h, hdrFmt());      // SSR: the scene with its reflections (8 bits: no room for the road's weight)
   T.down = []; T.up = [];
-  let bw = w, bh = h;
+  let bw = ow, bh = oh;
   for (let i = 0; i < NB; i++) {
     bw = Math.max(4, bw >> 1); bh = Math.max(4, bh >> 1);
     T.down.push(makeTarget(gl, bw, bh, hdrFmt()));
@@ -998,6 +1021,7 @@ const tex = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(
 function render() {
   const S = T.scene, p = world.p;
   const ox = world.origin.x, oz = world.origin.z;
+  if (crash.gp && crash.gpOn(true)) crash.gp.update();      // GPU PARTICLES: moved before the scene is drawn
   gatherCars();
   tex(0, noiseTex); tex(1, palmTex);
   put(inst.carbox.ib, carBoxes, nCarBox * 16);
@@ -1025,6 +1049,7 @@ function render() {
   if (taaOn) {
     TAA.n = (TAA.n % 8) + 1;
     const jx = (halton(TAA.n, 2) - 0.5) * 2 / S.w, jy = (halton(TAA.n, 3) - 0.5) * 2 / S.h, J = TAA.vpJ;
+    TAA.jx = jx * 0.5; TAA.jy = jy * 0.5;      // (in uv: what the picture moves by)
     for (let c = 0; c < 4; c++) { J[c * 4] = vp[c * 4] + jx * vp[c * 4 + 3]; J[c * 4 + 1] = vp[c * 4 + 1] + jy * vp[c * 4 + 3]; J[c * 4 + 2] = vp[c * 4 + 2]; J[c * 4 + 3] = vp[c * 4 + 3]; }
     vpScene = J;
   }
@@ -1072,6 +1097,47 @@ function render() {
 
   drawWorld(true);
   /* >>> SMASH pieces, fallen palm trees, shards */ smash.drawSolid(setCommon, P.palm); /* <<< SMASH */
+  invert4(SSR_INV, vpScene);
+  // >>> AO contact shadows, multiplied into what is drawn so far (the smoke, sparks and flames come after: untouched)
+  if (cfg.s.ao && P.ao.ok && Q.get('ao') !== '0') {
+    gl.bindVertexArray(emptyVao);
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+    fsPass(P.ao, T.sceneColor, S.w, S.h).set('uDepth', 0).set('uVPm', vpScene).set('uInvVP', SSR_INV).set('uTexel', 1 / S.w, 1 / S.h).set('uFrame', taaOn ? TAA.n : 0);
+    tex(0, S.depthTex);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    tex(0, null);      // (the scene goes on into this depth: it can't stay bound for reading)
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.viewport(0, 0, S.w, S.h);
+  }
+  // <<< AO
+  // >>> NIGHT LIGHTS the cars' headlights and tail lights on everything they reach (Reflections Medium and up), and the
+  // beams of the headlights and street lamps in the rain and fog (High and up); ?nl=0 turns both off to compare
+  crash.nl = NL;      // (game.crash.nl.off = true: off, to compare)
+  if (ciel.night > 0.01 && cfg.s.refl >= 1 && T.ssr && Q.get('nl') !== '0' && P.night.ok && P.nlAdd.ok && !NL.off) {
+    NL.gather(world, crash, drawList, ciel.night, world.origin, cam.pos);
+    if (NL.n) {
+      gl.bindVertexArray(emptyVao);
+      gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
+      const A = ciel.ambS, G = ciel.ambG, W = ciel.weather, beams = cfg.s.refl >= 3 && Q.get('beam') !== '0';
+      // (the light each pixel gets, worked out from the scene's colour and depth into the reflections' target, free until then)
+      fsPass(P.night, T.ssr, S.w, S.h).set('uDepth', 0).set('uScene', 1).set('uInvVP', SSR_INV).set('uTexel', 1 / S.w, 1 / S.h)
+        .set('uNL0', NL.p0).set('uNL1', NL.p1).set('uNL2', NL.p2).set('uNLn', NL.n).set('uFrame', taaOn ? TAA.n : 0)
+        .set('uAmb', (A[0] + G[0]) * 0.5, (A[1] + G[1]) * 0.5, (A[2] + G[2]) * 0.5).set('uCamW', cam.pos[0], cam.pos[1], cam.pos[2])
+        .set('uDens', beams ? 0.0003 + 0.0018 * W[3] + 0.0022 * W[1] : 0);
+      tex(0, S.depthTex); tex(1, S.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      tex(0, null); tex(1, null);
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      fsPass(P.nlAdd, T.sceneColor, S.w, S.h).set('uAdd', 0);
+      tex(0, T.ssr.tex);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      tex(0, null);
+      gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.viewport(0, 0, S.w, S.h);
+    }
+  }
+  // <<< NIGHT LIGHTS
   // pedestrians' cast shadows
   gl.depthMask(false);
   gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
@@ -1090,6 +1156,15 @@ function render() {
   gl.bindVertexArray(emptyVao);
   // >>> TAA blended with the previous frames; bloom, blur and grading then work on the smooth image
   let SC = S;
+  // >>> SSR the wet road mirrors what is on the screen (Reflections: High and above)
+  if (T.ssr && cfg.s.refl >= 3 && Q.get('ssr') !== '0' && P.ssr.ok) {
+    fsPass(P.ssr, T.ssr, T.ssr.w, T.ssr.h).set('uScene', 0).set('uDepth', 1).set('uVPm', vpScene).set('uInvVP', SSR_INV)
+      .set('uCamW', cam.pos[0], cam.pos[1], cam.pos[2]).set('uTexel', 1 / S.w, 1 / S.h).set('uFrame', taaOn ? TAA.n : 0);
+    tex(0, S.tex); tex(1, S.depthTex);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    SC = T.ssr;
+  }
+  // <<< SSR
   if (taaOn) {
     const prevT = T.hist[TAA.i], outT = T.hist[1 - TAA.i];
     // clip now -> world (here) -> world (the previous origin) -> clip before
@@ -1100,8 +1175,9 @@ function render() {
     const tr = TAA.tmp; tr.fill(0); tr[0] = tr[5] = tr[10] = tr[15] = 1; tr[12] = dx; tr[14] = dz;
     mul4(TAA.M, tr, TAA.inv); mul4(TAA.M, TAA.prevVp, TAA.M);
     fsPass(P.taa, outT, outT.w, outT.h).set('uCur', 0).set('uHist', 1).set('uDepth', 2).set('uReproj', TAA.M).set('uTexel', 1 / S.w, 1 / S.h).set('uHistOn', cut ? 0 : 1)
+      .set('uOutTexel', 1 / outT.w, 1 / outT.h).set('uJit', TAA.jx, TAA.jy, outT.w > S.w ? 1 : 0)
       .set('uFollow', (crash.cam.on && cfg.crashCam) || photo.on || garSaved ? 0 : 1);      // (crash shots, photo, garage: the camera no longer follows the car)
-    tex(0, S.tex); tex(1, prevT.tex); tex(2, S.depthTex);
+    tex(0, SC.tex); tex(1, prevT.tex); tex(2, S.depthTex);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     TAA.i = 1 - TAA.i; TAA.reset = false; SC = outT;
   } else TAA.reset = true;
@@ -1130,7 +1206,28 @@ function render() {
   const vpt = project(a.x + Math.cos(a.th) * p.d - ox, 1.0, a.z - Math.sin(a.th) * p.d - oz);
   const sun = project(cam.pos[0] + world.sun[0] * 1000, cam.pos[1] + world.sun[1] * 1000, cam.pos[2] + world.sun[2] * 1000);
   const aspect = canvas.width / canvas.height;
+  // >>> LENS rain on the lens, drop by drop (lens.js): they land, cling, run down, merge, get blown outwards at speed, dry.
+  // Not drawn in photo mode or the garage (a clean picture); in crash shots the camera is out of the car's wind.
+  { const ldt = Math.min(0.1, Math.max(0, time - LENS.t)); LENS.t = time;
+    const sim = LENS.sim, allow = cfg.s.lensDrops !== false && Q.get('lens') !== '0';
+    if (!allow) sim.clear();
+    const windT = crash.cam.on && cfg.crashCam ? 0 : Math.min(1.2, Math.abs(p.v) / 31);
+    LENS.wind += (windT - LENS.wind) * Math.min(1, ldt * 1.5);
+    if (allow) sim.step(ldt, ciel.weather[3], p.v, LENS.wind, aspect);
+    LENS.on = sim.n > 0 && !photo.on && !garSaved;
+    if (LENS.on) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.lens.fb); gl.viewport(0, 0, T.lens.w, T.lens.h);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      P.lens.use().set('uAspect', aspect);
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(lensVao); put(lensBuf, sim.fill());
+      gl.drawArraysInstanced(gl.TRIANGLE_FAN, 0, 4, sim.n);
+      gl.disable(gl.BLEND); gl.bindVertexArray(emptyVao);
+    } }
+  // <<< LENS
   const pr = fsPass(P.comp, T.ldr, T.ldr.w, T.ldr.h);
+  { const z = ciel.L ? ciel.L.zen : null, sky = z ? 0.3 * z[0] + 0.55 * z[1] + 0.15 * z[2] : 0.3;      // LENS
+    pr.set('uLens', LENS.on ? 1 : 0, 0, sky, 0).set('uLensTex', 3); tex(3, T.lens.tex); }
   pr.set('uScene', 0).set('uBloom', 1).set('uVP', vpt[2] > 0 ? vpt[0] : 0.5, vpt[2] > 0 ? vpt[1] : 0.6);
   pr.set('uBlur', cfg.blur * Math.min(0.125, 0.105 * Math.pow(Math.abs(p.v) / 52, 1.1))).set('uSunUv', sun[0], sun[1], sun[2] > 0 ? ciel.daylight : 0);      // TIME OF DAY: no lens flares or sun rays at night
   pr.set('uAspect', aspect).set('uExposure', P_EXPOSURE * ciel.expo).set('uBloomK', 0.09 * cfg.s.bloom).set('uTime', time).set('uRays', 0.045 * cfg.s.rays * ciel.daylight);
@@ -1274,7 +1371,7 @@ function loop(now) {
   if (!firstFrame) { firstFrame = true; if (onFirstFrame) onFirstFrame(); }      // TITLE
   if (gl.isWebGPU && replay.active) gl.presentNow();
   replay.frame(dtR, false, crash.playerDyn || crash.ts < 0.97 || !!(score.seriesOf && !score.seriesOf.nm), hudReplay());      // REPLAY
-  if (fpsBox && cfg.s.fps) { fAcc += ms; fN++; if (fAcc > 500) { fpsBox.textContent = `${(1000 * fN / fAcc).toFixed(0)} fps · ${T.scene.w}×${T.scene.h}${LDR ? ' · 8-bit' : ''}`; fAcc = 0; fN = 0; } }
+  if (fpsBox && cfg.s.fps) { fAcc += ms; fN++; if (fAcc > 500) { fpsBox.textContent = `${(1000 * fN / fAcc).toFixed(0)} fps · ${T.scene.w}×${T.scene.h}${T.ldr.w > T.scene.w ? ` → ${T.ldr.w}×${T.ldr.h}` : ''}${LDR ? ' · 8-bit' : ''}`; fAcc = 0; fN = 0; } }
 }
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) sound.suspend(); else { sound.resume(); last = 0; } });
@@ -1295,18 +1392,19 @@ const HUD = Q.get('hud') !== '0' && !CAP;
 // TITLE: a title screen on the game's own start; not in the booth (its demo is the attraction), not in tests, not with ?title=0
 const TITLE_ON = HUD && !DEMO_OK && Q.get('title') !== '0';
 if (!TITLE_ON) document.getElementById('title')?.remove();
-let reflSeen = cfg.s.refl;
+let reflSeen = cfg.s.refl, aaSeen = !!cfg.s.aa;
 function applySettings(s) {
   if (crash.pb && !crash.playerDyn) crash.pb.shape = bodyNow().shape;      // UNLOCKS: the body also sets the crash physics (size, crumple points)
   if (num('scale', 0) <= 0 && fixedScale !== s.scale) { fixedScale = s.scale; perf.acc = 0; perf.n = 0; perf.slow = 0; perf.cool = 4; allocTargets(); }
+  else if (T.scene && !!s.aa !== aaSeen) allocTargets();      // TAA UPSCALING: with or without it, the picture's size after the scene changes
+  aaSeen = !!s.aa;
   if (s.refl !== reflSeen) { reflSeen = s.refl; initEnv(); if (ENV.on) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_CUBE_MAP, ENV.tex); } }
   loadPedestrians();
   if (fpsBox) fpsBox.style.display = s.fps ? 'block' : 'none';
   sound.levels({ vol: s.vol, music: s.music, sfx: s.sfx, voice: s.voice, engine: s.engine });
   sound.voiceEnabled = s.voiceOn;
   sound.setRythme(s.murphy);      // MURPHY: his pacing
-  sound.onBackfire = (k) => crash.petarade(k);      // EXHAUST: the backfire's flame, with its sound
-  sound.onPop = (k) => crash.petarade(k * 0.8, false);      // ENGINE: the loudest crackle pops spit a small flame
+  // EXHAUST: the backfire flames are worked out by crash.js (backfires()), not by the engine sound: they show with the sound off too
   sound.onStart = () => crash.ignition();      // ENGINE: at start-up, the exhaust coughs
   if (s.station !== sound.station) { if (sound.radioEl) sound.stationSuivante(s.station); else sound.station = s.station; }      // RADIO
   crash.sansRalenti = !s.slowmo;
@@ -1653,7 +1751,7 @@ initEnv();
 world.build(0);
 uploadWorld();
 cam.heading = world.road.at(world.p.s, tA).th;
-window.game = { backend: BACKEND, world, cam, gl, T, get time() { return time; }, input };
+window.game = { backend: BACKEND, world, cam, gl, T, get time() { return time; }, input, LENS };
 window.game.lent = slowGuard; window.game.renderer = renderer; window.game.timeOfDay = timeOfDay; window.game.weather = weather; window.game.applySky = applySky; Object.defineProperty(window.game, 'ciel', { get: () => ciel });      // SLOW (tests)
 // >>> CRASH
 window.game.crash = crash;

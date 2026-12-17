@@ -45,7 +45,19 @@ void main(){
     vec3 side = cross(dir, c - uCam);
     side /= max(length(side), 1e-5);
     if (kind < 0.5) s = max(s, 0.0007 * length(c - uCam));      // a spark stays at least two pixels wide, even far away
-    if (kind > 3.5 && kind < 4.5) wp = c + dir * ((aQ.y * 0.5 + 0.5) * L) + side * (aQ.x * s);
+    if (kind > 3.5 && kind < 4.5 && iExtra.z > 1.5) {
+      // EXHAUST a backfire's jet: seen from the side, a tongue; seen down its axis (from behind the car), a round burst at the
+      // pipe's mouth (otherwise the tongue, end-on, would shrink to a dot)
+      vec3 vd = normalize(c - uCam);
+      float cd = dot(dir, vd), eo = smoothstep(0.45, 0.92, abs(cd));
+      vec3 dp = dir - vd * cd;
+      float lp = length(dp);
+      vec3 d2 = lp > 1e-3 ? dp / lp : uCamU, s2 = normalize(cross(d2, vd));
+      float W = mix(s, s * 1.6 + L * 0.19, eo), Lq = mix(L * lp, 2.0 * W, eo);
+      wp = c - d2 * (W * eo) + d2 * ((aQ.y * 0.5 + 0.5) * Lq) + s2 * (aQ.x * W);
+      aux.y = eo;
+    }
+    else if (kind > 3.5 && kind < 4.5) wp = c + dir * ((aQ.y * 0.5 + 0.5) * L) + side * (aQ.x * s);
     else wp = c + dir * (aQ.y * (L * 0.5 + s)) + side * (aQ.x * s);
   } else if (kind > 6.5 && kind < 7.5) {
     // flat on the ground
@@ -210,6 +222,28 @@ void main(){
       aE = sat(T * 1.7 - 0.3);
     }
     o = vec4((enc(lit, 1.0).rgb * (1.0 - aE) + enc(em, 1.0).rgb * min(1.0, a * 1.6)) * a, a);
+  } else if (vKind < 4.5 && vEx.z > 1.5) {
+    // EXHAUST a backfire: a jet of flame out of the pipe, blue at the root where the unburnt gas meets the air, a white-yellow
+    // core, orange and torn at the end; it flickers fast and is gone in about a tenth of a second
+    float seed = vEx.x, age = vEx.y, x = vQ.x, y = vQ.y * 0.5 + 0.5;
+    float tt = uTime * 38.0 + seed * 31.0;
+    float n1 = vnoise(vec2(x * 2.5 + seed * 9.0, y * 5.0 - tt));
+    float n2 = vnoise(vec2(x * 7.0 - seed * 5.0, y * 13.0 - tt * 1.7));
+    float wdt = (0.30 + 0.70 * smoothstep(0.0, 0.30, y)) * (1.0 - 0.80 * smoothstep(0.45, 1.0, y)) * (0.85 + 0.30 * n1);
+    float cx = x + (n1 - 0.5) * 0.5 * y;
+    float T = (1.0 - abs(cx) / max(wdt, 0.05)) * (1.15 - 0.75 * y) + (n1 * 0.6 + n2 * 0.4 - 0.5) * (0.6 + 1.2 * y);
+    // (seen from behind: a burst, ragged at its edge, the blue in its middle)
+    float eo = vAux.y, r = length(vQ);
+    float nb = vnoise(vec2(atan(vQ.y, vQ.x + 1e-4) * 1.6 + seed * 5.0, r * 3.0 - tt * 0.7));
+    float Tb = (1.0 - r) * 1.3 + (nb * 0.7 + n2 * 0.3 - 0.5) * 1.1 - 0.12;
+    T = mix(T, Tb, eo);
+    y = mix(y, r, eo);
+    T *= vEx.w * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.45, 1.0, age)) * smoothstep(0.7, 2.0, dist);
+    if (T < 0.06) discard;
+    vec3 col = feu(min(T, 1.1));
+    float root = (1.0 - smoothstep(0.04, 0.28, y)) * smoothstep(0.05, 0.4, T);
+    col = mix(col, vec3(0.25, 0.50, 1.8) * (0.6 + T), root * mix(0.75, 0.45, eo));
+    o = vec4(enc(col, 1.0).rgb, sat(T * 1.4 - 0.1) * 0.85);
   } else if (vKind < 4.5) {
     // flame. Two kinds: the tongue, wide at the base, tapered and twisted by a rising noise; the body of the blaze, squat, holed, boiling.
     // White and yellow at the core, orange, dark red at the edge: never a flat fill.
@@ -263,6 +297,25 @@ void main(){
     if (dot(nrm, ray) > 0.0) nrm = -nrm;
     if (uSoft.z < 0.5 || zs > 600.0) discard;
     bool edgeLine = lz > 0.05 * zs;                                  // on an edge, the neighbours aren't on the same face: average lighting
+    if (vKind > 8.5) {
+      // WET the fires, flashes and light bars mirrored in the wet ground: a streak, narrow across, long towards the camera
+      // (added, not multiplied: dark wet asphalt shows a bright reflection). The flames have no depth: the SSR can't find them.
+      if (uLdr > 0.5 || uWeather.z < 0.05 || nrm.y < 0.85 || W.y > 0.4) discard;
+      vec3 Rv = reflect(normalize(ray), vec3(0.0, 1.0, 0.0));
+      vec3 sp = vec3(0.0);
+      for (int i = 0; i < 4; i++) {
+        if (uLumC[i].w < 0.5) continue;
+        vec3 Ld = uLum[i].xyz - W;
+        float dl = length(Ld);
+        vec3 dv = Rv - Ld / dl;
+        float across = dot(dv, uCamR), along = length(dv - uCamR * across);
+        sp += uLumC[i].rgb * exp(-across * across / 0.0012 - along * along / 0.06) / (1.0 + dl * 0.08);
+      }
+      sp *= uWeather.z * 0.35;
+      if (sp.r + sp.g + sp.b < 0.004) discard;
+      o = vec4(sp, 0.0);
+      return;
+    }
     vec3 g = vec3(0.0);
     for (int i = 0; i < 4; i++) {
       if (uLumC[i].w < 0.5) continue;

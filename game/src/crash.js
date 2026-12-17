@@ -5,6 +5,7 @@ import { FX_VS, FX_FS, SKID_VS, SKID_FS, DEB_VS, DEB_FS } from './sh_fx.js';
 import { CAR_PAINTS, CFG, JCT, jctDist } from './world.js';
 import { G, HL, HW, FL, FW, HC, BOXY, BOXH, WALL, WHEELS, mkRigid, drift, setUpright, integrate, resolve, resolveFixe, obb, energy, lowest, contacts, overlap, dentDepth, dentRadius } from './crash_phys.js';
 import { CrashCam } from './crash_cam.js';
+import { GpuParticles } from './gpart.js';
 
 const SERIEUX = 4.0;                             // closing speed (m/s) from which it is a real crash
 const RALENTI = 6.5;                             // from here: slow motion and a camera cut
@@ -715,6 +716,16 @@ export class Crash {
             const v = this.velWorld(a.th, b.vs, b.vd, this._v), g = 0.66 + this.fr() * 0.2, earth = Math.abs(b.wD[i]) > 7.5;
             this.puff(earth ? 2 : 0, 0, a.x, this.gNow + 0.14, a.z, v.vx * 0.22 + (this.fr() - 0.5), 0.3 + this.fr() * 0.7, v.vz * 0.22 + (this.fr() - 0.5),
               0.9 + this.fr() * 0.9, 0.24 + this.fr() * 0.2, earth ? g * 0.86 : g * 0.97, earth ? g * 0.76 : g * 0.98, earth ? g * 0.62 : g * 1.03, earth ? 0.30 : 0.24, earth ? 2.0 : 1.4);
+            if (earth && this.gpOn(true)) this.gpGround(a.x, a.z, v.vx * 0.35, v.vz * 0.35, 4, 7, 1.2, 1, 0, 0);      // earth thrown by the wheel
+            else if (this.gpOn(true)) {
+              // GPU PARTICLES: and its rubber smoke, in swelling wisps
+              this.gp.rebase(a.x, a.z);
+              for (let q = 0; q < 10; q++) {
+                const c = 0.78 + this.fr() * 0.1;
+                this.gp.exhaust(a.x + (this.fr() - 0.5) * 0.4, this.gNow + 0.08 + this.fr() * 0.2, a.z + (this.fr() - 0.5) * 0.4, v.vx * 0.25 + (this.fr() - 0.5) * 2.2, 0.3 + this.fr() * 0.8, v.vz * 0.25 + (this.fr() - 0.5) * 2.2,
+                  1.8 + this.fr() * 1.6, 0.06 + this.fr() * 0.05, c, v.vx * 0.3, v.vz * 0.3, 0.05 + 0.07 * this.fr(), this.gNow);
+              }
+            }
             // <<< EFFECTS
           }
         }
@@ -1353,6 +1364,17 @@ export class Crash {
   gAt(s, d) { return d < 7.45 && d > -7.45 ? 0 : this.world.groundH(s, d); }
   // >>> EFFECTS shards of all sizes: a dust of glass that flies fast and high, bigger pieces that fall back near the metal
   glassBurst(x, y, z, vx, vz, n, sp) {
+    // GPU PARTICLES: five times as many pieces, most of them the little cubes tempered glass breaks into
+    if (this.gpOn(true)) {
+      const g = this.gp, gy = this.gNow;
+      for (let i = 0; i < n * 5; i++) {
+        const an = this.fr() * 6.283, gros = this.fr() < 0.10, s = (0.5 + this.fr() * sp) * (gros ? 0.6 : 1) * (0.7 + this.fr() * 0.5), k = 0.7 + this.fr() * 0.3;
+        g.shard(x + (this.fr() - 0.5) * 1.3, y + this.fr() * 0.5, z + (this.fr() - 0.5) * 1.3, vx * k + Math.cos(an) * s, 0.5 + this.fr() * (gros ? 2.6 : 4.6), vz * k + Math.sin(an) * s,
+          16 + this.fr() * 9, gros ? 0.026 + this.fr() * 0.030 : 0.006 + this.fr() * 0.014, false, 1, 1, 1, (this.fr() - 0.5) * 24, gy);
+      }
+      this.tGlass = this.tReal;
+      return;
+    }
     for (let i = 0; i < n; i++) {
       const an = this.fr() * 6.283, gros = this.fr() < 0.22, s = (0.5 + this.fr() * sp) * (gros ? 0.6 : 1), k = 0.7 + this.fr() * 0.3;
       this.fx(1, 0, x + (this.fr() - 0.5) * 1.3, y + this.fr() * 0.5, z + (this.fr() - 0.5) * 1.3, vx * k + Math.cos(an) * s, 0.5 + this.fr() * (gros ? 2.6 : 4.6), vz * k + Math.sin(an) * s,
@@ -1385,7 +1407,8 @@ export class Crash {
         this.puff(2, 1, a.x + Math.cos(an) * 1.2, g0 + 0.2, a.z + Math.sin(an) * 1.2, bvx * 0.25 + Math.cos(an) * sp, 0.3 + this.fr() * 0.6, bvz * 0.25 + Math.sin(an) * sp,
           0.9 + this.fr() * 0.8, 0.32 + this.fr() * 0.25, g * 1.06, g * 0.95, g * 0.80, 0.24, 1.6 + vin * 0.1);
       }
-      this.flakes(b, a.x, g0 + 0.3, a.z, bvx * 0.6, bvz * 0.6, Math.floor(clamp(vin * 2, 4, 20)), 2 + vin * 0.2); }
+      this.flakes(b, a.x, g0 + 0.3, a.z, bvx * 0.6, bvz * 0.6, Math.floor(clamp(vin * 2, 4, 20)), 2 + vin * 0.2);
+      if (this.gpOn(true)) { this.gNow = g0; this.gpGround(a.x, a.z, bvx * 0.25, bvz * 0.25, Math.floor(clamp(10 + vin * 4, 14, 70)), Math.floor(clamp(25 + vin * 5, 30, 100)), 1.5 + vin * 0.3, 0, 0, 0); } }
     // <<< EFFECTS
     if (b.upY < 0.5) {
       this.windowsOnGround(b);
@@ -1403,6 +1426,7 @@ export class Crash {
     const a = this.toWorld(b.s, b.hitD, this._b), v = this.velWorld(a.th, b.vs, b.vd, this._v);
     this.gNow = this.gAt(b.s, b.hitD);
     for (let i = 0; i < 4 + vin * 1.5; i++) this.spark(a.x, b.hitY + 0.08 + this.rnd() * 0.15, a.z, v.vx * 0.6, v.vz * 0.6, 2.5 + vin * 0.5);
+    if (vin > 3 && this.gpOn(true)) this.gpGround(a.x, a.z, v.vx * 0.4, v.vz * 0.4, Math.floor(8 + vin * 3), Math.floor(16 + vin * 6), 1 + vin * 0.25, 2, 0, 0);      // crumbs of the kerb
     this.shakeReq = Math.max(this.shakeReq, clamp(vin * 0.012, 0.02, 0.12)); this.noise('choc', clamp(vin / 16, 0.12, 0.5));
   }
 
@@ -1442,12 +1466,14 @@ export class Crash {
     const isBlack = clamp(this.sootT + heavy + froid * gas * 0.15, 0, 0.95);
     this.exhaustSoot = isBlack;
     // jet speed at the outlet (m/s, relative to the car); puff rate, which follows the engine
-    const jet = 1.6 + gas * (1.6 + 2.6 * kRpm) + this.sootT * 1.6;      // (the hot jet mixes with the air within 20 to 40 cm: that is where the smoke appears)
+    const jet = 1.6 + gas * (1.6 + 2.6 * kRpm) + this.sootT * 1.6, jetG = 2.4 + gas * (2.0 + 3.0 * kRpm) + this.sootT * 2.0;      // (GPU: the jet as it leaves, before it mixes)      // (the hot jet mixes with the air within 20 to 40 cm: that is where the smoke appears)
     let flowRate = 7 + rpm / 450 * (0.4 + 0.6 * gas) + isBlack * 14;
     flowRate = Math.max(flowRate, Math.min(46, av * 1.2));
     if (this.leger) flowRate *= 0.55;      // (fewer puffs, a little bigger: same look)      // while driving: enough for a continuous wisp behind the car
     const ceiling = (av < 6 ? 36 : 52) * (this.leger ? 0.55 : 1);      // (tyre smoke keeps its place in the same budget)
     const kL = 1 / (1 + av / 30);      // (when fast, the smoke is quickly behind the camera: it lives less, and makes room for new ones)
+    this.backfires(dt, gas, rpm, av);
+    if (this.gpOn(true)) { this.gpExhaust(dt, gas, kRpm, isBlack, froid, jetG, av, rpm, kL); return; }
     this.eEch = (this.eEch || 0) + dt * flowRate;
     if (this.eEch < 1) return;
     const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * Math.cos(p.yaw), p.v * Math.sin(p.yaw), this._v), vcx = vc.vx, vcz = vc.vz;
@@ -1483,6 +1509,62 @@ export class Crash {
       }
     }
   }
+  // GPU PARTICLES the exhaust as hundreds of small wisps a second instead of a few puffs: a continuous plume that the jet carries out
+  // of the pipes, the wake drags behind the car, the eddies tear apart and the air spreads. Faint grey when the engine is warm,
+  // white vapour when it's cold, dark soot when a rich engine is floored or changes gear.
+  gpExhaust(dt, gas, kRpm, isBlack, froid, jet, av, rpm, kL) {
+    const w = this.world, p = w.p, g = this.gp;
+    const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * Math.cos(p.yaw), p.v * Math.sin(p.yaw), this._v), vcx = vc.vx, vcz = vc.vz;
+    g.rebase(a0.x, a0.z);
+    this.gNow = this.gAt(p.s, p.d);
+    const rate = 70 + rpm / 40 * (0.4 + 0.6 * gas) + isBlack * 480 + froid * 70 + av * 3;      // wisps a second, both pipes
+    this.eGp = (this.eGp || 0) + dt * rate;
+    if (this.eGp < 1) return;
+    const T = [this.tailpipe(-0.50, this._tu0 || (this._tu0 = {})), this.tailpipe(0.50, this._tu1 || (this._tu1 = {}))];
+    const wkx = vcx * 0.92, wkz = vcz * 0.92, gy = this.gNow;
+    while (this.eGp >= 1) {
+      this.eGp -= 1;
+      const u = this.eGp / rate, t = T[this.fr() < 0.5 ? 0 : 1];      // (u: how long ago it left within this frame: no clumps)
+      const sp = jet * (0.8 + 0.4 * this.fr()), ou = 0.35 * jet + 0.5;
+      const vx = vcx + t.jx * sp + (this.fr() - 0.5) * ou, vy = t.jy * sp * 0.3 + 0.2 + this.fr() * 0.5, vz = vcz + t.jz * sp + (this.fr() - 0.5) * ou;
+      // (born a few centimetres past the pipe's end, where the jet has started to mix with the air)
+      const x = t.x + t.jx * 0.06 + (vx - vcx) * u * 0.6 + (this.fr() - 0.5) * 0.05, y = Math.max(gy + 0.05, t.y + vy * u * 0.6), z = t.z + t.jz * 0.06 + (vz - vcz) * u * 0.6 + (this.fr() - 0.5) * 0.05;
+      if (this.fr() < isBlack * 0.85) {
+        g.exhaust(x, y, z, vx, vy, vz, (1.4 + this.fr() * 1.0) * kL, 0.022 + this.fr() * 0.012, 0.05 + this.fr() * 0.05, wkx, wkz,
+          (0.09 + 0.09 * this.fr()) * (0.5 + 0.5 * isBlack), gy);
+      } else {
+        g.exhaust(x, y, z, vx, vy, vz, (0.8 + this.fr() * 0.6 + gas * 0.4) * (1 + 0.6 * froid) * kL, 0.022 + this.fr() * 0.012, 0.62 + this.fr() * 0.12 + froid * 0.22, wkx, wkz,
+          (0.025 + 0.05 * gas * (0.6 + 0.4 * kRpm) + froid * 0.07) * (0.7 + 0.6 * this.fr()), gy);
+      }
+    }
+  }
+  // EXHAUST backfires, worked out here from the engine (they used to come from the engine sound, so with the sound off there were no
+  // flames): now and then on a flat-out upshift high in the revs; lifting off high in the revs, a big one; then the exhaust
+  // burbles for a second and spits small ones
+  backfires(dt, gas, rpm, av) {
+    const p = this.world.p;
+    this.tBf = (this.tBf || 0) + dt;
+    if (p.passage !== this.bfShift) {
+      const up = this.bfShift !== undefined && (p.gear || 0) > (this.bfGear || 0);
+      this.bfShift = p.passage;
+      if (up && gas > 0.5 && (this.bfRpm || 0) > 5600 && this.tBf > 1.6 && this.fr() < 0.4) { this.tBf = 0; this.petarade(0.7); }
+    }
+    this.bfGear = p.gear || 0;
+    const load = this.bfLoad || 0;
+    this.bfLoad = load + ((gas > 0 ? 1 : 0) - load) * (1 - Math.exp(-dt * 9));
+    if (load > 0.8 && gas < 0.5 && rpm > 4200 && this.tBf > 4 && this.fr() < 0.6) { this.tBf = 0; this.bfDelay = 0.12; }
+    if (this.bfDelay > 0 && (this.bfDelay -= dt) <= 0) this.petarade(1);
+    if (load > 0.75 && gas < 0.5 && rpm > 3000 && av > 3) this.bfBurble = 0.4 + 0.7 * clamp((rpm - 900) / 6100, 0, 1);
+    if (this.bfBurble > 0 && !(gas > 0.3)) {
+      this.bfBurble -= dt; this.bfPop = (this.bfPop || 0) - dt;
+      if (this.bfPop <= 0) {
+        this.bfPop = 0.045 + this.fr() * 0.14;
+        const k = (0.10 + this.fr() * 0.32) * clamp(this.bfBurble * 1.8, 0.35, 1);
+        if (k > 0.28 && this.fr() < 0.45) this.petarade(k * 0.8, false);
+      }
+    } else if (gas > 0.3) this.bfBurble = 0;
+    this.bfRpm = rpm;
+  }
   // EXHAUST at engine start: it coughs a rich black puff, then the cold engine's vapour
   ignition() { this.sootT = 1; this.tEngine = 0; }
   // Backfire: the sound comes from audio.js (lifting off high in the revs, flat-out upshift); here is what you see. From each outlet, a
@@ -1500,14 +1582,22 @@ export class Crash {
         if (this.nFl >= FLAMMES_MAX) break;
         const L = (q === 0 ? 0.45 + this.fr() * 0.35 : 0.22 + this.fr() * 0.3) * k, wd = (q === 0 ? 0.075 : 0.05 + this.fr() * 0.03) * (0.7 + 0.3 * k);
         const ex = (this.fr() - 0.5) * 0.10 * L, ez = (this.fr() - 0.5) * 0.10 * L;
-        this.fx(4, 0, x + jx * 0.02, y + jy * 0.02 - 0.015, z + jz * 0.02, vcx, 0.05, vcz, 0.06 + this.fr() * 0.07 + (q === 0 ? 0.04 : 0), wd, jx * L + ex, jy * L + 0.03 + this.fr() * 0.04, jz * L + ez, 1, 0, 0, 1, 1.0 + 0.4 * this.fr());
+        this.fx(4, 2, x + jx * 0.02, y + jy * 0.02 - 0.015, z + jz * 0.02, vcx, 0.05, vcz, 0.06 + this.fr() * 0.07 + (q === 0 ? 0.04 : 0), wd, jx * L + ex, jy * L + 0.03 + this.fr() * 0.04, jz * L + ez, 1, 0, 0, 1, 1.0 + 0.4 * this.fr());
         this.nFl++;
       }
       // the pipe lights up: an orange glow on the bumper and the road, for a flash
       this.glowFlash(x + jx * 0.15, y, z + jz * 0.15, 1.1 + 0.6 * k, 1.6 * k, 0.55 * k, 0.12 * k, 0.16 + 0.08 * k);
-      // a puff of black soot that leaves with the jet
-      this.puff(3, 1, x + jx * 0.2, y, z + jz * 0.2, vcx * 0.85 + jx * 1.5, 0.4 + this.fr() * 0.3, vcz * 0.85 + jz * 1.5, 0.7 + this.fr() * 0.3, 0.08 * k + 0.03, 0.06, 0.055, 0.05, 0.6, 1.0, 1.3);
-      for (let q = 0; q < 2; q++) this.emitSpark(x, y, z, vcx * 0.9 + jx * (3 + this.fr() * 3) + (this.fr() - 0.5), 0.6 + this.fr() * 1.2, vcz * 0.9 + jz * (3 + this.fr() * 3) + (this.fr() - 0.5), 1);
+      // a puff of black soot that leaves with the jet (not a fireball: the flame has burnt out by then)
+      if (this.gpOn(true)) {
+        for (let q = 0; q < 26 * k; q++) {
+          const s = 2.5 + this.fr() * 3.5;
+          this.gp.exhaust(x + jx * 0.1, y, z + jz * 0.1, vcx + jx * s + (this.fr() - 0.5) * 1.2, 0.2 + this.fr() * 0.5, vcz + jz * s + (this.fr() - 0.5) * 1.2,
+            0.9 + this.fr() * 0.8, 0.02 + this.fr() * 0.015, 0.04 + this.fr() * 0.04, vcx * 0.92, vcz * 0.92, 0.22 + this.fr() * 0.18, this.gNow);
+        }
+      } else this.puff(3, 1, x + jx * 0.2, y, z + jz * 0.2, vcx * 0.85 + jx * 1.5, 0.4 + this.fr() * 0.3, vcz * 0.85 + jz * 1.5, 0.7 + this.fr() * 0.3, 0.06 * k + 0.03, 0.06, 0.055, 0.05, 0.5, 0.9, 0);
+      // now and then a speck of glowing carbon spat out with it (GPU: a couple of thin ones, not a shower)
+      if (this.gpOn(true)) { for (let q = 0; q < 3; q++) if (this.fr() < 0.5 * k) this.gp.spark(x, y, z, vcx * 0.9 + jx * (3 + this.fr() * 4) + (this.fr() - 0.5), 0.6 + this.fr() * 1.2, vcz * 0.9 + jz * (3 + this.fr() * 4) + (this.fr() - 0.5), 0.10 + this.fr() * 0.25, 0.004 + this.fr() * 0.004, 1, 0.6 + this.fr() * 0.4, this.gNow); }
+      else for (let q = 0; q < 2; q++) this.emitSpark(x, y, z, vcx * 0.9 + jx * (3 + this.fr() * 3) + (this.fr() - 0.5), 0.6 + this.fr() * 1.2, vcz * 0.9 + jz * (3 + this.fr() * 3) + (this.fr() - 0.5), 1);
     }
     // a big backfire crackles afterwards: two or three small flames, over half a second
     if (suite && k > 0.6) { this.crackles = 1 + Math.floor(this.fr() * 3); this.tCrackle = 0.07 + this.fr() * 0.12; }
@@ -1540,26 +1630,122 @@ export class Crash {
     const av = Math.abs(p.v), cy = Math.cos(p.yaw), sy = Math.sin(p.yaw), lg = this.leger ? 0.5 : 1;
     const a0 = this.toWorld(p.s, p.d, this._b), vc = this.velWorld(a0.th, p.v * cy, p.v * sy, this._v), vcx = vc.vx, vcz = vc.vz;
     const g = this.gAt(p.s, p.d);
+    if (this.gpOn(true)) { this.gpRain(dt, mo, pl, av, cy, sy, vcx, vcz, g, a0); return; }
     if (mo > 0.12 && av > 5) {
-      this.eGerbe = (this.eGerbe || 0) + dt * av * 0.7 * mo * lg;
+      // the mist: fine water caught in the wake, thicker the faster you go
+      this.eGerbe = (this.eGerbe || 0) + dt * av * 0.8 * mo * lg;
       while (this.eGerbe >= 1 && this.nSmoke < 60) {
         this.eGerbe -= 1;
         for (const lx of [-0.8, 0.8]) {
           const a = this.toWorld(p.s - cy * 1.5 - sy * lx, p.d - sy * 1.5 + cy * lx, this._b), c = 0.74 + this.fr() * 0.1;
           const i = this.puff(0, 0, a.x, g + 0.12, a.z, vcx * 0.5 + (this.fr() - 0.5) * 1.4, 0.5 + this.fr() * 0.7, vcz * 0.5 + (this.fr() - 0.5) * 1.4,
-            0.5 + this.fr() * 0.35, 0.10 + this.fr() * 0.08, c, c * 1.01, c * 1.04, (0.06 + 0.10 * this.fr()) * mo * Math.min(1, av / 28), 1.6 + this.fr() * 0.8);
+            0.6 + this.fr() * 0.4, 0.16 + this.fr() * 0.10, c, c * 1.01, c * 1.04, (0.10 + 0.14 * this.fr()) * mo * Math.min(1, av / 26), 2.0 + this.fr() * 1.0);
           if (i >= 0) { this.P.ech[i] = 1; this.P.wkx[i] = vcx * 0.85; this.P.wkz[i] = vcz * 0.85; }
+        }
+      }
+      // >>> RAIN the rooster tail: droplets flung back and up off each tyre's tread; they fall back within half a second
+      this.eTail = (this.eTail || 0) + dt * Math.min(av, 40) * 3.2 * mo * lg;
+      while (this.eTail >= 1) {
+        this.eTail -= 1;
+        const lx = this.fr() < 0.5 ? -0.82 : 0.82, back = this.fr() < 0.75 ? 1.42 : -1.3;      // (mostly the rear wheels)
+        const a = this.toWorld(p.s - cy * back - sy * lx, p.d - sy * back + cy * lx, this._b), k = 0.45 + this.fr() * 0.35;
+        this.waterDrop(a.x + (this.fr() - 0.5) * 0.2, g + 0.06 + this.fr() * 0.18, a.z + (this.fr() - 0.5) * 0.2,
+          vcx * k + (this.fr() - 0.5) * 1.6, 1.0 + this.fr() * 2.6 * Math.min(1, av / 25), vcz * k + (this.fr() - 0.5) * 1.6, 0.0045 + this.fr() * 0.005);
+      }
+      // <<< RAIN
+    }
+    // >>> RAIN the cars around throw up their own spray: a veil you drive into behind them
+    if (mo > 0.2 && w.traffic && this.nSmoke < 50) {
+      let n = 0;
+      for (const c of w.traffic) {
+        if (c.body || c.s < -1e8 || Math.abs(c.s - p.s) > 45 || Math.abs(c.d - p.d) > 12) continue;
+        const cur = c.cur || 0;
+        if (cur < 8 || ++n > 6) continue;
+        c._spr = (c._spr || 0) + dt * cur * 0.35 * mo * lg;
+        if (c._spr < 1) continue;
+        c._spr -= 1;
+        const f = c.dir > 0 ? 1 : -1, lx = this.fr() < 0.5 ? -0.8 : 0.8, gy = this.gAt(c.s, c.d);
+        const a = this.toWorld(c.s - f * 1.4, c.d + lx, this._b), v = this.velWorld(a.th, cur * f, 0, this._v), cc = 0.74 + this.fr() * 0.08;
+        const i = this.puff(0, 0, a.x, gy + 0.12, a.z, v.vx * 0.55 + (this.fr() - 0.5) * 1.2, 0.5 + this.fr() * 0.6, v.vz * 0.55 + (this.fr() - 0.5) * 1.2,
+          0.6 + this.fr() * 0.4, 0.14 + this.fr() * 0.08, cc, cc * 1.01, cc * 1.04, (0.06 + 0.10 * this.fr()) * mo * Math.min(1, cur / 24), 1.8 + this.fr() * 0.8);
+        if (i >= 0) { this.P.ech[i] = 1; this.P.wkx[i] = v.vx * 0.85; this.P.wkz[i] = v.vz * 0.85; }
+        if (this.fr() < 0.7) this.waterDrop(a.x, gy + 0.08, a.z, v.vx * 0.55 + (this.fr() - 0.5) * 1.4, 0.8 + this.fr() * 2.0, v.vz * 0.55 + (this.fr() - 0.5) * 1.4, 0.004 + this.fr() * 0.005);
+      }
+    }
+    // <<< RAIN
+    if (pl > 0.15) {
+      // RAIN the drops landing around the car: each throws up a little crown of droplets (the shader draws the far ones)
+      this.eGoutte = (this.eGoutte || 0) + dt * 36 * pl * lg;
+      while (this.eGoutte >= 1) {
+        this.eGoutte -= 1;
+        const ds = 2 + this.fr() * 12, dd = (this.fr() - 0.5) * 9, a = this.toWorld(p.s + cy * ds, p.d + dd, this._b), gy = this.gAt(p.s + ds, p.d + dd);
+        for (let q = 0, nq = 2 + (this.fr() * 3 | 0); q < nq; q++) {
+          const an = this.fr() * 6.283, sp = 0.3 + this.fr() * 0.6;
+          this.waterDrop(a.x, gy + 0.02, a.z, Math.cos(an) * sp, 0.7 + this.fr() * 0.8, Math.sin(an) * sp, 0.0022 + this.fr() * 0.0022);
+        }
+      }
+    }
+  }
+  // GPU PARTICLES the same rain effects, finer and far more of them: the mist off the tyres is hundreds of small wisps that
+  // ride the wake and spread; the rooster tails are real drops that arc up and fall back; the drops of rain landing around
+  // the car each throw a crown of droplets
+  gpRain(dt, mo, pl, av, cy, sy, vcx, vcz, g, a0) {
+    const w = this.world, p = w.p, G = this.gp;
+    G.rebase(a0.x, a0.z);
+    if (mo > 0.12 && av > 4) {
+      const k = Math.min(1, av / 26);
+      this.eGerbe = (this.eGerbe || 0) + dt * av * 12 * mo;
+      while (this.eGerbe >= 1) {
+        this.eGerbe -= 1;
+        const lx = this.fr() < 0.5 ? -0.8 : 0.8, back = this.fr() < 0.8 ? 1.5 : -1.2;
+        const a = this.toWorld(p.s - cy * back - sy * lx, p.d - sy * back + cy * lx, this._b), c = 0.80 + this.fr() * 0.1;
+        G.exhaust(a.x + (this.fr() - 0.5) * 0.3, g + 0.08 + this.fr() * 0.25, a.z + (this.fr() - 0.5) * 0.3, vcx * 0.6 + (this.fr() - 0.5) * 2.2, 0.4 + this.fr() * 1.2, vcz * 0.6 + (this.fr() - 0.5) * 2.2,
+          0.8 + this.fr() * 0.8, 0.07 + this.fr() * 0.05, c, vcx * 0.85, vcz * 0.85, (0.06 + 0.09 * this.fr()) * mo * k, g);
+      }
+      this.eTail = (this.eTail || 0) + dt * Math.min(av, 40) * 14 * mo;
+      while (this.eTail >= 1) {
+        this.eTail -= 1;
+        const lx = this.fr() < 0.5 ? -0.82 : 0.82, back = this.fr() < 0.75 ? 1.42 : -1.3;
+        const a = this.toWorld(p.s - cy * back - sy * lx, p.d - sy * back + cy * lx, this._b), kk = 0.45 + this.fr() * 0.35;
+        G.water(a.x + (this.fr() - 0.5) * 0.2, g + 0.06 + this.fr() * 0.18, a.z + (this.fr() - 0.5) * 0.2,
+          vcx * kk + (this.fr() - 0.5) * 1.8, 1.0 + this.fr() * 2.8 * k, vcz * kk + (this.fr() - 0.5) * 1.8, 0.002 + this.fr() * 0.004, 0.22 + this.fr() * 0.22, g);
+      }
+    }
+    // the cars around throw up their own spray
+    if (mo > 0.2 && w.traffic) {
+      let n = 0;
+      for (const c of w.traffic) {
+        if (c.body || c.s < -1e8 || Math.abs(c.s - p.s) > 45 || Math.abs(c.d - p.d) > 12) continue;
+        const cur = c.cur || 0;
+        if (cur < 8 || ++n > 6) continue;
+        c._spr = (c._spr || 0) + dt * cur * 4 * mo;
+        while (c._spr >= 1) {
+          c._spr -= 1;
+          const f = c.dir > 0 ? 1 : -1, lx = this.fr() < 0.5 ? -0.8 : 0.8, gy = this.gAt(c.s, c.d);
+          const a = this.toWorld(c.s - f * 1.4, c.d + lx, this._b), v = this.velWorld(a.th, cur * f, 0, this._v), cc = 0.78 + this.fr() * 0.08;
+          if (this.fr() < 0.6) G.exhaust(a.x, gy + 0.1 + this.fr() * 0.2, a.z, v.vx * 0.6 + (this.fr() - 0.5) * 2, 0.4 + this.fr() * 1.0, v.vz * 0.6 + (this.fr() - 0.5) * 2,
+            0.7 + this.fr() * 0.5, 0.05 + this.fr() * 0.04, cc, v.vx * 0.85, v.vz * 0.85, (0.03 + 0.05 * this.fr()) * mo * Math.min(1, cur / 24), gy);
+          else G.water(a.x, gy + 0.08, a.z, v.vx * 0.55 + (this.fr() - 0.5) * 1.6, 0.8 + this.fr() * 2.2, v.vz * 0.55 + (this.fr() - 0.5) * 1.6, 0.002 + this.fr() * 0.004, 0.22 + this.fr() * 0.22, gy);
         }
       }
     }
     if (pl > 0.15) {
-      this.eGoutte = (this.eGoutte || 0) + dt * 28 * pl * lg;
+      this.eGoutte = (this.eGoutte || 0) + dt * 90 * pl;
       while (this.eGoutte >= 1) {
         this.eGoutte -= 1;
-        const ds = 3 + this.fr() * 16, dd = (this.fr() - 0.5) * 12, a = this.toWorld(p.s + cy * ds, p.d + dd, this._b), c = 0.8;
-        this.puff(0, 0, a.x, this.gAt(p.s + ds, p.d + dd) + 0.03, a.z, (this.fr() - 0.5) * 0.4, 0.5 + this.fr() * 0.4, (this.fr() - 0.5) * 0.4, 0.22 + this.fr() * 0.12, 0.04, c, c, c * 1.03, 0.22 * pl, 1.0);
+        const ds = 1.5 + this.fr() * 16, dd = (this.fr() - 0.5) * 11, a = this.toWorld(p.s + cy * ds, p.d + dd, this._b), gy = this.gAt(p.s + ds, p.d + dd);
+        for (let q = 0, nq = 4 + (this.fr() * 5 | 0); q < nq; q++) {
+          const an = this.fr() * 6.283, sp = 0.3 + this.fr() * 0.7;
+          G.water(a.x, gy + 0.02, a.z, Math.cos(an) * sp, 0.6 + this.fr() * 1.0, Math.sin(an) * sp, 0.0012 + this.fr() * 0.0016, 0.45 + this.fr() * 0.3, gy);
+        }
       }
     }
+  }
+  // RAIN a drop of water in the air (a fluid drop that leaves no stain: the road is already wet)
+  waterDrop(x, y, z, vx, vy, vz, size) {
+    if (this.P.n > MAXP - 80) return -1;      // (the crash effects come first)
+    const i = this.fx(5, 1, x, y, z, vx, vy, vz, 0.9, size, 0.62, 0.66, 0.72);
+    return i;
   }
   // TRAFFIC: a wisp of exhaust from nearby cars (one outlet, right rear), thicker when they pull away from a stop
   echTrafic(dt) {
@@ -1589,8 +1775,21 @@ export class Crash {
     this.gNow = this.gAt(p.s, p.d);
     const prev = this.gPrev || (this.gPrev = [null, null]);
     const launch = (p.handbrakeSlide || 0) < 0.12;      // LAUNCH: wheelspin on the spot, not a slide (less smoke: when stopped it piles up in front of the camera)
-    this.eGom = (this.eGom || 0) + dt * (launch ? 9 : 26) * gl * (this.leger ? 0.6 : 1);
+    const gpu = this.gpOn(true);
+    this.eGom = (this.eGom || 0) + dt * (launch ? 9 : 26) * gl * (this.leger ? 0.6 : 1) * (gpu ? 0.45 : 1);
     const smokes = this.eGom >= 1; if (smokes) this.eGom -= Math.floor(this.eGom);
+    if (gpu) {
+      // GPU PARTICLES: the burnt rubber rolls off the tread in hundreds of wisps that swell, curl and drift in the wake
+      const G = this.gp; G.rebase(a0.x, a0.z);
+      this.eGomG = (this.eGomG || 0) + dt * (launch ? 140 : 320) * gl;
+      while (this.eGomG >= 1) {
+        this.eGomG -= 1;
+        const lx = this.fr() < 0.5 ? -0.8 : 0.8, a = this.toWorld(p.s - cy * 1.38 - sy * lx, p.d - sy * 1.38 + cy * lx, this._b), c = 0.80 + this.fr() * 0.1;
+        G.exhaust(a.x + (this.fr() - 0.5) * 0.35, this.gNow + 0.08 + this.fr() * 0.2, a.z + (this.fr() - 0.5) * 0.35,
+          vcx * 0.25 + (this.fr() - 0.5) * 2.4, 0.3 + this.fr() * 0.8, vcz * 0.25 + (this.fr() - 0.5) * 2.4,
+          (launch ? 1.4 : 2.2) + this.fr() * 1.6, 0.06 + this.fr() * 0.05, c, vcx * 0.35, vcz * 0.35, (0.05 + 0.07 * this.fr()) * (0.5 + 0.5 * gl), this.gNow);
+      }
+    }
     [-0.8, 0.8].forEach((lx, i) => {
       const a = this.toWorld(p.s - cy * 1.38 - sy * lx, p.d - sy * 1.38 + cy * lx, this._b), q = prev[i];
       if (q && Math.hypot(a.x - q[0], a.z - q[1]) < 3) {
@@ -1638,6 +1837,19 @@ export class Crash {
   // A puff. typ: 0 light smoke (rubber), 1 steam, 2 dust, 3 black smoke. prio: 0 to 3, see FUM_MAX — what matters least gives way.
   // grow: speed at which it spreads (m/s); heat: heat (it glows, rises faster, then turns black).
   puff(typ, prio, x, y, z, vx, vy, vz, life, size, r, g, b, a, grow, heat = 0) {
+    // GPU PARTICLES: steam and black smoke (not the glowing fireballs) also break up into wisps that curl and drift on
+    // their own; the puff itself, lighter, gives the body
+    if ((typ === 1 || typ === 3) && heat < 0.5 && this.gpOn(true)) {
+      const G = this.gp, grey = (r + g + b) / 3, n = typ === 3 ? 9 : 6;
+      G.rebase(x, z);
+      for (let q = 0; q < n; q++) {
+        const j = size * 0.9;
+        G.smoke(x + (this.fr() - 0.5) * j, y + (this.fr() - 0.5) * j, z + (this.fr() - 0.5) * j, vx + (this.fr() - 0.5) * 0.8, 0, vz + (this.fr() - 0.5) * 0.8,
+          life * (0.75 + this.fr() * 0.5), size * (0.35 + this.fr() * 0.3), grey * (0.85 + this.fr() * 0.3), Math.max(0, vy) * (0.8 + this.fr() * 0.4),
+          (grow || 1) * (0.45 + this.fr() * 0.3), a * (0.22 + this.fr() * 0.16), this.gNow);
+      }
+      a *= 0.5;
+    }
     if (this.nSmoke >= FUM_MAX[prio] * (this.leger ? 0.6 : 1)) return -1;      // LIGHT: fewer puffs at once on a weak device
     const i = this.fx(3, typ, x, y, z, vx, vy, vz, life, size, r, g, b, a, this.fr() * 6.283, (this.fr() - 0.5) * 1.6, grow, heat);
     if (i >= 0) this.nSmoke++;
@@ -1647,10 +1859,71 @@ export class Crash {
   emitSpark(x, y, z, vx, vy, vz, typ = -1) {
     const u = this.fr(), hot = 0.5 + this.fr() * 0.5;
     if (typ < 0) typ = u < 0.50 ? 0 : u < 0.86 ? 1 : 2;
+    if (this.gpOn(true)) { this.gpSpark(x, y, z, vx, vy, vz, typ, hot); return -1; }
     if (typ === 1) return this.fx(0, 1, x, y, z, vx * 1.45, vy * 1.45, vz * 1.45, 0.10 + this.fr() * 0.30, 0.004 + this.fr() * 0.006, 21 * hot, 14 * hot * hot, 6 * hot * hot * hot);
     if (typ === 2) return this.fx(0, 2, x, y, z, vx * 0.6, vy * 0.6 + 0.8, vz * 0.6, 1.0 + this.fr() * 1.2, 0.013 + this.fr() * 0.013, 15 * hot, 5.5 * hot * hot, 0.9 * hot * hot * hot);
     return this.fx(0, 0, x, y, z, vx, vy, vz, 0.25 + this.fr() * 0.75, 0.008 + this.fr() * 0.013, 16 * hot, 7.5 * hot * hot, 1.6 * hot * hot * hot);
   }
+  // >>> GPU PARTICLES
+  gpOn(emit = false) { return !!this.gp && !this.leger && (emit || this.gp.alive); }
+  // one spark asked for becomes a little shower: the same throw, each piece a bit different (most of them thin and short-lived)
+  gpSpark(x, y, z, vx, vy, vz, typ, hot) {
+    const g = this.gp, gy = this.gNow, n = typ === 2 ? 5 : 7;
+    for (let i = 0; i < n; i++) {
+      const first = i === 0, j = first ? 0 : 0.28, k = first ? 1 : 0.55 + this.fr() * 0.75;
+      const ax = vx * k + (this.fr() - 0.5) * j * 9, ay = vy * k + (this.fr() - 0.5) * j * 6, az = vz * k + (this.fr() - 0.5) * j * 9;
+      const t = first ? typ : this.fr() < 0.6 ? 1 : typ === 2 && this.fr() < 0.3 ? 2 : 0, h = first ? hot : 0.5 + this.fr() * 0.5;
+      const sc = first ? 1 : 0.6 + this.fr() * 0.4;
+      if (t === 1) g.spark(x, y, z, ax * 1.45, ay * 1.45, az * 1.45, 0.10 + this.fr() * 0.30, (0.004 + this.fr() * 0.006) * sc, 1, h, gy);
+      else if (t === 2) g.spark(x, y, z, ax * 0.6, ay * 0.6 + 0.8, az * 0.6, 1.0 + this.fr() * 1.2, (0.013 + this.fr() * 0.013) * sc, 2, h, gy);
+      else g.spark(x, y, z, ax, ay, az, 0.25 + this.fr() * 0.75, (0.008 + this.fr() * 0.013) * sc, 0, h, gy);
+    }
+  }
+  drawGpShards(setCommon, ox, oz) {
+    if (!this.gpOn()) return;
+    const gl = this.gl;
+    gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+    this.gp.drawShards(setCommon, ox, oz, this.gpHero(ox, oz));
+  }
+  // what the ground gives up when it's hit: crumbs (nG) that bounce and stay, and fine dust (nD) the air carries away.
+  // mat: 0 asphalt, 1 earth, 2 concrete; (nx, nz): if not zero, the dust is blown out mostly to either side of it
+  gpGround(x, z, vx, vz, nG, nD, sp, mat, nx, nz) {
+    const g = this.gp, gy = this.gNow;
+    const gc = mat === 1 ? [0.30, 0.24, 0.17] : mat === 2 ? [0.52, 0.51, 0.48] : [0.09, 0.09, 0.095];
+    const dc = mat === 1 ? [0.62, 0.52, 0.39] : mat === 2 ? [0.70, 0.68, 0.64] : [0.62, 0.58, 0.51];
+    for (let i = 0; i < nG; i++) {
+      const an = this.fr() * 6.283, s = sp * (0.2 + this.fr() * 0.9), l = 0.7 + this.fr() * 0.6, mix = mat === 0 && this.fr() < 0.25;      // (a few pale ones: grit from the road's dust)
+      const r = mix ? 0.42 : gc[0], gg = mix ? 0.40 : gc[1], b = mix ? 0.36 : gc[2];
+      g.grit(x + (this.fr() - 0.5) * 0.8, gy + 0.03 + this.fr() * 0.2, z + (this.fr() - 0.5) * 0.8, vx + Math.cos(an) * s, 1 + this.fr() * sp * 0.9, vz + Math.sin(an) * s,
+        9 + this.fr() * 8, 0.003 + this.fr() * this.fr() * 0.010, r * l, gg * l, b * l, (this.fr() - 0.5) * 30, gy);
+    }
+    const nl = Math.hypot(nx, nz);
+    for (let i = 0; i < nD; i++) {
+      let dx, dz;
+      if (nl > 0.1) { const side = this.fr() < 0.5 ? -1 : 1, w = (this.fr() - 0.5) * 1.4; dx = (-nz * side + nx * w) / nl; dz = (nx * side + nz * w) / nl; }
+      else { const an = this.fr() * 6.283; dx = Math.cos(an); dz = Math.sin(an); }
+      const s = sp * (0.15 + this.fr() * 0.85), l = 0.85 + this.fr() * 0.3;
+      g.dust(x + (this.fr() - 0.5) * 1.0, gy + 0.05 + this.fr() * 0.5, z + (this.fr() - 0.5) * 1.0, vx + dx * s, 0.2 + this.fr() * 1.2, vz + dz * s,
+        2.5 + this.fr() * 3, 0.06 + this.fr() * 0.09, dc[0] * l, dc[1] * l, dc[2] * l, 0.05 + this.fr() * 0.08, gy);
+    }
+  }
+  // NIGHT the player's car in the scene's frame, for the lights on the particles: x, z, the road's heading
+  gpHero(ox, oz) {
+    const p = this.world.p, h = this._gh || (this._gh = [0, 0, 0]);
+    if (!Number.isFinite(p.s)) return h;
+    const a = this.toWorld(p.s, p.d, this._b);
+    h[0] = a.x - ox; h[1] = a.z - oz; h[2] = a.th;
+    return h;
+  }
+  drawGp(setCommon, ox, oz) {
+    if (!this.gpOn()) return;
+    const gl = this.gl;
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.enable(gl.DEPTH_TEST);
+    this.gp.drawDust(setCommon, ox, oz, this.gpHero(ox, oz));
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); gl.enable(gl.DEPTH_TEST);
+    this.gp.draw(setCommon, ox, oz, 0.030 * (0.22 + 0.78 * this.ts));
+  }
+  // <<< GPU PARTICLES
   spark(x, y, z, bvx, bvz, sp) {
     const an = this.fr() * 6.283, el = this.fr() * 1.2, v = sp * (0.35 + this.fr() * 0.9), k = 0.3 + this.fr() * 0.5;
     this.emitSpark(x, y, z, bvx * k + Math.cos(an) * Math.cos(el) * v, Math.sin(el) * v * 0.9 + 0.6, bvz * k + Math.sin(an) * Math.cos(el) * v);
@@ -1767,6 +2040,7 @@ export class Crash {
         P.y[i] = floor;
         if (k === 3) P.vy[i] = Math.abs(P.vy[i]) * 0.2;
         // >>> EFFECTS a drop splats and leaves its stain; a big spark bounces several times and breaks into small ones; an ember goes out
+        else if (k === 5 && P.typ[i] === 1) P.life[i] = 0;      // RAIN: water falls back into the water
         else if (k === 5) {
           const sp = Math.hypot(P.vx[i], P.vz[i]) || 1, r = P.size[i] * (2.6 + 3.5 * P.seed[i]), ux = P.vx[i] / sp, uz = P.vz[i] / sp, e = Math.min(2.2, sp * 0.25);
           this.gNow = P.gy[i];
@@ -2115,6 +2389,15 @@ export class Crash {
   // Flakes of paint and primer: light, they flutter, fall and stay on the road.
   flakes(X, x, y, z, vx, vz, n, sp) {
     const p = this.paintNow(X);
+    if (this.gpOn(true)) {      // GPU PARTICLES: three times as many, fluttering down; they stay on the road
+      const gy = this.gNow;
+      for (let i = 0; i < n * 3; i++) {
+        const u = this.fr(), c = u < 0.62 ? p : u < 0.86 ? APPRET : NOIR, g = 0.75 + this.fr() * 0.5, an = this.fr() * 6.283, s = this.fr() * sp;
+        this.gp.flake(x + (this.fr() - 0.5) * 0.7, y + (this.fr() - 0.3) * 0.5, z + (this.fr() - 0.5) * 0.7, vx * (0.5 + this.fr() * 0.5) + Math.cos(an) * s, 0.8 + this.fr() * (2.5 + sp * 0.5), vz * (0.5 + this.fr() * 0.5) + Math.sin(an) * s,
+          16 + this.fr() * 10, 0.006 + this.fr() * 0.014, c[0] * g, c[1] * g, c[2] * g, (this.fr() - 0.5) * 26, gy);
+      }
+      return;
+    }
     for (let i = 0; i < n; i++) {
       const u = this.fr(), c = u < 0.62 ? p : u < 0.86 ? APPRET : NOIR, g = 0.75 + this.fr() * 0.5, an = this.fr() * 6.283, s = this.fr() * sp;
       this.fx(2, 0, x + (this.fr() - 0.5) * 0.7, y + (this.fr() - 0.3) * 0.5, z + (this.fr() - 0.5) * 0.7, vx * (0.5 + this.fr() * 0.5) + Math.cos(an) * s, 0.8 + this.fr() * (2.5 + sp * 0.5), vz * (0.5 + this.fr() * 0.5) + Math.sin(an) * s,
@@ -2123,6 +2406,15 @@ export class Crash {
   }
   // A light's lenses fly into tinted shards: orange (indicators), red (tail lights), clear (headlights).
   lamps_(x, y, z, vx, vz, col, n, sp) {
+    if (this.gpOn(true)) {      // GPU PARTICLES: three times as many
+      const gy = this.gNow;
+      for (let i = 0; i < n * 3; i++) {
+        const an = this.fr() * 6.283, s = 0.5 + this.fr() * sp, k = 0.6 + this.fr() * 0.4, g = 0.8 + this.fr() * 0.4;
+        this.gp.shard(x + (this.fr() - 0.5) * 0.5, y + (this.fr() - 0.5) * 0.3, z + (this.fr() - 0.5) * 0.5, vx * k + Math.cos(an) * s, 0.8 + this.fr() * 3.6, vz * k + Math.sin(an) * s,
+          16 + this.fr() * 9, (0.008 + this.fr() * 0.020), true, col[0] * g, col[1] * g, col[2] * g, (this.fr() - 0.5) * 22, gy);
+      }
+      return;
+    }
     for (let i = 0; i < n; i++) {
       const an = this.fr() * 6.283, s = 0.5 + this.fr() * sp, k = 0.6 + this.fr() * 0.4, g = 0.8 + this.fr() * 0.4;
       this.fx(1, 1, x + (this.fr() - 0.5) * 0.5, y + (this.fr() - 0.5) * 0.3, z + (this.fr() - 0.5) * 0.5, vx * k + Math.cos(an) * s, 0.8 + this.fr() * 3.6, vz * k + Math.sin(an) * s,
@@ -2194,6 +2486,7 @@ export class Crash {
       this.puff(2, 1, cx + (this.fr() - 0.5), Math.max(this.gNow + 0.3, y - 0.3 + this.fr() * 0.5), cz + (this.fr() - 0.5), vx * 0.3 - nwz * ca + nwx * w, 0.5 + this.fr() * 1.3, vz * 0.3 + nwx * ca + nwz * w,
         0.8 + this.fr() * 0.8, 0.26 + this.fr() * 0.3, g * 1.04, g * 0.97, g * 0.88, 0.42 + 0.22 * k, 1.8 + 1.8 * k);
     }
+    if (this.gpOn(true)) this.gpGround(cx, cz, vx * 0.3, vz * 0.3, Math.floor(30 + k * 90), Math.floor(35 + k * 85), 1.5 + 4 * k, 0, nwx, nwz);
     this.debris(A, B, s, d, y, sev, vms, vmd);
   }
   // An impact's debris: torn painted metal, black grille plastic, chrome trim strips, lens pieces, bumper sections, hubcaps.
@@ -2352,7 +2645,17 @@ export class Crash {
       this.fx(4, body2 ? 1 : 0, px, py - 0.08, pz, bvx, 0.2 + this.fr() * 0.8, bvz, 0.24 + this.fr() * 0.22, w, mx * h, h, mz * h, 1, 0, 0, 1, 0.8 + 0.45 * this.fr());
       this.nFl++;
     }
-    b.eBr += dt * 7 * F;
+    // GPU PARTICLES: a stream of embers carried up the column, instead of a few sparks
+    if (this.gpOn(true)) {
+      b.eBrG = (b.eBrG || 0) + dt * (tout ? 45 : 30) * F * (farAway ? 0.4 : 1);
+      while (b.eBrG >= 1) {
+        b.eBrG -= 1;
+        foyer();
+        this.gp.ember(px + (this.fr() - 0.5) * 0.3, py + 0.2 + this.fr() * 0.5, pz + (this.fr() - 0.5) * 0.3, bvx * 0.5 + (this.fr() - 0.5) * 1.4, 1.5 + this.fr() * 2.5, bvz * 0.5 + (this.fr() - 0.5) * 1.4,
+          1.5 + this.fr() * 2.5, 0.003 + this.fr() * 0.005, this.gNow);
+      }
+    }
+    b.eBr += dt * (this.gpOn(true) ? 0 : 7) * F;
     while (b.eBr >= 1) {
       b.eBr -= 1;
       foyer();
@@ -2544,7 +2847,7 @@ export class Crash {
   // smoke and flames (sorted from farthest to nearest, bounded overlap), sparks and flashes.
   drawFx(setCommon, ox, oz) {
     const gl = this.gl, P = this.P, B = this.fxBuf, cam = this.camRef, nL = this.lum.length + this.nLumFeu + (this.policeLights ? this.policeLights.length : 0);
-    if (!P.n && !nL) return;
+    if (!P.n && !nL) { this.drawGpShards(setCommon, ox, oz); this.drawGp(setCommon, ox, oz); return; }
     const idx = this._idx || (this._idx = new Uint16Array(MAXP)), key = this._key || (this._key = new Float32Array(MAXP)), cnt = this._cnt || (this._cnt = [0, 0, 0, 0, 0]);
     cnt[0] = cnt[1] = cnt[2] = cnt[3] = cnt[4] = 0;
     const cpx = cam ? cam.pos[0] + ox : 0, cpy = cam ? cam.pos[1] : 0, cpz = cam ? cam.pos[2] + oz : 0, fx = cam ? cam.f[0] : 0, fy = cam ? cam.f[1] : 0, fz = cam ? cam.f[2] : 1;
@@ -2607,6 +2910,8 @@ export class Crash {
     this.pFx.set('uFum', smokeA, smoke0, smoke1);
     this.pFx.set('uSoft', 1, 1, 0);
     if (cnt[0]) { const n = group(0); gl.disable(gl.BLEND); gl.depthMask(true); sendBuf(n); }
+    this.drawGpShards(setCommon, ox, oz);
+    gl.bindVertexArray(this.fxVao.va); gl.bindBuffer(gl.ARRAY_BUFFER, this.fxVao.ib); this.pFx.use();
     // the scene's depth: smoke blends into it, glows find what they light
     let soft = null;
     if (nS || nL || lightning) {
@@ -2642,6 +2947,16 @@ export class Crash {
         gl.enable(gl.SCISSOR_TEST); gl.scissor(sx, sy, Math.ceil((x1 * 0.5 + 0.5) * soft.w) - sx, Math.ceil((y1 * 0.5 + 0.5) * soft.h) - sy);
         gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE, gl.ZERO, gl.ONE); gl.disable(gl.DEPTH_TEST);
         sendBuf(1);
+        // >>> WET the same lights mirrored in the wet ground, added: their streak runs from below them down to the bottom of the picture
+        if (this.wetness > 0.05) {
+          const mx = (x1 - x0) * 0.25, ax0 = Math.max(-1, x0 - mx), ax1 = Math.min(1, x1 + mx);
+          const rx0 = Math.floor((ax0 * 0.5 + 0.5) * soft.w), ry1 = Math.ceil((y1 * 0.5 + 0.5) * soft.h);
+          gl.scissor(rx0, 0, Math.ceil((ax1 * 0.5 + 0.5) * soft.w) - rx0, ry1);
+          B[11] = 9;
+          gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+          sendBuf(1);
+        }
+        // <<< WET
         gl.enable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST);
       }
     }
@@ -2661,6 +2976,7 @@ export class Crash {
       if (n) sendBuf(n);
     }
     if (cnt[4]) { const n = group(4); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); sendBuf(n); }
+    this.drawGp(setCommon, ox, oz);
     if (soft) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); }
   }
   // <<< EFFECTS
@@ -2668,6 +2984,7 @@ export class Crash {
   // ---------- per frame ----------
   frame(dtReal, dt, cam) {
     const w = this.world, p = w.p, pb = this.pb;
+    if (this.gp) { this.gp.pending += dt; this.gp.wx = this.wX; this.gp.wz = this.wZ; }      // GPU PARTICLES: they live on the crash's clock (slow motion included)
     this.camRef = cam;
     if (this.sound) this.sound.slow = this.ts;
     // crash camera: it holds until control is taken back; return by a hard cut
@@ -2692,7 +3009,7 @@ export class Crash {
       }
     }
     // the player has just been moved far away (new game): shards, smoke and marks left back there are no longer needed
-    if (Math.abs(p.s - (this.sVu === undefined ? p.s : this.sVu)) > 400) { this.P.n = 0; this.nSmoke = 0; this.nSk = 0; this.skHead = 0; }
+    if (Math.abs(p.s - (this.sVu === undefined ? p.s : this.sVu)) > 400) { this.P.n = 0; this.nSmoke = 0; this.nSk = 0; this.skHead = 0; if (this.gp) this.gp.clear(); }
     this.sVu = p.s;
     this.stepParticles(dt);
     this.stepDebris(dt);
@@ -3022,6 +3339,8 @@ export class Crash {
   initGL() {
     const gl = this.gl;
     this.pFx = new Program(gl, FX_VS, FX_FS, 'crash effects');
+    // GPU PARTICLES: the sparks, by the thousand, moved by the graphics card (?gpart=0: as before, to compare)
+    this.gp = new URLSearchParams(location.search).get('gpart') === '0' ? null : GpuParticles.create(gl);
     this.pSk = new Program(gl, SKID_VS, SKID_FS, 'tyre marks');
     this.pDb = new Program(gl, DEB_VS, DEB_FS, 'loose parts');
     const quad = new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]);
@@ -3117,7 +3436,8 @@ export class Crash {
   }
   draw(setCommon) {
     const gl = this.gl, P = this.P, D = this.D;
-    if (!P.n && !this.nSk && !D.n) return;
+    const gpOn = this.gpOn();
+    if (!P.n && !this.nSk && !D.n && !gpOn) return;
     const ox = this.world.origin.x, oz = this.world.origin.z;
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
     if (this.nSk) {

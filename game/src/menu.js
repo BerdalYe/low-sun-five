@@ -128,12 +128,13 @@ export class Menu {
               ${row('Render scale', seg('scale'), 'Auto lowers it when the frame rate drops. Above 100% renders sharper than your screen')}
               ${row('Max resolution', seg('maxRes'))}
               ${row('Frame rate limit', seg('fpsMax'), 'Caps frames per second: steadier, cooler and easier on the battery. Off follows your screen')}
-              ${row('Reflections', seg('refl'), 'Live environment on the paintwork')}
+              ${row('Reflections', seg('refl'), 'Live environment on the paintwork. From High, the wet road also mirrors the street')}
               ${row('Detailed cars', seg('cars'), 'Nearby cars drawn in full detail')}
               ${row('Car shadows', tog('shadows'))}
               ${row('Shadow distance', seg('shadowDist'), 'How far away cars still cast shadows')}
               ${row('3D pedestrians', tog('peds'))}
               ${row('Anti-aliasing', tog('aa'))}
+              ${row('Contact shadows', tog('ao'), 'Soft shadows where things meet: under the cars, around the wheels, at the foot of walls')}
               ${row('Crash-cam depth of field', tog('dof'))}
               ${row('Post effects', tog('post'), 'Bloom, sun rays and motion blur. Off is much faster on a weak computer')}
             </section>
@@ -153,6 +154,7 @@ export class Menu {
               ${row('Film grain', rng('grain', 0, 2, 0.05))}
               ${row('Chromatic aberration', tog('chroma'))}
               ${row('Vignette', tog('vignette'))}
+              ${row('Raindrops on the lens', tog('lensDrops'), 'In the rain, drops land on the camera and run down; at speed the wind blows them off')}
               ${row('Field of view', rng('fov', 0.85, 1.25, 0.01))}
               ${row('Show FPS', tog('fps'))}
             </section>

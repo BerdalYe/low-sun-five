@@ -218,7 +218,7 @@
 218	Lamba direği
 219	Solak
 220	Cankurtaran kulesi
-221	Boyada canlı çevre yansıması
+221	Boyada canlı çevre yansıması. Yüksek ve üstünde ıslak yol da sokağı yansıtır
 222	Görünüm
 223	Arkaya bak
 224	Arkaya bak (basılı tut)
@@ -542,3 +542,7 @@
 543	Grafikler hazırlanıyor…
 544	Arabalar hazırlanıyor…
 545	Başlık ekranı
+546	Temas gölgeleri
+547	Nesnelerin birleştiği yerlerde yumuşak gölgeler: arabaların altında, tekerleklerin çevresinde, duvarların dibinde
+548	Lenste yağmur damlaları
+549	Yağmurda damlalar kameraya düşer ve aşağı akar; hızlanınca rüzgar onları savurur

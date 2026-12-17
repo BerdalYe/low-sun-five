@@ -218,7 +218,7 @@
 218	Lamp post
 219	Left-handed
 220	Lifeguard tower
-221	Live environment on the paintwork
+221	Live environment on the paintwork. From High, the wet road also mirrors the street
 222	Look
 223	Look behind
 224	Look behind (hold)
@@ -542,3 +542,7 @@
 543	Preparing the graphics…
 544	Preparing the cars…
 545	Title screen
+546	Contact shadows
+547	Soft shadows where things meet: under the cars, around the wheels, at the foot of walls
+548	Raindrops on the lens
+549	In the rain, drops land on the camera and run down; at speed the wind blows them off

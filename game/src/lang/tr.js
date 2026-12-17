@@ -220,7 +220,7 @@ export default {
  "Lamp post": "Lamba direği",
  "Left-handed": "Solak",
  "Lifeguard tower": "Cankurtaran kulesi",
- "Live environment on the paintwork": "Boyada canlı çevre yansıması",
+ "Live environment on the paintwork. From High, the wet road also mirrors the street": "Boyada canlı çevre yansıması. Yüksek ve üstünde ıslak yol da sokağı yansıtır",
  "Look": "Görünüm",
  "Look behind": "Arkaya bak",
  "Look behind (hold)": "Arkaya bak (basılı tut)",
@@ -543,5 +543,9 @@ export default {
  "Drag beside the menu to turn the car.": "Arabayı döndürmek için menünün yanında sürükle.",
  "Preparing the graphics…": "Grafikler hazırlanıyor…",
  "Preparing the cars…": "Arabalar hazırlanıyor…",
- "Title screen": "Başlık ekranı"
+ "Title screen": "Başlık ekranı",
+ "Contact shadows": "Temas gölgeleri",
+ "Soft shadows where things meet: under the cars, around the wheels, at the foot of walls": "Nesnelerin birleştiği yerlerde yumuşak gölgeler: arabaların altında, tekerleklerin çevresinde, duvarların dibinde",
+ "Raindrops on the lens": "Lenste yağmur damlaları",
+ "In the rain, drops land on the camera and run down; at speed the wind blows them off": "Yağmurda damlalar kameraya düşer ve aşağı akar; hızlanınca rüzgar onları savurur"
 };

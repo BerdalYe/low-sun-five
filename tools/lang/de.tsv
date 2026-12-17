@@ -218,7 +218,7 @@
 218	Laternenpfahl
 219	Linkshänder
 220	Rettungsschwimmerturm
-221	Live-Umgebung im Lack
+221	Live-Umgebung im Lack. Ab Hoch spiegelt die nasse Straße auch die Umgebung
 222	Look
 223	Nach hinten schauen
 224	Nach hinten schauen (halten)
@@ -542,3 +542,7 @@
 543	Grafik wird vorbereitet…
 544	Autos werden vorbereitet…
 545	Startbildschirm
+546	Kontaktschatten
+547	Weiche Schatten, wo Dinge sich berühren: unter den Autos, um die Räder, am Fuß von Mauern
+548	Regentropfen auf der Linse
+549	Bei Regen landen Tropfen auf der Kamera und laufen herunter; bei Tempo bläst der Fahrtwind sie weg

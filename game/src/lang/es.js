@@ -220,7 +220,7 @@ export default {
  "Lamp post": "Farola",
  "Left-handed": "Zurdo",
  "Lifeguard tower": "Torre de socorrista",
- "Live environment on the paintwork": "Entorno en vivo sobre la pintura",
+ "Live environment on the paintwork. From High, the wet road also mirrors the street": "Entorno en vivo sobre la pintura. Desde Alto, la carretera mojada también refleja la calle",
  "Look": "Aspecto",
  "Look behind": "Mirar atrás",
  "Look behind (hold)": "Mirar atrás (mantener)",
@@ -543,5 +543,9 @@ export default {
  "Drag beside the menu to turn the car.": "Arrastra junto al menú para girar el coche.",
  "Preparing the graphics…": "Preparando los gráficos…",
  "Preparing the cars…": "Preparando los coches…",
- "Title screen": "Pantalla de inicio"
+ "Title screen": "Pantalla de inicio",
+ "Contact shadows": "Sombras de contacto",
+ "Soft shadows where things meet: under the cars, around the wheels, at the foot of walls": "Sombras suaves donde las cosas se tocan: bajo los coches, alrededor de las ruedas, al pie de los muros",
+ "Raindrops on the lens": "Gotas de lluvia en la lente",
+ "In the rain, drops land on the camera and run down; at speed the wind blows them off": "Con lluvia, las gotas caen sobre la cámara y resbalan; a gran velocidad el viento se las lleva"
 };

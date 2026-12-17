@@ -181,7 +181,7 @@ float selfShadow(vec3 p, vec3 n){
   vec4 sc = uShadowMat * vec4(p + n * 0.016, 1.0);
   vec3 q = sc.xyz * 0.5 + 0.5;
   if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return 1.0;
-  float t = 1.5 / 1024.0, z = q.z - 0.0016;
+  float t = 1.5 / 1024.0, z = min(q.z - 0.0016, 1.0);      // (min 1: as WebGL's 24-bit depth does; WebGPU's float depth doesn't clamp)
   float s = texture(uShadow, vec3(q.xy, z)) * 2.0;
   s += texture(uShadow, vec3(q.xy + vec2(t, t), z)) + texture(uShadow, vec3(q.xy + vec2(-t, t), z));
   s += texture(uShadow, vec3(q.xy + vec2(t, -t), z)) + texture(uShadow, vec3(q.xy + vec2(-t, -t), z));
@@ -236,6 +236,7 @@ void main(){
   float aoR = mix(0.30, 1.0, ao);
   vec3 col;
   float alpha = 0.0;
+  float mirror = 0.0;      // SSR: how much the lacquer mirrors here
 
   if (m < 0.5) {
     // lacquered paint: two cream stripes, metallic flakes, dust along the sills
@@ -259,6 +260,7 @@ void main(){
     float dg = smoothstep(0.08, 0.60, vDmg);
     float span = vnoise(vec2(p.z * 2.3 + p.y * 1.1, p.x * 2.1 - p.y * 1.7)) * 0.6 + vnoise(vec2(p.z * 5.1 - p.y * 2.0, p.x * 4.7 + p.y * 3.1) + 9.0) * 0.4;
     float dull = dg * (0.40 + 0.60 * smoothstep(0.30, 0.70, span));
+    mirror = F * aoR * (1.0 - dull);
     vec3 mat = alb * (sun + amb) * 0.80 + gentle(envAt(R, 4.0), 0.5) * 0.05 * aoR;        // paint without lacquer: no more sharp reflection
     col = mix(col, mat, dull * 0.85);
     vec3 nu = vec3(0.30, 0.30, 0.31) * (sun + amb) + envAt(R, 3.0) * 0.16 * aoR;
@@ -359,7 +361,7 @@ void main(){
   }
   vec3 fin = applyHaze(col, rdW, length(vWorld - uCam));
   if (uPass > 0.5) o = vec4(enc(fin, 0.0).rgb, alpha);
-  else o = enc(fin, 0.0);
+  else o = enc(fin, -min(mirror * 1.1, 0.9) * (1.0 - hazeAmt(length(vWorld - uCam))));      // SSR: 0 (the speed blur's mask) minus the paint's mirror weight
 }
 `;
 

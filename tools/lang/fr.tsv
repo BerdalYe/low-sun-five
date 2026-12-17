@@ -218,7 +218,7 @@
 218	Lampadaire
 219	Gaucher
 220	Poste de maître-nageur
-221	Environnement en direct sur la carrosserie
+221	Environnement en direct sur la carrosserie. À partir de Élevé, la route mouillée reflète aussi la rue
 222	Rendu
 223	Regarder derrière
 224	Regarder derrière (maintenir)
@@ -542,3 +542,7 @@
 543	Préparation des graphismes…
 544	Préparation des voitures…
 545	Écran titre
+546	Ombres de contact
+547	Des ombres douces là où les choses se touchent : sous les voitures, autour des roues, au pied des murs
+548	Gouttes de pluie sur l’objectif
+549	Sous la pluie, des gouttes se posent sur la caméra et coulent ; à grande vitesse, le vent les chasse

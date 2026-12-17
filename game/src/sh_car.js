@@ -709,6 +709,7 @@ vec3 cabin(vec3 p, vec3 rd, vec3 rdW){
 }
 // <<< DETAIL
 
+float gMirror = 0.0;      // SSR: how much the lacquer mirrors here (for the screen-space reflections)
 void main(){
   gLumLoc = streetLights(uCarRoad.xy, 1.0, vec3(0.0, 1.0, 0.0)) * 0.45;      // TIME OF DAY: the car passes under the streetlights
   vec3 rdW = normalize(vWorld - uCam);
@@ -922,6 +923,7 @@ void main(){
     envN = envN / (1.0 + 0.16 * max(envN.r, max(envN.g, envN.b)));
     // >>> DETAIL the lacquer doesn't shine on the vinyl, nor as much on the wood
     col = dif + (env * F * aoY * 1.15 + SUN_E * sunSpec * vis) * gleam;
+    gMirror = F * aoY * gleam;
     // <<< DETAIL
     // metallic flakes in the lacquer, visible up close on the player's car
     vec3 fc = floor(p * 380.0);
@@ -1366,6 +1368,8 @@ void main(){
 
   vec4 cp = uViewProj * vec4(wp + rdW * (1.35 * gProfV * uOcc3d), 1.0);      // OCCUPANTS: behind the window, the person already drawn stays visible
   gl_FragDepth = clamp(cp.z / cp.w * 0.5 + 0.5, 0.0, 1.0);
-  o = enc(applyHaze(col, rdW, length(wp - uCam)), 1.0 - hero);
+  // SSR: alpha 2 + weight on a traffic car's paint (1 elsewhere); the player's car keeps 0 (the speed blur's mask), minus its weight
+  float mw = min(gMirror * 1.1, 0.9) * (1.0 - hazeAmt(length(wp - uCam)));
+  o = enc(applyHaze(col, rdW, length(wp - uCam)), hero > 0.5 ? -mw : (mw > 0.004 ? 2.0 + mw : 1.0));
 }
 `;

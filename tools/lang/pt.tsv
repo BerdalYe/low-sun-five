@@ -218,7 +218,7 @@
 218	Poste de luz
 219	Canhoto
 220	Posto de salva-vidas
-221	Ambiente ao vivo refletido na pintura
+221	Ambiente ao vivo refletido na pintura. A partir de Alto, a estrada molhada também reflete a rua
 222	Visual
 223	Olhar para trás
 224	Olhar para trás (segure)
@@ -542,3 +542,7 @@
 543	Preparando os gráficos…
 544	Preparando os carros…
 545	Tela inicial
+546	Sombras de contato
+547	Sombras suaves onde as coisas se tocam: sob os carros, ao redor das rodas, ao pé dos muros
+548	Gotas de chuva na lente
+549	Na chuva, as gotas caem na câmera e escorrem; em alta velocidade o vento as leva

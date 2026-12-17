@@ -220,7 +220,7 @@ export default {
  "Lamp post": "Poste de luz",
  "Left-handed": "Canhoto",
  "Lifeguard tower": "Posto de salva-vidas",
- "Live environment on the paintwork": "Ambiente ao vivo refletido na pintura",
+ "Live environment on the paintwork. From High, the wet road also mirrors the street": "Ambiente ao vivo refletido na pintura. A partir de Alto, a estrada molhada também reflete a rua",
  "Look": "Visual",
  "Look behind": "Olhar para trás",
  "Look behind (hold)": "Olhar para trás (segure)",
@@ -543,5 +543,9 @@ export default {
  "Drag beside the menu to turn the car.": "Arraste ao lado do menu para girar o carro.",
  "Preparing the graphics…": "Preparando os gráficos…",
  "Preparing the cars…": "Preparando os carros…",
- "Title screen": "Tela inicial"
+ "Title screen": "Tela inicial",
+ "Contact shadows": "Sombras de contato",
+ "Soft shadows where things meet: under the cars, around the wheels, at the foot of walls": "Sombras suaves onde as coisas se tocam: sob os carros, ao redor das rodas, ao pé dos muros",
+ "Raindrops on the lens": "Gotas de chuva na lente",
+ "In the rain, drops land on the camera and run down; at speed the wind blows them off": "Na chuva, as gotas caem na câmera e escorrem; em alta velocidade o vento as leva"
 };

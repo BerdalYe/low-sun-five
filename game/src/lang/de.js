@@ -220,7 +220,7 @@ export default {
  "Lamp post": "Laternenpfahl",
  "Left-handed": "Linkshänder",
  "Lifeguard tower": "Rettungsschwimmerturm",
- "Live environment on the paintwork": "Live-Umgebung im Lack",
+ "Live environment on the paintwork. From High, the wet road also mirrors the street": "Live-Umgebung im Lack. Ab Hoch spiegelt die nasse Straße auch die Umgebung",
  "Look": "Look",
  "Look behind": "Nach hinten schauen",
  "Look behind (hold)": "Nach hinten schauen (halten)",
@@ -543,5 +543,9 @@ export default {
  "Drag beside the menu to turn the car.": "Neben dem Menü ziehen, um das Auto zu drehen.",
  "Preparing the graphics…": "Grafik wird vorbereitet…",
  "Preparing the cars…": "Autos werden vorbereitet…",
- "Title screen": "Startbildschirm"
+ "Title screen": "Startbildschirm",
+ "Contact shadows": "Kontaktschatten",
+ "Soft shadows where things meet: under the cars, around the wheels, at the foot of walls": "Weiche Schatten, wo Dinge sich berühren: unter den Autos, um die Räder, am Fuß von Mauern",
+ "Raindrops on the lens": "Regentropfen auf der Linse",
+ "In the rain, drops land on the camera and run down; at speed the wind blows them off": "Bei Regen landen Tropfen auf der Kamera und laufen herunter; bei Tempo bläst der Fahrtwind sie weg"
 };

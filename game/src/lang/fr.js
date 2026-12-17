@@ -220,7 +220,7 @@ export default {
  "Lamp post": "Lampadaire",
  "Left-handed": "Gaucher",
  "Lifeguard tower": "Poste de maître-nageur",
- "Live environment on the paintwork": "Environnement en direct sur la carrosserie",
+ "Live environment on the paintwork. From High, the wet road also mirrors the street": "Environnement en direct sur la carrosserie. À partir de Élevé, la route mouillée reflète aussi la rue",
  "Look": "Rendu",
  "Look behind": "Regarder derrière",
  "Look behind (hold)": "Regarder derrière (maintenir)",
@@ -543,5 +543,9 @@ export default {
  "Drag beside the menu to turn the car.": "Fais glisser à côté du menu pour tourner la voiture.",
  "Preparing the graphics…": "Préparation des graphismes…",
  "Preparing the cars…": "Préparation des voitures…",
- "Title screen": "Écran titre"
+ "Title screen": "Écran titre",
+ "Contact shadows": "Ombres de contact",
+ "Soft shadows where things meet: under the cars, around the wheels, at the foot of walls": "Des ombres douces là où les choses se touchent : sous les voitures, autour des roues, au pied des murs",
+ "Raindrops on the lens": "Gouttes de pluie sur l’objectif",
+ "In the rain, drops land on the camera and run down; at speed the wind blows them off": "Sous la pluie, des gouttes se posent sur la caméra et coulent ; à grande vitesse, le vent les chasse"
 };

@@ -136,6 +136,15 @@ void main(){
   float ao = 1.0 - 0.88 * carContact(vec2(s, d));
 
   vec3 N = normalize(vec3((grain - 0.5) * 0.09 * (1.0 - 0.9 * puddleAmt), 1.0, (grain2 - 0.5) * 0.09 * (1.0 - 0.9 * puddleAmt)));      // (a puddle is smooth)
+  // RAIN rings where the drops land (clear in the puddles, broken by the grain on wet asphalt) and their splashes
+  vec3 hit = vec3(0.0);
+  float fwSD = max(fwidth(s), fwidth(d));      // (outside the branch: WebGPU wants derivatives in uniform control flow)
+  if (uWeather.w > 0.05 && wet > 0.1 && dist < 60.0) {
+    hit = rainHits(vec2(d, s), uWeather.w, fwSD);
+    hit.xy *= mix(0.3, 1.0, puddleAmt) * wet;
+    hit.z *= wet;
+    N = normalize(N + vec3(hit.x, 0.0, hit.y));
+  }
   float ndl = max(dot(N, uSunDir), 0.0);
   vec3 col = alb * (SUN_E * ndl * vis + ambient(N) * ao * (1.0 - 0.38 * shC));
   col += alb * (streetLights(vec2(s, d), 0.0, N) + headlights(vec2(s, d), 0.0)) * (0.6 + 0.4 * ao);      // TIME OF DAY: streetlights and headlights, at night
@@ -157,16 +166,32 @@ void main(){
   float speck = step(0.90, ntex(vec2(d, vSl) * 41.0).b);
   col += SUN_E * (pow(nh, 90.0) * 1.3 + pow(nh, 22.0) * 0.26) * gloss * vis * (0.25 + 0.75 * pow(1.0 - ndv, 2.0)) * (1.0 + 0.7 * speck);
 
-  col += streetLightGlints(vec2(s, d), N, I, max(wet, puddleAmt));      // WEATHER: the long reflection of the streetlights on the wet road
+  col += streetLightGlints(vec2(s, d), N, I, max(wet, puddleAmt), vSDT.z);      // WEATHER: the long reflection of the streetlights on the wet road
+  col += hit.z * (env * 0.8 + streetLights(vec2(s, d), 0.0, vec3(0.0, 1.0, 0.0)) * 0.5 + vec3(0.015)) * 0.7;      // RAIN: each splash catches the light
   // brake lights on the asphalt
   vec2 hp = vec2(d - uHero.y, s - (uHero.x - 3.6));
   col += vec3(0.9, 0.04, 0.02) * uHero.w * exp(-dot(hp * vec2(0.55, 0.42), hp * vec2(0.55, 0.42))) * 0.05;
 
-  o = enc(applyHaze(col, I, dist), 1.0);
+  // SSR: how much this spot mirrors, for the screen-space reflections (post pass): alpha above 1 = 1 + the weight
+  // (1 elsewhere: the speed blur's mask is unchanged; read clamped to 1 everywhere else)
+  // (RAIN: where the rings ripple the water, the flat mirror gives way to this shader's own rippled reflection)
+  o = enc(applyHaze(col, I, dist), 1.0 + min(Fr * ao, 0.95) * (1.0 - hazeAmt(dist)) * (1.0 - min(length(hit.xy) * 9.0, 0.85)));
 }
 `;
 
-export const RIGHT_FS = HEAD + COMMON + OCEAN + `
+const PAVE_RAIN = `
+// RAIN on the pavements too: rings spread where the drops land and tiny splashes jump (the road's, see rainHits), wherever
+// the paving is flat and wet. Returns the light they catch (sky, street lamps); .w: how much they break the mirror.
+vec4 paveRain(float s, float d, float y, float flt, float fw, float dist){
+  if (uWeather.w < 0.05 || uWeather.z < 0.1 || flt < 0.01 || dist > 50.0) return vec4(0.0);
+  vec3 h = rainHits(vec2(d, s), uWeather.w, fw);
+  float k = uWeather.z * flt;
+  vec3 sky = skyBase(vec3(0.0, 0.55, 0.83));
+  vec3 lamp = streetLights(vec2(s, d), y, vec3(0.0, 1.0, 0.0));
+  return vec4((sky * 0.9 + lamp * 0.15) * length(h.xy) * 1.8 * k + (sky * 0.6 + lamp * 0.5 + vec3(0.015)) * h.z * 1.8 * k, min(length(h.xy) * 9.0, 0.85) * k);
+}
+`;
+export const RIGHT_FS = HEAD + COMMON + OCEAN + PAVE_RAIN + `
 in vec3 vPos;
 in vec3 vSDT;
 out vec4 o;
@@ -183,6 +208,7 @@ void main(){
   float cosEl = length(uSunDir.xz);
   float fwd = max(fwidth(d), 1e-4), fws = max(fwidth(s), 1e-4);
   vec3 col;
+  float mirror = 0.0, grassM = 0.0;      // SSR: how much the wet pavement mirrors (not the grass, not the kerb's side)
   if (d < 19.25) {
     vec3 alb;
     float y = max(vPos.y, 0.0);
@@ -229,6 +255,7 @@ void main(){
       vec3 grass = vec3(0.075, 0.10, 0.030) * (0.6 + 0.9 * vnoise(vec2(d, s) * 6.0));
       alb = mix(alb, vec3(0.36, 0.33, 0.30), 1.0 - smoothstep(0.12, 0.12 + fwp, dp));
       alb = mix(alb, grass, 1.0 - smoothstep(0.0, fwp, dp));
+      grassM = 1.0 - smoothstep(0.0, fwp, dp);
     }
     // >>> JUNCTION the street crosses the promenade to the pier: asphalt, centre line, pedestrian crossing
     {
@@ -246,7 +273,11 @@ void main(){
     float vis = 1.0 - palmShadow(vec2(s, d), y, sunL, tEl);
     float visH = 1.0 - heroShadow(vec2(s, d), vPos.y, sunL, tEl);    // SMASH: the player's car shadow on the promenade
     float ndl = max(dot(Ng, uSunDir), 0.0);
+    alb *= 1.0 - 0.3 * uWeather.z * (1.0 - grassM);      // WEATHER: wet promenade
     col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
+    mirror = uWeather.z * smoothstep(0.85, 0.97, Ng.y) * (1.0 - grassM) * (0.025 + 0.38 * pow(1.0 - max(dot(Ng, V), 0.0), 5.0));
+    vec4 pr = paveRain(s, d, y, smoothstep(0.85, 0.97, Ng.y) * (1.0 - grassM), max(fwd, fws), dist);      // RAIN
+    col += pr.rgb; mirror *= 1.0 - pr.w;
     vec3 Hh = normalize(V + uSunDir);
     col += SUN_E * pow(max(dot(Ng, Hh), 0.0), 60.0) * 0.10 * vis * step(7.97, d);
   } else {
@@ -285,11 +316,11 @@ void main(){
       col = mix(col, w, smoothstep(-0.6, 0.35, wd));
     }
   }
-  o = enc(applyHaze(col, I, dist), 1.0);
+  o = enc(applyHaze(col, I, dist), 1.0 + min(mirror, 0.95) * (1.0 - hazeAmt(dist)));
 }
 `;
 
-export const LEFT_FS = HEAD + COMMON + `
+export const LEFT_FS = HEAD + COMMON + PAVE_RAIN + `
 in vec3 vPos;
 in vec3 vSDT;
 out vec4 o;
@@ -335,7 +366,12 @@ void main(){
   alb *= 1.0 - 0.35 * uWeather.z;      // WEATHER: wet pavement
   vec3 col = alb * (SUN_E * ndl * vis * visH + ambient(Ng) * (0.55 + 0.45 * visH));
   col += alb * (streetLights(vec2(s, d), vPos.y, Ng) + headlights(vec2(s, d), vPos.y));      // TIME OF DAY
-  o = enc(applyHaze(col, I, dist), 1.0);
+  // SSR: the wet pavement mirrors a little (not the grass strip, not the kerb's side)
+  float grassL = step(12.6, a) * step(a, 14.3) * (1.0 - street);
+  float mirror = uWeather.z * smoothstep(0.85, 0.97, Ng.y) * (1.0 - grassL) * (0.025 + 0.38 * pow(1.0 - max(dot(Ng, V), 0.0), 5.0));
+  vec4 pr = paveRain(s, d, vPos.y, smoothstep(0.85, 0.97, Ng.y) * (1.0 - grassL), max(fwd, fws), dist);      // RAIN
+  col += pr.rgb; mirror *= 1.0 - pr.w;
+  o = enc(applyHaze(col, I, dist), 1.0 + min(mirror, 0.95) * (1.0 - hazeAmt(dist)));
 }
 `;
 
